@@ -190,6 +190,10 @@ class XdgToplevel(
     private var configuredWidth = -1
     private var configuredHeight = -1
     private var configuredActive = false
+    private var configuredFullscreen = false
+
+    var fullscreen by mutableStateOf(false)
+        private set
 
     @Volatile
     var renderer: WindowRenderer? = null
@@ -204,8 +208,16 @@ class XdgToplevel(
             0 -> destroy()
             2 -> title = args.string().orEmpty()
             3 -> appId = args.string().orEmpty()
+            11 -> requestFullscreen(true)
+            12 -> requestFullscreen(false)
             else -> Unit // move/resize/maximize/etc.: every window fills its Android task
         }
+    }
+
+    fun requestFullscreen(value: Boolean) {
+        if (fullscreen == value) return
+        fullscreen = value
+        if (configuredWidth >= 0) configure(configuredWidth, configuredHeight, configuredActive)
     }
 
     fun configure(
@@ -214,17 +226,13 @@ class XdgToplevel(
         active: Boolean,
         force: Boolean = false,
     ) {
-        if (!force && width == configuredWidth && height == configuredHeight && active == configuredActive) return
+        val full = fullscreen
+        if (!force && width == configuredWidth && height == configuredHeight && active == configuredActive && full == configuredFullscreen) return
         configuredWidth = width
         configuredHeight = height
         configuredActive = active
-        val states =
-            buildList {
-                if (active) add(4) // activated
-                if (version >= 2) addAll(listOf(5, 6, 7, 8)) // tiled on all edges
-                else add(1) // maximized: best "don't draw shadows" hint for v1 clients
-            }
-        send(event(0).int(width).int(height).ints(states.toIntArray()))
+        configuredFullscreen = full
+        send(event(0).int(width).int(height).ints(toplevelStates(active, version, full).toIntArray()))
         xdg.sendConfigure()
     }
 
@@ -239,6 +247,18 @@ class XdgToplevel(
         if (xdg.toplevel === this) xdg.toplevel = null
     }
 }
+
+internal fun toplevelStates(
+    active: Boolean,
+    version: Int,
+    fullscreen: Boolean,
+): List<Int> =
+    buildList {
+        if (active) add(4) // activated
+        if (fullscreen) add(2)
+        else if (version >= 2) addAll(listOf(5, 6, 7, 8)) // tiled on all edges
+        else add(1) // maximized: best "don't draw shadows" hint for v1 clients
+    }
 
 class XdgPopup(
     client: Client,

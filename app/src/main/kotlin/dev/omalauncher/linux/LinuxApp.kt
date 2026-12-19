@@ -8,7 +8,11 @@ data class LinuxApp(
     val id: String,
     val wmClass: String?,
     val icon: String? = null,
+    val orientation: AppOrientation? = null,
+    val fullscreen: Boolean = false,
 )
+
+enum class AppOrientation { LANDSCAPE, PORTRAIT }
 
 fun LinuxApp.matches(appId: String): Boolean {
     val id = appId.lowercase()

@@ -89,6 +89,11 @@ class WindowManager : WindowManagerHooks {
         synchronized(server) { configure(window) }
     }
 
+    fun setFullscreen(
+        window: XdgToplevel,
+        on: Boolean,
+    ) = synchronized(server) { window.requestFullscreen(on) }
+
     fun close(window: XdgToplevel) = synchronized(server) { window.close() }
 
     @MainThread

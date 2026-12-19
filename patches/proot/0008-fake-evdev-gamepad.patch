@@ -1,0 +1,63 @@
+A gamepad for the guest: an open of /dev/input/eventN is given a FIFO of its own
+(PROOT_EVDEV_STREAMS), which the launcher keeps fed with input_event records, and
+the evdev ioctls on such a FIFO are answered by PRoot (patches/proot/evdev) as an
+Xbox 360 pad. Android doesn't let an app open the real devices, and the fast lane
+leaves anything but regular files and directories to PRoot, so both calls reach it.
+
+diff --git a/src/GNUmakefile b/src/GNUmakefile
+--- a/src/GNUmakefile
++++ b/src/GNUmakefile
+@@ -57,6 +57,8 @@
+ 	tracee/event.o		\
+ 	tracee/affinity.o	\
+ 	tracee/fastpath.o	\
++	syscall/evdev.o		\
++	syscall/evdev_hook.o	\
+ 	tracee/seccomp.o        \
+ 	tracee/statx.o		\
+ 	ptrace/ptrace.o		\
+diff --git a/src/syscall/enter.c b/src/syscall/enter.c
+--- a/src/syscall/enter.c
++++ b/src/syscall/enter.c
+@@ -73,6 +73,7 @@
+ #include "extension/extension.h"
+ #include "execve/execve.h"
+ #include "tracee/fastpath.h"
++#include "syscall/evdev_hook.h"
+ #include "tracee/tracee.h"
+ #include "tracee/reg.h"
+ #include "tracee/mem.h"
+@@ -3488,6 +3489,11 @@
+ 		if (status < 0)
+ 			break;
+ 
++		if (evdev_redirect_open(tracee, path, SYSARG_1)) {
++			status = 0;
++			break;
++		}
++
+ 		status = translate_open_path(tracee, AT_FDCWD, path, SYSARG_1, flags,
+ 					     (flags & O_PATH) != 0);
+ 		if (status >= 0)
+@@ -3648,6 +3654,11 @@
+ 		if (status < 0)
+ 			break;
+ 
++		if (evdev_redirect_open(tracee, path, SYSARG_2)) {
++			status = 0;
++			break;
++		}
++
+ 		if (tracee->execfn_addr != 0 && strcmp(path, "/proc/self/auxv") == 0) {
+ 			tracee->sysexit_pending = true;
+ 			tracee->restart_how = PTRACE_SYSCALL;
+@@ -3840,6 +3851,9 @@
+ 		word_t cmd = peek_reg(tracee, CURRENT, SYSARG_2);
+ 		word_t arg = peek_reg(tracee, CURRENT, SYSARG_3);
+ 
++		if (evdev_handle_ioctl(tracee))
++			break;
++
+ 		/* SIOCGIFINDEX: Android often denies this with EACCES for
+ 		 * real interfaces (and loopback), so resolve the index in
+ 		 * the tracer instead — bubblewrap's loopback_setup() and

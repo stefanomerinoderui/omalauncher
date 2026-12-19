@@ -113,12 +113,8 @@ class KeyboardBridge(
             swallowUp = code
             return
         }
-        // Key repeat is ours (clients get rate 0): replay Android's repeats as release + press.
         if (event.repeatCount > 0) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                key(code, false)
-                key(code, true)
-            }
+            if (event.action == KeyEvent.ACTION_DOWN && !Keys.isModifier(code)) repeatKey(code)
             return
         }
         when (event.action) {
@@ -244,6 +240,16 @@ class KeyboardBridge(
     fun releaseHeld() = down.toList().forEach { key(it, false) }
 
     private val down = mutableSetOf<Int>()
+
+    private fun repeatKey(code: Int) {
+        val target = target
+        if (target != null) {
+            key(code, false)
+            key(code, true)
+        } else if (code in down) {
+            wm.server.postInput { keyRepeat(code) }
+        }
+    }
 
     private fun key(
         code: Int,

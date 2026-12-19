@@ -26,9 +26,9 @@ fun loadLinuxApps(
         .sortedBy { it.name.lowercase() }
 }
 
-private fun parseDesktopEntry(
+internal fun parseDesktopEntry(
     file: File,
-    id: String,
+    id: String = file.nameWithoutExtension,
 ): LinuxApp? {
     var inEntry = false
     val fields = mutableMapOf<String, String>()
@@ -45,7 +45,16 @@ private fun parseDesktopEntry(
     if (fields["NoDisplay"] == "true" || fields["Hidden"] == "true") return null
     val name = fields["Name"] ?: return null
     val exec = fields["Exec"]?.replace(FIELD_CODE, "")?.trim() ?: return null
-    return LinuxApp(name, exec, fields["Terminal"] == "true", id, fields["StartupWMClass"], fields["Icon"])
+    return LinuxApp(
+        name,
+        exec,
+        fields["Terminal"] == "true",
+        id,
+        fields["StartupWMClass"],
+        fields["Icon"],
+        orientation = AppOrientation.entries.firstOrNull { it.name.equals(fields["X-Omalauncher-Orientation"], ignoreCase = true) },
+        fullscreen = fields["X-Omalauncher-Fullscreen"] == "true",
+    )
 }
 
 private val ICON_SIZES = listOf("256x256", "192x192", "128x128", "96x96", "72x72", "64x64", "48x48")

@@ -96,7 +96,7 @@
 2 app/src/main/kotlin/dev/omalauncher/ui/FileDialogs.kt
 1 app/src/main/kotlin/dev/omalauncher/ui/Icons.kt
 17 app/src/main/kotlin/dev/omalauncher/ui/KeyFocus.kt
-24 app/src/main/kotlin/dev/omalauncher/ui/Keyboard.kt
+23 app/src/main/kotlin/dev/omalauncher/ui/Keyboard.kt
 8 app/src/main/kotlin/dev/omalauncher/ui/RememberPermission.kt
 18 app/src/main/kotlin/dev/omalauncher/ui/Theme.kt
 1 app/src/main/kotlin/dev/omalauncher/ui/WindowInput.kt
