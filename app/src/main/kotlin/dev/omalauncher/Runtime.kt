@@ -105,11 +105,14 @@ import dev.omalauncher.linux.LinuxAppCatalog
 import dev.omalauncher.backup.Backup
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
+import dev.omalauncher.linux.GamepadBridge
+import dev.omalauncher.theme.LauncherStyle
 
 class Runtime(
     private val context: Context,
 ) {
     val proot = Proot(context, launcherBinds(context))
+    val gamepad = GamepadBridge(proot.padStreams)
     val wm = WindowManager()
     val server = WaylandServer(proot.waylandSocket.path, wm).also { wm.server = it }
     private val guestImages = GuestImages(context, File(proot.tmpDir, "clipboard"), proot::guestPath)

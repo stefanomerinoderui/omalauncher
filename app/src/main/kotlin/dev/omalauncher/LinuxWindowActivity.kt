@@ -2,11 +2,20 @@ package dev.omalauncher
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,6 +44,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.omalauncher.ui.KeyboardButton
 import dev.omalauncher.ui.ownKeyboardHeight
+import androidx.core.graphics.createBitmap
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import dev.omalauncher.linux.AppOrientation
+import dev.omalauncher.linux.matches
 import dev.omalauncher.ui.ExtraKeys
 import dev.omalauncher.ui.ImagePicker
 import dev.omalauncher.ui.KeyboardSink
@@ -74,6 +89,7 @@ class LinuxWindowActivity : LauncherActivity() {
             return
         }
         this.window = window
+        applyAppDisplay(window)
         setInstantContent {
             LeftToRight { AppWindow(runtime, window) }
             BackHandler { backInstantly() }
@@ -81,10 +97,38 @@ class LinuxWindowActivity : LauncherActivity() {
                 snapshotFlow { window in runtime.wm.appWindows }.first { !it }
                 closeInstantly()
             }
+            LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
             val label = runtime.displayName(window.appId, window.title)
             val appIcon = runtime.iconNamed(runtime.agentOf(window.appId, label)?.name ?: label)
             LaunchedEffect(label, appIcon, Palette.accent) { describeTask(label, appIcon?.asAndroidBitmap()) }
         }
+    }
+
+    private fun applyAppDisplay(window: XdgToplevel) {
+        val app = runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) } ?: return
+        requestedOrientation =
+            when (app.orientation) {
+                AppOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                AppOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        if (app.fullscreen) runtime.wm.setFullscreen(window, true)
+    }
+
+    private fun showFullscreen(on: Boolean) {
+        val frame = getWindow()
+        frame.attributes =
+            frame.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    when {
+                        !on -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        else -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+            }
+        val controller = WindowCompat.getInsetsController(frame, frame.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (on) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun createTerminal() {
@@ -225,6 +269,7 @@ class LinuxWindowActivity : LauncherActivity() {
     // Lint flags super.dispatchKeyEvent: ComponentActivity marks its override @RestrictTo, but Activity's is public API.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (runtime.gamepad.key(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.isMetaPressed && event.action == KeyEvent.ACTION_DOWN) {
             if (event.repeatCount == 0) backInstantly()
             return true
@@ -241,10 +286,13 @@ class LinuxWindowActivity : LauncherActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean = runtime.gamepad.motion(ev) || super.dispatchGenericMotionEvent(ev)
+
     /** Android sends the lift of keys held as the window goes, like Super, elsewhere. */
     override fun onPause() {
         super.onPause()
         runtime.keyboard.releaseHeld()
+        runtime.gamepad.release(SystemClock.uptimeMillis())
         if (runtime.keyboard.imagePicker === imagePicker) runtime.keyboard.imagePicker = null
         asks.paused(runtime)
     }
@@ -268,7 +316,7 @@ private fun AppWindow(
         Modifier
             .fillMaxSize()
             .background(Palette.background)
-            .systemBarsPadding(),
+            .then(if (window.fullscreen) Modifier else Modifier.systemBarsPadding()),
     ) {
         AndroidView(
             factory = { KeyboardSink(it, runtime.keyboard).also { v -> sink = v } },

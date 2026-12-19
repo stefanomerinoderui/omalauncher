@@ -70,7 +70,11 @@ class Proot(
      */
     private val cjkFont = File("/system/fonts/NotoSansCJK-Regular.ttc")
 
-    private val fixedBinds = listOf("/tmp" to tmpDir, "/dev/shm" to tmpDir, GUEST_RUNTIME_DIR to runtimeDir) + dataBinds
+    private val padInput = File(filesDir, "pads/input")
+
+    val padStreams = PadStreams(File(filesDir, "pads/streams"), padInput)
+
+    private val fixedBinds = listOf("/tmp" to tmpDir, "/dev/shm" to tmpDir, GUEST_RUNTIME_DIR to runtimeDir, "/dev/input" to padInput) + dataBinds
 
     private val storageBinds = if (PhoneStorage.supported()) listOf(PhoneStorage.GUEST to PhoneStorage.root) else emptyList()
 
@@ -114,6 +118,7 @@ class Proot(
         discardTmp()
         LauncherData.deleteTree(runtimeDir)
         runtimeDir.mkdirs()
+        padStreams.prepare()
         // proot skips a bind whose host directory is missing, and the guest would then write into the rootfs.
         // The empty mount points make the bound directories show up in listings of their parents.
         for ((guest, host) in dataBinds) {
@@ -255,6 +260,7 @@ class Proot(
                 clear()
                 put("PROOT_LOADER", File(nativeDir, "libproot-loader.so").path)
                 put("PROOT_TMP_DIR", tmpDir.path)
+                put("PROOT_EVDEV_STREAMS", padStreams.streamsPath)
                 put("LD_LIBRARY_PATH", nativeDir.path)
                 // The real path: proot compares it with the ones it resolved, and /data/user/0 is a symlink.
                 if (rootfs.isDirectory && (linkStore.isDirectory || linkStore.mkdirs())) put("PROOT_L2S_DIR", linkStore.canonicalPath)

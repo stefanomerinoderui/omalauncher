@@ -2,7 +2,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PKG=dev.omalauncher
+PKG="${OMALAUNCHER_PKG:-dev.omalauncher}"
 
 usage() {
   cat >&2 <<'EOF'
@@ -58,11 +58,18 @@ cmd_serial() {
 }
 
 cmd_install() {
-  ANDROID_SERIAL="$(pick_serial)" "$HERE/../gradlew" -q -p "$HERE/.." :app:installFossDebug
+  local serial
+  serial="$(pick_serial)"
+  if adb -s "$serial" shell pm path "$PKG" >/dev/null 2>&1 && ! adb -s "$serial" shell dumpsys package "$PKG" | grep -q 'DEBUGGABLE'; then
+    echo "$PKG on $serial is not a debug build, so a debug APK can't replace it and its data would be at risk." >&2
+    echo "Set omalauncher.devSuffix=.dev in ~/.gradle/gradle.properties and OMALAUNCHER_PKG=$PKG.dev to install next to it." >&2
+    return 1
+  fi
+  ANDROID_SERIAL="$serial" "$HERE/../gradlew" -q -p "$HERE/.." :app:installFossDebug
 }
 
 cmd_open() {
-  adb -s "$(pick_serial)" shell am start -n $PKG/.MainActivity >/dev/null
+  adb -s "$(pick_serial)" shell am start -n $PKG/dev.omalauncher.MainActivity >/dev/null
 }
 
 cmd_exec() {
@@ -75,7 +82,7 @@ cmd_exec() {
     return 1
   fi
   since="$(adb -s "$serial" shell "date '+%m-%d %H:%M:%S.000'")"
-  adb -s "$serial" shell am start -n $PKG/.MainActivity --es exec "$(remote_quote "$command")" >/dev/null
+  adb -s "$serial" shell am start -n $PKG/dev.omalauncher.MainActivity --es exec "$(remote_quote "$command")" >/dev/null
   COMMAND="$command" SERIAL="$serial" SINCE="$since" WAIT="$wait" python3 -I -c '
 import os, re, subprocess, sys, threading
 command = os.environ["COMMAND"]

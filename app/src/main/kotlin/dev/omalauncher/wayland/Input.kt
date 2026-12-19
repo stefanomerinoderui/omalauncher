@@ -136,6 +136,14 @@ class Input(
         }
     }
 
+    fun keyRepeat(code: Int) {
+        if (code !in pressedKeys) return
+        val focus = keyboardFocus ?: return
+        val serial = server.nextSerial()
+        val time = now()
+        keyboardsOf(focus.client).forEach { it.send(it.event(3).uint(serial).uint(time).uint(code).uint(1)) }
+    }
+
     private fun sendModifiers(k: KeyboardResource) {
         k.send(k.event(4).uint(server.nextSerial()).uint(depressedMods).uint(0).uint(lockedMods).uint(0))
     }
