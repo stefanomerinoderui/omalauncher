@@ -174,6 +174,17 @@ class XdgSurface(
     }
 }
 
+interface ExternalToplevel {
+    fun configure(
+        width: Int,
+        height: Int,
+        active: Boolean,
+        fullscreen: Boolean,
+    )
+
+    fun close()
+}
+
 class XdgToplevel(
     client: Client,
     id: Int,
@@ -198,7 +209,17 @@ class XdgToplevel(
     @Volatile
     var renderer: WindowRenderer? = null
 
+    var external: ExternalToplevel? = null
+
     val surface get() = xdg.surface
+
+    fun describe(
+        title: String,
+        appId: String,
+    ) {
+        this.title = title
+        this.appId = appId
+    }
 
     override fun request(
         opcode: Int,
@@ -232,6 +253,10 @@ class XdgToplevel(
         configuredHeight = height
         configuredActive = active
         configuredFullscreen = full
+        external?.let {
+            it.configure(width, height, active, full)
+            return
+        }
         send(event(0).int(width).int(height).ints(toplevelStates(active, version, full).toIntArray()))
         xdg.sendConfigure()
     }
@@ -240,7 +265,7 @@ class XdgToplevel(
         configuredWidth = -1
     }
 
-    fun close() = send(event(1))
+    fun close() = external?.close() ?: send(event(1))
 
     override fun onDestroy() {
         client.server.windowManager.toplevelDestroyed(this)
