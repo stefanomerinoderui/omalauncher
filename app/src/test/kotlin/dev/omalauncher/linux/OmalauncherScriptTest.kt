@@ -71,13 +71,17 @@ class OmalauncherScriptTest {
     )
 
     private fun run(vararg args: String): Run {
+        val out = File(dir, "stdout.txt")
+        val err = File(dir, "stderr.txt")
         val p =
             ProcessBuilder(listOf(BASH!!, script.absolutePath) + args)
                 .directory(dir)
+                .redirectOutput(out)
+                .redirectError(err)
                 .apply { environment()["OMALAUNCHER_INBOX"] = inbox.path }
                 .start()
         assertTrue("omalauncher ${args.joinToString(" ")} hung", p.waitFor(30, TimeUnit.SECONDS))
-        return Run(p.exitValue(), p.inputStream.bufferedReader().readText(), p.errorStream.bufferedReader().readText())
+        return Run(p.exitValue(), out.readText(), err.readText())
     }
 
     @Test fun helpGoesToStdoutAndExitsZero() {
