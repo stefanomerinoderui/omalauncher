@@ -51,6 +51,8 @@ fi
 
 cp "$ROOT"/patches/proot/evdev/evdev.h "$ROOT"/patches/proot/evdev/evdev.c \
   "$ROOT"/patches/proot/evdev/evdev_hook.h "$ROOT"/patches/proot/evdev/evdev_hook.c "$SRC/src/syscall/"
+cp "$ROOT"/patches/proot/foreign/foreign_elf.h "$ROOT"/patches/proot/foreign/foreign_elf.c \
+  "$ROOT"/patches/proot/foreign/foreign_runner.h "$ROOT"/patches/proot/foreign/foreign_runner.c "$SRC/src/syscall/"
 
 SDK="${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' "$ROOT/local.properties" 2>/dev/null)}"
 # Not ANDROID_NDK_HOME: CI runners point it at an older default NDK.
