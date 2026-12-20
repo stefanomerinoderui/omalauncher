@@ -51,6 +51,12 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   files from anywhere on the phone (Download
                                   too); copies them into dir (~/Downloads) and
                                   prints their paths
+       omalauncher display <app> [setting]
+                                  how a Linux app's window is shown: {app, name,
+                                  orientation, fullscreen}. setting is landscape,
+                                  portrait, auto, fullscreen or windowed; it is
+                                  kept for the app and applies the next time it
+                                  opens. app is its name or desktop id
        omalauncher devices        the connected devices (other phones, Omarchy
                                   computers), both ways: [{id, name, follows,
                                   theme, background, widgets}]; follows is "this
@@ -184,6 +190,7 @@ case $1 in
   ls) [ $# -le 2 ] || usage ;;
   calendar) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;
+  display) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
   notify) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
   share)
     [ $# -ge 2 ] || usage

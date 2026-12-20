@@ -31,6 +31,7 @@ class PhoneCommands(
     private val location: PhoneLocation,
     private val calendar: PhoneCalendar,
     private val folders: PhoneFolders,
+    private val display: DisplayCommands,
     private val screen: () -> ScreenCommands,
 ) {
     val all: Map<String, PhoneCommand> =
@@ -45,6 +46,7 @@ class PhoneCommands(
             "get" to { args -> withContext(Dispatchers.IO) { get(args) } },
             "put" to { args -> withContext(Dispatchers.IO) { put(args) } },
             "pick" to { args -> pick(args.getOrNull(0)?.takeIf { it.isNotEmpty() } ?: Proot.GUEST_DOWNLOADS) },
+            "display" to { args -> display.run(args) },
             "screen" to { args -> withContext(Dispatchers.Default) { screen().run(args) } },
         )
 
