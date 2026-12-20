@@ -26,6 +26,7 @@ import dev.omalauncher.linux.AppRemoval
 import dev.omalauncher.linux.AppOrientation
 import dev.omalauncher.linux.AudioBridge
 import dev.omalauncher.linux.Bootstrap
+import dev.omalauncher.linux.DisplayCommands
 import dev.omalauncher.linux.EDIT_COMMAND
 import dev.omalauncher.linux.FILES_COMMAND
 import dev.omalauncher.linux.OMATERMINAL_COMMAND
@@ -169,7 +170,7 @@ class Runtime(
         })
     }
 
-    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders) { screenCommands } }
+    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps)) { screenCommands } }
 
     private val launcherCommands by lazy { LauncherCommands(steps, { widgets.airpods }, { widgets.surroundings }, { computerLink }, { deviceSync }) }
 
