@@ -195,6 +195,7 @@ private fun DesktopScreen(
                     state.sharing = spec
                 },
                 removeOwl = { spec -> runtime.widgets.removeWidget(spec) },
+                display = { app, display -> runtime.linuxApps.setDisplay(app, display) },
             )
         }
 

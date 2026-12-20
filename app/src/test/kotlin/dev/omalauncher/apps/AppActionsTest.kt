@@ -1,5 +1,7 @@
 package dev.omalauncher.apps
 
+import dev.omalauncher.linux.AppDisplay
+import dev.omalauncher.linux.AppOrientation
 import dev.omalauncher.linux.AppRemoval
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.widgets.WidgetSpec
@@ -19,6 +21,7 @@ class AppActionsTest {
         voiced: MutableList<String>,
         pinned: MutableList<String> = mutableListOf(),
         uninstalled: MutableList<String> = mutableListOf(),
+        displayed: MutableList<Pair<String, AppDisplay>> = mutableListOf(),
     ) = AppHandlers(
         launch = {},
         pin = { pinned += it.key },
@@ -31,6 +34,7 @@ class AppActionsTest {
         voice = { voiced += it.name },
         share = {},
         removeOwl = {},
+        display = { app, display -> displayed += app.id to display },
     )
 
     @Test fun voiceBesideEditOnlyWhenVoiceCanTalk() {
@@ -55,18 +59,35 @@ class AppActionsTest {
         assertEquals(listOf("launcher:store"), pinned)
     }
 
+    @Test fun aLinuxAppsDisplayWordsChangeHowItIsShown() {
+        val app = LinuxApp("game", "game", false, "game", null)
+        val displayed = mutableListOf<Pair<String, AppDisplay>>()
+        val handlers = handlers(mutableListOf(), mutableListOf(), displayed = displayed)
+        val hit = AppHit.Linux(app)
+        hit.act("landscape", handlers)
+        hit.act("fullscreen", handlers)
+        hit.act("windowed", handlers)
+        assertEquals(
+            listOf(
+                "game" to AppDisplay(AppOrientation.LANDSCAPE, false),
+                "game" to AppDisplay(null, true),
+            ),
+            displayed,
+        )
+    }
+
     @Test fun aLinuxAppIsUninstalledOnlyWhenSomethingCanBeRemoved() {
         val app = LinuxApp("btop", "btop", true, "btop", null)
         val uninstalled = mutableListOf<String>()
         val handlers = handlers(mutableListOf(), mutableListOf(), uninstalled = uninstalled)
-        assertEquals(listOf("pin"), AppHit.Linux(app).actionWords())
+        assertEquals(listOf("pin", "landscape", "portrait", "fullscreen"), AppHit.Linux(app).actionWords())
         AppHit.Linux(app).act("uninstall", handlers)
         assertEquals(emptyList<String>(), uninstalled)
         val packaged = AppHit.Linux(app, AppRemoval.Package("btop"))
-        assertEquals(listOf("pin", "uninstall"), packaged.actionWords())
+        assertEquals(listOf("pin", "uninstall", "landscape", "portrait", "fullscreen"), packaged.actionWords())
         packaged.act("uninstall", handlers)
         val entry = AppHit.Linux(app, AppRemoval.Entry(File("btop.desktop")))
-        assertEquals(listOf("pin", "remove"), entry.actionWords())
+        assertEquals(listOf("pin", "remove", "landscape", "portrait", "fullscreen"), entry.actionWords())
         entry.act("remove", handlers)
         assertEquals(listOf("btop", "btop"), uninstalled)
     }

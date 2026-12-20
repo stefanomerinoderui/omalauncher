@@ -106,14 +106,15 @@ class LinuxWindowActivity : LauncherActivity() {
 
     private fun applyAppDisplay(window: XdgToplevel) {
         val app = runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) } ?: return
-        runtime.pinOutput(window, app.orientation)
+        val display = runtime.linuxApps.displayOf(app)
+        runtime.pinOutput(window, display.orientation)
         requestedOrientation =
-            when (app.orientation) {
+            when (display.orientation) {
                 AppOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 AppOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
-        if (app.fullscreen) runtime.wm.setFullscreen(window, true)
+        if (display.fullscreen) runtime.wm.setFullscreen(window, true)
     }
 
     private fun showFullscreen(on: Boolean) {
