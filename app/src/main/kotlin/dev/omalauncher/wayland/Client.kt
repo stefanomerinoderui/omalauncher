@@ -53,6 +53,27 @@ class Client(
     private val fd: Int,
 ) {
     val objects = HashMap<Int, Resource>()
+
+    @Volatile
+    var pixelUnits = false
+        private set
+
+    @Volatile
+    var aspectModes = false
+        private set
+
+    fun offerAspectModes() {
+        if (aspectModes) return
+        aspectModes = true
+        all(OutputResource::class.java).forEach { it.sendState() }
+    }
+
+    fun usePixelUnits() {
+        if (pixelUnits) return
+        pixelUnits = true
+        all(OutputResource::class.java).forEach { it.sendState() }
+        server.windowManager.clientUnitsChanged(this)
+    }
     private val fds = ArrayDeque<Int>()
 
     /**

@@ -7,6 +7,8 @@ class OutputResource(
 ) : Resource(client, id, version) {
     override val iface = "wl_output"
 
+    private var named = false
+
     init {
         sendState()
     }
@@ -24,11 +26,17 @@ class OutputResource(
                 .string("Display")
                 .int(0),
         )
-        send(event(1).uint(3).int(o.widthPx).int(o.heightPx).int(60000)) // current | preferred
-        if (version >= 2) {
-            send(event(3).int(o.scale))
-            send(event(2))
+        if (client.aspectModes) {
+            for ((w, h) in sameAspectModes(o.widthPx, o.heightPx)) send(event(1).uint(0).int(w).int(h).int(60000))
         }
+        send(event(1).uint(3).int(o.widthPx).int(o.heightPx).int(60000)) // current | preferred
+        if (version >= 2) send(event(3).int(if (client.pixelUnits) 1 else o.scale))
+        if (version >= 4) {
+            if (!named) send(event(4).string("Android-1"))
+            named = true
+            send(event(5).string("Android display"))
+        }
+        if (version >= 2) send(event(2))
     }
 
     override fun request(
@@ -114,3 +122,15 @@ class KeyboardResource(
 
     override fun onDestroy() = client.server.input.removeKeyboard(this)
 }
+
+internal fun sameAspectModes(
+    width: Int,
+    height: Int,
+): List<Pair<Int, Int>> =
+    listOf(1, 2, 3, 4).flatMap { n -> listOf(n to (n + 1), 1 to (n + 1)) }.distinct().map { (num, den) ->
+        val w = width * num / den
+        w to (w.toLong() * height / width).toInt()
+    }.filter { (w, h) -> w >= MIN_MODE_WIDTH && h >= MIN_MODE_HEIGHT && w < width }.distinct()
+
+private const val MIN_MODE_WIDTH = 640
+private const val MIN_MODE_HEIGHT = 288

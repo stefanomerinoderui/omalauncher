@@ -103,6 +103,18 @@ class Surface(
     private var pendingScale = 1
     private var pendingInput: List<IntArray>? = null
     private var pendingInputSet = false
+    private var pendingDestination: Pair<Int, Int>? = null
+    private var pendingDestinationSet = false
+    private var pendingSource: Pair<Float, Float>? = null
+    private var pendingSourceSet = false
+
+    @Volatile
+    var sourceSize: Pair<Float, Float>? = null
+        private set
+
+    @Volatile
+    var destination: Pair<Int, Int>? = null
+        private set
 
     @Volatile
     private var inputRegion: List<IntArray>? = null
@@ -124,8 +136,24 @@ class Surface(
     var bufferHeight = 0
         private set
 
-    val width get() = bufferWidth / bufferScale
-    val height get() = bufferHeight / bufferScale
+    val width get() = destination?.first ?: (bufferWidth / bufferScale)
+    val height get() = destination?.second ?: (bufferHeight / bufferScale)
+
+    fun setDestination(
+        width: Int,
+        height: Int,
+    ) {
+        pendingDestination = if (width > 0 && height > 0) width to height else null
+        pendingDestinationSet = true
+    }
+
+    fun setSource(
+        width: Float,
+        height: Float,
+    ) {
+        pendingSource = if (width > 0f && height > 0f) width to height else null
+        pendingSourceSet = true
+    }
 
     val hasContent get() = bufferWidth > 0
 
@@ -141,7 +169,10 @@ class Surface(
     var destroyed = false
         private set
 
-    val children = ArrayList<Subsurface>()
+    internal val stack = SubsurfaceOrder<Subsurface>()
+    val children: List<Subsurface> get() = stack.all
+
+    private var cached: Latched? = null
 
     private var enteredOutput = false
 
@@ -169,18 +200,98 @@ class Surface(
         }
     }
 
-    private fun commit() {
-        val scaleChanged = pendingScale != bufferScale
-        bufferScale = pendingScale
-        if (pendingInputSet) {
-            pendingInputSet = false
-            inputRegion = pendingInput
+    private class Latched(
+        var buffer: ShmBuffer?,
+        var attach: Boolean,
+        var scale: Int,
+        var destination: Pair<Int, Int>?,
+        var destinationSet: Boolean,
+        var source: Pair<Float, Float>?,
+        var sourceSet: Boolean,
+        var input: List<IntArray>?,
+        var inputSet: Boolean,
+        val damage: MutableList<IntArray>,
+        val bufferDamage: MutableList<IntArray>,
+        val frames: MutableList<Int>,
+    ) {
+        fun merge(newer: Latched) {
+            if (newer.attach) {
+                if (attach) buffer?.release()
+                buffer = newer.buffer
+                attach = true
+            }
+            scale = newer.scale
+            if (newer.destinationSet) {
+                destination = newer.destination
+                destinationSet = true
+            }
+            if (newer.sourceSet) {
+                source = newer.source
+                sourceSet = true
+            }
+            if (newer.inputSet) {
+                input = newer.input
+                inputSet = true
+            }
+            damage += newer.damage
+            bufferDamage += newer.bufferDamage
+            frames += newer.frames
         }
-        if (pendingAttach) {
-            pendingAttach = false
-            // A buffer destroyed since the attach counts as none, as in libwayland.
-            val buffer = pendingBuffer?.takeIf { client.objects[it.id] === it }
+    }
+
+    private fun latch(): Latched =
+        Latched(
+            pendingBuffer,
+            pendingAttach,
+            pendingScale,
+            pendingDestination,
+            pendingDestinationSet,
+            pendingSource,
+            pendingSourceSet,
+            pendingInput,
+            pendingInputSet,
+            pendingDamage.toMutableList(),
+            pendingBufferDamage.toMutableList(),
+            pendingFrames.toMutableList(),
+        ).also {
             pendingBuffer = null
+            pendingAttach = false
+            pendingDestinationSet = false
+            pendingSourceSet = false
+            pendingInputSet = false
+            pendingDamage.clear()
+            pendingBufferDamage.clear()
+            pendingFrames.clear()
+        }
+
+    private fun commit() {
+        val latched = latch()
+        if ((role as? Subsurface)?.effectiveSync == true) {
+            cached?.merge(latched) ?: run { cached = latched }
+            return
+        }
+        apply(latched)
+    }
+
+    fun applyCached() {
+        val latched = cached ?: return
+        cached = null
+        apply(latched)
+    }
+
+    fun flushIfDesync() {
+        if ((role as? Subsurface)?.effectiveSync == false) applyCached()
+        children.forEach { it.surface.flushIfDesync() }
+    }
+
+    private fun apply(latched: Latched) {
+        val scaleChanged = latched.scale != bufferScale
+        bufferScale = latched.scale
+        if (latched.destinationSet) destination = latched.destination
+        if (latched.sourceSet) sourceSize = latched.source
+        if (latched.inputSet) inputRegion = latched.input
+        if (latched.attach) {
+            val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
             if (buffer == null) {
                 bufferWidth = 0
                 bufferHeight = 0
@@ -188,14 +299,14 @@ class Surface(
             } else {
                 bufferWidth = buffer.width
                 bufferHeight = buffer.height
-                upload(buffer, full = scaleChanged)
+                upload(buffer, scaleChanged, latched)
             }
         }
-        pendingDamage.clear()
-        pendingBufferDamage.clear()
-        frames += pendingFrames
-        pendingFrames.clear()
-        children.forEach { it.applyPosition() }
+        frames += latched.frames
+        children.forEach {
+            it.applyPending()
+            it.surface.applyCached()
+        }
         if (!enteredOutput) {
             enteredOutput = true
             client.server.outputsOf(client).forEach { send(event(0).obj(it.id)) }
@@ -207,12 +318,13 @@ class Surface(
     private fun upload(
         buffer: ShmBuffer,
         full: Boolean,
+        latched: Latched,
     ) {
         val opaque = buffer.format == 1
         val current = store
         val fresh = current == null || current.width != buffer.width || current.height != buffer.height || current.opaque != opaque
         val target = if (fresh) PixelStore(buffer.width, buffer.height, opaque) else current!!
-        val rects = if (fresh || full) listOf(intArrayOf(0, 0, buffer.width, buffer.height)) else damageRects(buffer)
+        val rects = if (fresh || full) listOf(intArrayOf(0, 0, buffer.width, buffer.height)) else damageRects(buffer, latched)
         buffer.pool.ref()
         client.defer {
             if (rects.isNotEmpty()) {
@@ -233,12 +345,15 @@ class Surface(
         }
     }
 
-    private fun damageRects(buffer: ShmBuffer): List<IntArray> {
+    private fun damageRects(
+        buffer: ShmBuffer,
+        latched: Latched,
+    ): List<IntArray> {
         val s = bufferScale
         // Clients damage "everything" with INT32_MAX sizes.
         val all =
-            pendingBufferDamage.map { r -> LongArray(4) { r[it].toLong() } } +
-                pendingDamage.map { r -> LongArray(4) { r[it].toLong() * s } }
+            latched.bufferDamage.map { r -> LongArray(4) { r[it].toLong() } } +
+                latched.damage.map { r -> LongArray(4) { r[it].toLong() * s } }
         return all.mapNotNull { r ->
             val x = r[0].coerceIn(0, buffer.width.toLong())
             val y = r[1].coerceIn(0, buffer.height.toLong())
@@ -267,9 +382,10 @@ class Surface(
     override fun onDestroy() {
         destroyed = true
         val renderer = client.server.toplevelOf(this)?.renderer
-        (frames + pendingFrames).forEach { client.send(Event(1, 1).uint(it)) }
+        (frames + pendingFrames + (cached?.frames ?: emptyList())).forEach { client.send(Event(1, 1).uint(it)) }
         frames.clear()
         pendingFrames.clear()
+        cached = null
         children.toList().forEach { it.parentDestroyed() }
         replaceStore(null)
         bufferWidth = 0
@@ -460,6 +576,11 @@ class Subsurface(
     SurfaceRole {
     override val iface = "wl_subsurface"
 
+    private class StackOp(
+        val above: Boolean,
+        val sibling: Subsurface?,
+    )
+
     var parent: Surface? = parent
         private set
 
@@ -467,14 +588,16 @@ class Subsurface(
         private set
     var y = 0
         private set
-    var below = false
-        private set
     private var pendingX = 0
     private var pendingY = 0
+    private val pendingStack = ArrayList<StackOp>()
+    private var sync = true
+
+    val effectiveSync: Boolean get() = sync || (parent?.role as? Subsurface)?.effectiveSync == true
 
     init {
         surface.role = this
-        parent.children += this
+        parent.stack.add(this)
     }
 
     override fun request(
@@ -487,29 +610,53 @@ class Subsurface(
                 pendingX = args.int()
                 pendingY = args.int()
             }
-            2 -> below = false // place_above
-            3 -> below = true // place_below
-            4, 5 -> Unit // set_sync / set_desync
+            2, 3 -> restack(opcode == 2, args.obj())
+            4 -> sync = true
+            5 -> {
+                sync = false
+                surface.flushIfDesync()
+            }
         }
+    }
+
+    private fun restack(
+        above: Boolean,
+        siblingId: Int,
+    ) {
+        val target = client.get<Surface>(siblingId) ?: return
+        val owner = parent ?: return
+        val sibling = owner.children.firstOrNull { it.surface === target }
+        if (target !== owner && sibling == null) return client.postError(id, BAD_SURFACE, "the sibling is not the parent or one of its subsurfaces")
+        pendingStack += StackOp(above, sibling)
     }
 
     override fun onCommit() = Unit
 
-    /** wl_subsurface: the position is double-buffered state of the parent surface. */
-    fun applyPosition() {
+    fun applyPending() {
         x = pendingX
         y = pendingY
+        val owner = parent
+        if (owner != null) {
+            for (op in pendingStack) {
+                if (op.above) owner.stack.placeAbove(this, op.sibling) else owner.stack.placeBelow(this, op.sibling)
+            }
+        }
+        pendingStack.clear()
     }
 
     fun parentDestroyed() {
-        parent?.children?.remove(this)
+        parent?.stack?.remove(this)
         parent = null
     }
 
     override fun onDestroy() {
         val renderer = parent?.let { client.server.toplevelOf(it) }?.renderer
-        parent?.children?.remove(this)
+        parent?.stack?.remove(this)
         if (surface.role === this) surface.role = null
         renderer?.requestFrame()
+    }
+
+    private companion object {
+        const val BAD_SURFACE = 0
     }
 }

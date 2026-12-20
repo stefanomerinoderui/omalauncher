@@ -27,6 +27,8 @@ interface WindowManagerHooks {
     fun toplevelCreated(toplevel: XdgToplevel)
 
     fun toplevelDestroyed(toplevel: XdgToplevel)
+
+    fun clientUnitsChanged(client: Client)
 }
 
 class WaylandServer(
@@ -38,11 +40,12 @@ class WaylandServer(
             Global("wl_compositor", 4, ::CompositorResource),
             Global("wl_subcompositor", 1, ::SubcompositorResource),
             Global("wl_shm", 1, ::ShmResource),
-            Global("wl_output", 3, ::OutputResource),
+            Global("wl_output", 4, ::OutputResource),
             Global("wl_seat", 5, ::SeatResource),
             Global("wl_data_device_manager", 3, ::DataDeviceManager),
             Global("xdg_wm_base", 3, ::XdgWmBase),
             Global("zxdg_decoration_manager_v1", 1, ::DecorationManager),
+            Global("wp_viewporter", 1, ::ViewporterResource),
             Global("zwp_text_input_manager_v3", 1, ::TextInputManager),
             Global("org_kde_kwin_server_decoration_manager", 1, ::ServerDecorationManager),
         )

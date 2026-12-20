@@ -19,6 +19,7 @@ data class Layer(
     val height: Int,
     val scale: Float,
     val inPopup: Boolean,
+    val scaleY: Float = scale,
 )
 
 data class SurfaceHit(
@@ -29,6 +30,24 @@ data class SurfaceHit(
     val scale: Float = 1f,
 )
 
+internal fun fitAspect(
+    boxW: Int,
+    boxH: Int,
+    contentW: Float,
+    contentH: Float,
+): IntArray {
+    if (boxW <= 0 || boxH <= 0 || contentW <= 0f || contentH <= 0f) return intArrayOf(0, 0, boxW, boxH)
+    val boxAspect = boxW.toFloat() / boxH
+    val contentAspect = contentW / contentH
+    if (kotlin.math.abs(boxAspect - contentAspect) / boxAspect < ASPECT_TOLERANCE) return intArrayOf(0, 0, boxW, boxH)
+    val wider = contentAspect > boxAspect
+    val w = if (wider) boxW else (boxH * contentAspect).roundToInt()
+    val h = if (wider) (boxW / contentAspect).roundToInt() else boxH
+    return intArrayOf((boxW - w) / 2, (boxH - h) / 2, w, h)
+}
+
+private const val ASPECT_TOLERANCE = 0.02f
+
 /** Some Linux apps can't get as small as a phone screen: a minimum size wider than a phone, a big dialog. */
 internal fun fitScale(
     w: Int,
@@ -36,6 +55,13 @@ internal fun fitScale(
     viewW: Int,
     viewH: Int,
 ): Float = if (w <= 0 || h <= 0 || viewW <= 0 || viewH <= 0) 1f else minOf(1f, viewW.toFloat() / w, viewH.toFloat() / h)
+
+internal fun centeredOffset(
+    contentW: Float,
+    contentH: Float,
+    viewW: Int,
+    viewH: Int,
+): Pair<Float, Float> = (viewW - contentW).coerceAtLeast(0f) / 2f to (viewH - contentH).coerceAtLeast(0f) / 2f
 
 private fun whole(
     rect: IntArray,
@@ -239,12 +265,15 @@ class WindowRenderer(
         return true
     }
 
+    private var contentOffset = 0f to 0f
+
     private fun buildScene(): List<Layer> {
         val g = window.xdg.effectiveGeometry
-        val output = server.output.scale
+        val output = if (window.client.pixelUnits) 1 else server.output.scale
         val scale = output * fitScale(g.width * output, g.height * output, width, visibleBottom())
         val layers = ArrayList<Layer>()
-        addTree(layers, window.surface, -g.x * scale, -g.y * scale, scale, inPopup = false)
+        contentOffset = centeredOffset(g.width * scale, g.height * scale, width, visibleBottom())
+        addTree(layers, window.surface, contentOffset.first - g.x * scale, contentOffset.second - g.y * scale, scale, inPopup = false)
         for (popup in server.popups) {
             if (server.toplevelOf(popup.surface) !== window) continue
             val origin = geometryOrigin(popup.xdg, scale) ?: continue
@@ -262,12 +291,19 @@ class WindowRenderer(
         scale: Float,
         inPopup: Boolean,
     ) {
-        for (sub in surface.children) if (sub.below) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
+        for (sub in surface.stack.below) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
         val store = surface.store
-        val w = ((store?.width ?: surface.bufferWidth) * scale / surface.bufferScale).roundToInt()
-        val h = ((store?.height ?: surface.bufferHeight) * scale / surface.bufferScale).roundToInt()
-        layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w, h, scale, inPopup)
-        for (sub in surface.children) if (!sub.below) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
+        val destination = surface.destination
+        val w = destination?.let { (it.first * scale).roundToInt() } ?: ((store?.width ?: surface.bufferWidth) * scale / surface.bufferScale).roundToInt()
+        val h = destination?.let { (it.second * scale).roundToInt() } ?: ((store?.height ?: surface.bufferHeight) * scale / surface.bufferScale).roundToInt()
+        if (destination != null) {
+            val content = surface.sourceSize ?: (surface.bufferWidth.toFloat() / surface.bufferScale to surface.bufferHeight.toFloat() / surface.bufferScale)
+            val fit = fitAspect(w, h, content.first, content.second)
+            layers += Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second)
+        } else {
+            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w, h, scale, inPopup)
+        }
+        for (sub in surface.stack.above) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
     }
 
     private fun geometryOrigin(
@@ -275,7 +311,7 @@ class WindowRenderer(
         scale: Float,
         depth: Int = 0,
     ): Pair<Float, Float>? {
-        if (xdg.toplevel === window) return 0f to 0f
+        if (xdg.toplevel === window) return contentOffset
         val popup = xdg.popup ?: return null
         if (depth >= MAX_NESTING) return null
         val parent = geometryOrigin(popup.parent ?: return null, scale, depth + 1) ?: return null
@@ -295,12 +331,12 @@ class WindowRenderer(
         for (l in layers.asReversed()) {
             if (l.store == null || l.surface.destroyed || x < l.x || y < l.y || x >= l.x + l.width || y >= l.y + l.height) continue
             val lx = (x - l.x) / l.scale
-            val ly = (y - l.y) / l.scale
+            val ly = (y - l.y) / l.scaleY
             if (!l.surface.takesInput(lx, ly)) continue
             return SurfaceHit(l.surface, lx, ly, l.inPopup, l.scale)
         }
         val base = layers.firstOrNull { it.surface === window.surface } ?: return null
-        return SurfaceHit(base.surface, (x - base.x) / base.scale, (y - base.y) / base.scale, scale = base.scale)
+        return SurfaceHit(base.surface, (x - base.x) / base.scale, (y - base.y) / base.scaleY, scale = base.scale)
     }
 
     val hasPopups get() = scene.any { it.inPopup }
