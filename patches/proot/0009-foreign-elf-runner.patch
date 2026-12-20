@@ -1,0 +1,45 @@
+Runs x86 and x86-64 programs through the program named in PROOT_FOREIGN_RUNNER (FEX):
+execve of such an ELF becomes execve(runner, { runner, path, argv[1]... }), without LD_PRELOAD:
+the fast lane library is aarch64 and the x86 loader would complain about it on every start.
+The check and the rewrite are in patches/proot/foreign.
+
+diff --git a/src/GNUmakefile b/src/GNUmakefile
+index 67da918..9cfdf00 100644
+--- a/src/GNUmakefile
++++ b/src/GNUmakefile
+@@ -59,6 +59,8 @@ OBJECTS += \
+ 	tracee/fastpath.o	\
+ 	syscall/evdev.o		\
+ 	syscall/evdev_hook.o	\
++	syscall/foreign_elf.o	\
++	syscall/foreign_runner.o	\
+ 	tracee/seccomp.o        \
+ 	tracee/statx.o		\
+ 	ptrace/ptrace.o		\
+diff --git a/src/execve/enter.c b/src/execve/enter.c
+index 496d014..2bfea07 100644
+--- a/src/execve/enter.c
++++ b/src/execve/enter.c
+@@ -46,6 +46,7 @@
+ #include "syscall/sysnum.h"
+ #include "arch.h"
+ #include "cli/note.h"
++#include "syscall/foreign_runner.h"
+ 
+ #define P(a) PROGRAM_FIELD(load_info->elf_header, *program_header, a)
+ 
+@@ -630,6 +631,14 @@ int translate_execve_enter(Tracee *tracee)
+ 		 * trying to execute a directory.  */
+ 		return status == -EISDIR ? -EACCES : status;
+ 
++	if (tracee->qemu == NULL) {
++		int foreign = foreign_runner_expand(tracee, host_path, user_path);
++		if (foreign < 0)
++			return foreign;
++		if (foreign > 0)
++			status = 1;
++	}
++
+ 	/* user_path is modified only if there's an interpreter
+ 	 * (ie. for a script or with qemu).  */
+ 	if (status == 0 && tracee->qemu == NULL)
