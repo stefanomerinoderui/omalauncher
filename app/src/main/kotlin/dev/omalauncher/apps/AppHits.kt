@@ -22,6 +22,10 @@ internal sealed interface AppHit {
 
     val hasDot: Boolean get() = false
 
+    fun running(runtime: Runtime) = false
+
+    fun opening(runtime: Runtime) = false
+
     data class Linux(
         val app: LinuxApp,
         val removal: AppRemoval? = null,
@@ -29,6 +33,10 @@ internal sealed interface AppHit {
     ) : AppHit {
         override val key get() = "l:" + app.id
         override val label get() = app.name
+
+        override fun running(runtime: Runtime) = runtime.windowOf(app) != null
+
+        override fun opening(runtime: Runtime) = runtime.isOpening(app)
     }
 
     data class Android(

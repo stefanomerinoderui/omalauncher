@@ -29,6 +29,7 @@ import dev.omalauncher.linux.Bootstrap
 import dev.omalauncher.linux.DisplayCommands
 import dev.omalauncher.linux.EDIT_COMMAND
 import dev.omalauncher.linux.FILES_COMMAND
+import dev.omalauncher.linux.LaunchTracker
 import dev.omalauncher.linux.OMATERMINAL_COMMAND
 import dev.omalauncher.linux.TERMINAL_COMMAND
 import dev.omalauncher.linux.VOICE_COMMAND
@@ -92,6 +93,9 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -684,11 +688,26 @@ class Runtime(
         if (app.exec == TERMINAL_COMMAND && builtInTerminal) return terminal(null, app.name)
         // Single-instance apps exit on a second launch, showing nothing. Quickshell apps (App Finder) all share the
         // app_id org.quickshell; their window title is their name.
-        wm.appWindows
-            .firstOrNull { (it.appId.isNotEmpty() && app.matches(it.appId)) || it.title.equals(app.name, ignoreCase = true) }
-            ?.let { if (bringToFront(it)) return }
+        windowOf(app)?.let { if (bringToFront(it)) return }
+        val stamp = launchTracker.launched(app.id)
+        scope.launch {
+            delay(LaunchTracker.OPENING_MS)
+            launchTracker.expire(app.id, stamp)
+        }
         launchApp(app.exec)
     }
+
+    val launchTracker = LaunchTracker()
+
+    init {
+        scope.launch {
+            snapshotFlow { linuxApps.apps.filter { windowOf(it) != null }.map { it.id } }.collect { ids -> ids.forEach(launchTracker::windowSeen) }
+        }
+    }
+
+    fun windowOf(app: LinuxApp) = wm.appWindows.firstOrNull { (it.appId.isNotEmpty() && app.matches(it.appId)) || it.title.equals(app.name, ignoreCase = true) }
+
+    fun isOpening(app: LinuxApp) = launchTracker.opening(app.id, windowOf(app) != null)
 
     private fun bringToFront(window: XdgToplevel): Boolean {
         val handle = wm.handleOf(window) ?: return false
