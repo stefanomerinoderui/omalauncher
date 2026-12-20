@@ -332,4 +332,12 @@
     <string name="settings_hours_ago">منذ %1$d س</string>
     <string name="settings_days_ago">منذ %1$d ي</string>
     <string name="licenses_use_speech">يشغّل نماذج الكلام</string>
+    <string name="linux_fex_title">تطبيقات x86_64 (FEX)</string>
+    <string name="linux_fex_offer">تجريبي · يبني FEX على الهاتف لتشغيل برامج x86_64 لنظامي Linux وWindows؛ يستغرق نحو ساعة وعدة غيغابايت</string>
+    <string name="linux_fex_on">مُثبّت · تعمل برامج x86_64 باسمها؛ يثبّت fexpacman حزمها</string>
+    <string name="linux_fex_failed">فشل التثبيت؛ إعادة المحاولة تكمل من حيث توقف</string>
+    <string name="linux_fex_install">تثبيت</string>
+    <string name="linux_fex_rebuild">إعادة البناء</string>
+    <string name="linux_fex_rootfs">إعداد نظام x86_64</string>
+    <string name="linux_fex_building">بناء FEX (نحو ساعة)</string>
 </resources>

@@ -251,4 +251,12 @@
     <string name="settings_hours_ago">%1$d 小時前</string>
     <string name="settings_days_ago">%1$d 天前</string>
     <string name="licenses_use_speech">執行語音模型</string>
+    <string name="linux_fex_title">x86_64 應用程式 (FEX)</string>
+    <string name="linux_fex_offer">實驗性 · 在手機上編譯 FEX 以執行 x86_64 的 Linux 與 Windows 程式；約需一小時與數 GB 空間</string>
+    <string name="linux_fex_on">已安裝 · x86_64 程式可直接以名稱執行；用 fexpacman 安裝其套件</string>
+    <string name="linux_fex_failed">安裝失敗；重試會從中斷處繼續</string>
+    <string name="linux_fex_install">安裝</string>
+    <string name="linux_fex_rebuild">重新編譯</string>
+    <string name="linux_fex_rootfs">正在設定 x86_64 系統</string>
+    <string name="linux_fex_building">正在編譯 FEX（約一小時）</string>
 </resources>

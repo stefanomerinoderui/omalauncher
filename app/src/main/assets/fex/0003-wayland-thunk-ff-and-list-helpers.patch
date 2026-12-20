@@ -1,0 +1,151 @@
+The Wayland thunk lacks the "ff" listener signature (two fixed-point arguments) and the
+wl_list, wl_array and newer wl_display helpers that Wine's winewayland.drv links against.
+The helpers never touch the connection, so they live on the guest side.
+
+diff --git a/ThunkLibs/libwayland-client/Guest.cpp b/ThunkLibs/libwayland-client/Guest.cpp
+index 2f887a6a3..1796a4280 100644
+--- a/ThunkLibs/libwayland-client/Guest.cpp
++++ b/ThunkLibs/libwayland-client/Guest.cpp
+@@ -43,6 +43,7 @@ extern "C" const wl_interface wl_subsurface_interface {};
+ #include <cstdio>
+ #include <cstdarg>
+ #include <cstring>
++#include <cstdlib>
+ #include <string>
+ 
+ #include "common/Guest.h"
+@@ -134,6 +135,9 @@ extern "C" int wl_proxy_add_listener(wl_proxy* proxy, void (**callback)(void), v
+     } else if (signature == "iff") {
+       // E.g. wl_touch_listener::shape
+       host_callbacks[i] = WaylandAllocateHostTrampolineForGuestListener<'i', 'f', 'f'>(callback[i]);
++    } else if (signature == "ff") {
++      // Local addition: two fixed-point arguments
++      host_callbacks[i] = WaylandAllocateHostTrampolineForGuestListener<'f', 'f'>(callback[i]);
+     } else if (signature == "ii") {
+       // E.g. xdg_toplevel::configure_bounds
+       host_callbacks[i] = WaylandAllocateHostTrampolineForGuestListener<'i', 'i'>(callback[i]);
+@@ -353,6 +357,110 @@ extern "C" void wl_log_set_handler_client(wl_log_func_t handler) {
+   // Ignore
+ }
+ 
++// LOCAL PATCH (not for upstream): symbols newer clients such as Wine's winewayland.drv need.
++// wl_list / wl_array are plain data-structure helpers that never touch the connection, so they
++// are implemented on the guest side.
++extern "C" void wl_list_init(struct wl_list* list) {
++  list->prev = list;
++  list->next = list;
++}
++
++extern "C" void wl_list_insert(struct wl_list* list, struct wl_list* elm) {
++  elm->prev = list;
++  elm->next = list->next;
++  list->next = elm;
++  elm->next->prev = elm;
++}
++
++extern "C" void wl_list_remove(struct wl_list* elm) {
++  elm->prev->next = elm->next;
++  elm->next->prev = elm->prev;
++  elm->next = nullptr;
++  elm->prev = nullptr;
++}
++
++extern "C" int wl_list_length(const struct wl_list* list) {
++  int count = 0;
++  for (struct wl_list* e = list->next; e != list; e = e->next) {
++    count++;
++  }
++  return count;
++}
++
++extern "C" int wl_list_empty(const struct wl_list* list) {
++  return list->next == list;
++}
++
++extern "C" void wl_list_insert_list(struct wl_list* list, struct wl_list* other) {
++  if (wl_list_empty(other)) {
++    return;
++  }
++  other->next->prev = list;
++  other->prev->next = list->next;
++  list->next->prev = other->prev;
++  list->next = other->next;
++}
++
++extern "C" void wl_array_init(struct wl_array* array) {
++  array->size = 0;
++  array->alloc = 0;
++  array->data = nullptr;
++}
++
++extern "C" void wl_array_release(struct wl_array* array) {
++  free(array->data);
++  array->data = reinterpret_cast<void*>(uintptr_t {0xdeadbeef});
++}
++
++extern "C" void* wl_array_add(struct wl_array* array, size_t size) {
++  size_t alloc = array->alloc > 0 ? array->alloc : 16;
++  while (alloc < array->size + size) {
++    alloc *= 2;
++  }
++  if (array->alloc < alloc) {
++    void* data = array->alloc > 0 ? realloc(array->data, alloc) : malloc(alloc);
++    if (!data) {
++      return nullptr;
++    }
++    array->data = data;
++    array->alloc = alloc;
++  }
++  void* p = static_cast<char*>(array->data) + array->size;
++  array->size += size;
++  return p;
++}
++
++extern "C" int wl_array_copy(struct wl_array* array, struct wl_array* source) {
++  if (array->size < source->size) {
++    if (!wl_array_add(array, source->size - array->size)) {
++      return -1;
++    }
++  } else {
++    array->size = source->size;
++  }
++  if (source->size > 0) {
++    memcpy(array->data, source->data, source->size);
++  }
++  return 0;
++}
++
++// The queue name is only a debugging label; fall back to an unnamed queue.
++extern "C" wl_event_queue* wl_display_create_queue_with_name(wl_display* display, const char* name) {
++  return wl_display_create_queue(display);
++}
++
++// Reports that no protocol-error details are available (callers use it for diagnostics only).
++// The real interface pointer would be a host object, which must not leak to the guest.
++extern "C" uint32_t wl_display_get_protocol_error(wl_display* display, const wl_interface** interface, uint32_t* id) {
++  if (interface) {
++    *interface = nullptr;
++  }
++  if (id) {
++    *id = 0;
++  }
++  return 0;
++}
++
+ 
+ void OnInit() {
+   fex_wl_exchange_interface_pointer(const_cast<wl_interface*>(&wl_output_interface), "wl_output_interface");
+diff --git a/ThunkLibs/libwayland-client/Host.cpp b/ThunkLibs/libwayland-client/Host.cpp
+index 68c2ded33..5c3ea8d6f 100644
+--- a/ThunkLibs/libwayland-client/Host.cpp
++++ b/ThunkLibs/libwayland-client/Host.cpp
+@@ -351,6 +351,9 @@ fexfn_impl_libwayland_client_wl_proxy_add_listener(struct wl_proxy* proxy, guest
+     } else if (signature == "iff") {
+       // E.g. wl_touch_listener::shape
+       WaylandFinalizeHostTrampolineForGuestListener<'i', 'f', 'f'>(callback);
++    } else if (signature == "ff") {
++      // Local addition: two fixed-point arguments
++      WaylandFinalizeHostTrampolineForGuestListener<'f', 'f'>(callback);
+     } else if (signature == "ii") {
+       // E.g. xdg_toplevel::configure_bounds
+       WaylandFinalizeHostTrampolineForGuestListener<'i', 'i'>(callback);

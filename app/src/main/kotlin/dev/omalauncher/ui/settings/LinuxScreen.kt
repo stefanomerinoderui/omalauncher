@@ -132,6 +132,10 @@ private fun Installed(runtime: Runtime) {
         Spacer(Modifier.height(8.dp))
         GpuRow(runtime)
     }
+    if (!runtime.linuxStopped) {
+        Spacer(Modifier.height(8.dp))
+        FexRow(runtime)
+    }
     Spacer(Modifier.height(8.dp))
     CpuPinningRow(runtime)
     Spacer(Modifier.height(16.dp))
@@ -168,6 +172,38 @@ private fun GpuRow(runtime: Runtime) {
                     BracketAction(stringResource(R.string.linux_gpu_turn_off), Palette.red, passed) { runtime.setGpu(false) }
                 }
                 else -> BracketAction(stringResource(R.string.linux_gpu_turn_on), Palette.accent, passed) { runtime.setGpu(true) }
+            }
+        }
+        JobLog(state)
+    }
+}
+
+@Composable
+private fun FexRow(runtime: Runtime) {
+    val fex = runtime.fex
+    val state = fex.state
+    val status =
+        when {
+            state is JobState.Working -> stringResource(R.string.linux_job_working, stringResource(state.action))
+            state is JobState.Failed -> stringResource(R.string.linux_fex_failed)
+            fex.installed -> stringResource(R.string.linux_fex_on)
+            else -> stringResource(R.string.linux_fex_offer)
+        }
+    Column(Modifier.card()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                BasicText(stringResource(R.string.linux_fex_title), style = Mono.copy(fontSize = TextSize.Item))
+                BasicText(
+                    status,
+                    style = Mono.copy(color = if (fex.installed && state !is JobState.Failed) Palette.green else Palette.muted, fontSize = TextSize.Small),
+                )
+            }
+            val passed = Modifier.takesPassedKeys().passesKeys()
+            when {
+                state is JobState.Working -> {}
+                state is JobState.Failed -> BracketAction(stringResource(R.string.linux_retry), Palette.accent, passed, runtime::installFex)
+                fex.installed -> BracketAction(stringResource(R.string.linux_fex_rebuild), Palette.muted, passed, runtime::installFex)
+                else -> BracketAction(stringResource(R.string.linux_fex_install), Palette.accent, passed, runtime::installFex)
             }
         }
         JobLog(state)

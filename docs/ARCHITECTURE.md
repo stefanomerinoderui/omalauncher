@@ -72,7 +72,8 @@ each is fixed in its own repository.
   connection. `Xwm` is that window manager, a small X11 client (`X11.kt`): it matches each mapped X window
   to its Wayland surface through `WL_SURFACE_SERIAL` and gives it a toplevel of its own (an
   `ExternalToplevel`, so configure and close go out as X requests), which opens as an Android window
-  like any Wayland app. Override-redirect windows (menus, tooltips) get no window yet
+  like any Wayland app. Override-redirect windows (menus, tooltips) become popups of the
+  window named by `WM_TRANSIENT_FOR`, or of the last active one, at their X position
 - `linux/`: proot, the rootfs setup and its update steps, pacman, coding
   agents, and the bridges to Android (audio, URLs, /proc)
 - `ui/`: Compose. The package itself holds what every screen shares (text
@@ -245,6 +246,14 @@ DRM path fails, and the shm buffer stays black while frames still count.
 Vulkan WSI. The patched libraries live under `/usr/local/omalauncher-mesa`,
 off the default linker path. Frames still arrive as wl_shm buffers
 (`MESA_VK_WSI_DEBUG=sw`), so the compositor is the same either way.
+
+`linux/Fex.kt` installs FEX-Emu on request (settings › linux): `assets/fex/install.sh`
+installs the build tools, bootstraps an x86_64 Arch RootFS in `~/.fex-emu/RootFS` with the
+host's pacman (`fexpacman`, no scriptlets or hooks), and builds the pinned FEX commit with
+the patches in `assets/fex/` and its thunks on the phone. Once `/usr/bin/FEX` exists,
+`Proot` sets `PROOT_FOREIGN_RUNNER`, and proot (`patches/proot/foreign`) runs every x86
+or x86_64 ELF through it, so those programs need no wrappers. `fexpacman` and `fexyay`
+land in `/usr/local/bin` only then.
 
 `linux/Gpu.kt` only switches guest apps to the GPU (`Proot.graphicsEnv`)
 after a check passes (vulkaninfo finds PanVK or Turnip, eglinfo gets zink),

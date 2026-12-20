@@ -252,4 +252,12 @@
     <string name="settings_hours_ago">%1$d jam lalu</string>
     <string name="settings_days_ago">%1$d hr lalu</string>
     <string name="licenses_use_speech">menjalankan model ucapan</string>
+    <string name="linux_fex_title">aplikasi x86_64 (FEX)</string>
+    <string name="linux_fex_offer">eksperimental · membangun FEX di ponsel untuk menjalankan program x86_64 Linux dan Windows; butuh sekitar satu jam dan beberapa GB</string>
+    <string name="linux_fex_on">terpasang · program x86_64 berjalan dengan namanya; fexpacman memasang paketnya</string>
+    <string name="linux_fex_failed">pemasangan gagal; mencoba lagi melanjutkan dari titik berhenti</string>
+    <string name="linux_fex_install">pasang</string>
+    <string name="linux_fex_rebuild">bangun ulang</string>
+    <string name="linux_fex_rootfs">menyiapkan sistem x86_64</string>
+    <string name="linux_fex_building">membangun FEX (sekitar satu jam)</string>
 </resources>

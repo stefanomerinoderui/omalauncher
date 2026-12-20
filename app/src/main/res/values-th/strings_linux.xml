@@ -236,4 +236,13 @@
     <string name="settings_hours_ago">เมื่อ %1$d ชม. ที่แล้ว</string>
     <string name="settings_days_ago">เมื่อ %1$d วันที่แล้ว</string>
     <string name="licenses_use_speech">เรียกใช้โมเดลเสียงพูด</string>
+    <string name="packages_missing_forget">ลืมรายการ</string>
+    <string name="linux_fex_title">แอป x86_64 (FEX)</string>
+    <string name="linux_fex_offer">ทดลอง · สร้าง FEX บนโทรศัพท์เพื่อรันโปรแกรม x86_64 ของ Linux และ Windows ใช้เวลาประมาณหนึ่งชั่วโมงและหลาย GB</string>
+    <string name="linux_fex_on">ติดตั้งแล้ว · รันโปรแกรม x86_64 ได้ด้วยชื่อ ติดตั้งแพ็กเกจด้วย fexpacman</string>
+    <string name="linux_fex_failed">ติดตั้งไม่สำเร็จ ลองใหม่จะทำต่อจากจุดที่หยุด</string>
+    <string name="linux_fex_install">ติดตั้ง</string>
+    <string name="linux_fex_rebuild">สร้างใหม่</string>
+    <string name="linux_fex_rootfs">กำลังตั้งค่าระบบ x86_64</string>
+    <string name="linux_fex_building">กำลังสร้าง FEX (ประมาณหนึ่งชั่วโมง)</string>
 </resources>

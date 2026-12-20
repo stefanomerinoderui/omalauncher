@@ -42,6 +42,8 @@ class Proot(
 
     @Volatile var graphicsEnv: List<String> = SOFTWARE_ENV
 
+    @Volatile var foreignRunner: String? = null
+
     private val prefs = LauncherData.prefs(context)
 
     var cpuPinning by mutableStateOf(prefs.getBoolean(CPU_PINNING, true))
@@ -276,6 +278,7 @@ class Proot(
                 put("PROOT_LOADER", File(nativeDir, "libproot-loader.so").path)
                 put("PROOT_TMP_DIR", tmpDir.path)
                 put("PROOT_EVDEV_STREAMS", padStreams.streamsPath)
+                foreignRunner?.let { put("PROOT_FOREIGN_RUNNER", it) }
                 put("LD_LIBRARY_PATH", nativeDir.path)
                 // The real path: proot compares it with the ones it resolved, and /data/user/0 is a symlink.
                 if (rootfs.isDirectory && (linkStore.isDirectory || linkStore.mkdirs())) put("PROOT_L2S_DIR", linkStore.canonicalPath)

@@ -260,4 +260,12 @@
     <string name="settings_hours_ago">vor %1$d std</string>
     <string name="settings_days_ago">vor %1$d tg</string>
     <string name="licenses_use_speech">führt die sprachmodelle aus</string>
+    <string name="linux_fex_title">x86_64-apps (FEX)</string>
+    <string name="linux_fex_offer">experimentell · baut FEX auf dem handy, um x86_64-programme für Linux und Windows auszuführen; dauert etwa eine stunde und braucht mehrere GB</string>
+    <string name="linux_fex_on">installiert · x86_64-programme laufen direkt; fexpacman installiert ihre pakete</string>
+    <string name="linux_fex_failed">die installation ist fehlgeschlagen; ein neuer versuch macht da weiter, wo sie aufgehört hat</string>
+    <string name="linux_fex_install">installieren</string>
+    <string name="linux_fex_rebuild">neu bauen</string>
+    <string name="linux_fex_rootfs">richte das x86_64-system ein</string>
+    <string name="linux_fex_building">baue FEX (etwa eine stunde)</string>
 </resources>

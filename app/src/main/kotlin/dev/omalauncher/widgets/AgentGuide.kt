@@ -36,6 +36,11 @@ internal object AgentGuide {
         (Playwright, an agent's browser) needs --no-sandbox, as you are root, and its libraries from pacman: nss
         at-spi2-core libcups libxcomposite libxdamage libxrandr mesa cairo pango.
 
+        When the user installed x86_64 apps (FEX) in settings › linux, x86 and x86_64 programs run by name like
+        native ones. Their packages go into FEX's own x86_64 system: fexpacman takes pacman's arguments (for example
+        fexpacman -S xorg-xeyes), and fexyay -S installs prebuilt -bin packages from the AUR. X11 apps open as
+        windows of their own: DISPLAY is set.
+
         ## Files and apps
 
         /sdcard is the phone's own storage, but it shows only the files Linux put there itself: save files for the

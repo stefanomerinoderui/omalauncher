@@ -270,4 +270,12 @@
     <string name="settings_hours_ago">%1$d giờ trước</string>
     <string name="settings_days_ago">%1$d ngày trước</string>
     <string name="licenses_use_speech">chạy các mô hình giọng nói</string>
+    <string name="linux_fex_title">ứng dụng x86_64 (FEX)</string>
+    <string name="linux_fex_offer">thử nghiệm · biên dịch FEX trên điện thoại để chạy chương trình x86_64 cho Linux và Windows; mất khoảng một giờ và vài GB</string>
+    <string name="linux_fex_on">đã cài · chương trình x86_64 chạy theo tên; fexpacman cài gói cho chúng</string>
+    <string name="linux_fex_failed">cài đặt thất bại; thử lại sẽ tiếp tục từ chỗ đã dừng</string>
+    <string name="linux_fex_install">cài đặt</string>
+    <string name="linux_fex_rebuild">biên dịch lại</string>
+    <string name="linux_fex_rootfs">đang chuẩn bị hệ thống x86_64</string>
+    <string name="linux_fex_building">đang biên dịch FEX (khoảng một giờ)</string>
 </resources>

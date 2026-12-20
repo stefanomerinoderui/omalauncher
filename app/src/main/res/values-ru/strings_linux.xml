@@ -267,4 +267,12 @@
     <string name="settings_hours_ago">%1$d ч назад</string>
     <string name="settings_days_ago">%1$d дн. назад</string>
     <string name="licenses_use_speech">запускает речевые модели</string>
+    <string name="linux_fex_title">приложения x86_64 (FEX)</string>
+    <string name="linux_fex_offer">экспериментально · собирает FEX на телефоне для запуска программ x86_64 для Linux и Windows; занимает около часа и несколько ГБ</string>
+    <string name="linux_fex_on">установлено · программы x86_64 запускаются по имени; fexpacman ставит их пакеты</string>
+    <string name="linux_fex_failed">установка не удалась; повтор продолжит с места остановки</string>
+    <string name="linux_fex_install">установить</string>
+    <string name="linux_fex_rebuild">пересобрать</string>
+    <string name="linux_fex_rootfs">настройка системы x86_64</string>
+    <string name="linux_fex_building">сборка FEX (около часа)</string>
 </resources>

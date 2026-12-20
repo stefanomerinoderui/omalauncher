@@ -251,4 +251,12 @@
     <string name="settings_hours_ago">před %1$d h</string>
     <string name="settings_days_ago">před %1$d d</string>
     <string name="licenses_use_speech">spouští řečové modely</string>
+    <string name="linux_fex_title">aplikace x86_64 (FEX)</string>
+    <string name="linux_fex_offer">experimentální · sestaví FEX v telefonu pro spouštění programů x86_64 pro Linux a Windows; trvá asi hodinu a zabere několik GB</string>
+    <string name="linux_fex_on">nainstalováno · programy x86_64 se spouštějí jménem; fexpacman instaluje jejich balíčky</string>
+    <string name="linux_fex_failed">instalace selhala; nový pokus pokračuje tam, kde skončila</string>
+    <string name="linux_fex_install">nainstalovat</string>
+    <string name="linux_fex_rebuild">znovu sestavit</string>
+    <string name="linux_fex_rootfs">příprava systému x86_64</string>
+    <string name="linux_fex_building">sestavování FEX (asi hodinu)</string>
 </resources>

@@ -317,4 +317,12 @@
     <string name="settings_hours_ago">%1$dh ago</string>
     <string name="settings_days_ago">%1$dd ago</string>
     <string name="licenses_use_speech">runs the speech models</string>
+    <string name="linux_fex_title">x86_64 apps (FEX)</string>
+    <string name="linux_fex_offer">experimental · builds FEX on the phone to run x86_64 Linux and Windows programs; takes about an hour and several GB</string>
+    <string name="linux_fex_on">installed · x86_64 programs run by name; fexpacman installs their packages</string>
+    <string name="linux_fex_failed">the install failed; retrying continues where it stopped</string>
+    <string name="linux_fex_install">install</string>
+    <string name="linux_fex_rebuild">rebuild</string>
+    <string name="linux_fex_rootfs">setting up the x86_64 system</string>
+    <string name="linux_fex_building">building FEX (about an hour)</string>
 </resources>
