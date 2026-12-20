@@ -2,6 +2,8 @@ package dev.omalauncher.xwayland
 
 import android.util.Log
 import dev.omalauncher.wayland.ExternalToplevel
+import dev.omalauncher.wayland.Geometry
+import dev.omalauncher.wayland.XdgPopup
 import dev.omalauncher.wayland.Surface
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.XdgSurface
@@ -34,6 +36,7 @@ class Xwm(
     private val connection = X11Connection(input, output)
     private val windows = HashMap<Int, XWindow>()
     private val surfaces = HashMap<Long, Surface>()
+    private var lastActive: XWindow? = null
 
     private lateinit var atoms: Atoms
 
@@ -42,22 +45,23 @@ class Xwm(
         val protocols: Int,
         val deleteWindow: Int,
         val netName: Int,
-        val utf8: Int,
         val netState: Int,
         val netFullscreen: Int,
         val resourceManager: Int,
-        val supported: Int,
         val check: Int,
         val wmClass: Int,
     )
 
     private inner class XWindow(
         val id: Int,
-        val overrideRedirect: Boolean,
+        var overrideRedirect: Boolean,
     ) : ExternalToplevel {
         var serial: Long? = null
         var mapRequested = false
         var toplevel: XdgToplevel? = null
+        var popup: XdgPopup? = null
+        var rect = Geometry(0, 0, 1, 1)
+        var transientFor = 0
         var title = ""
         var wmClass = ""
         var canDelete = false
@@ -68,6 +72,7 @@ class Xwm(
             active: Boolean,
             fullscreen: Boolean,
         ) {
+            if (active) lastActive = this
             runCatching {
                 connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, width, height))
                 val state = if (fullscreen) byteArrayOf(atoms.netFullscreen.toByte(), (atoms.netFullscreen shr 8).toByte(), (atoms.netFullscreen shr 16).toByte(), (atoms.netFullscreen shr 24).toByte()) else ByteArray(0)
@@ -110,11 +115,9 @@ class Xwm(
             protocols = connection.atom("WM_PROTOCOLS"),
             deleteWindow = connection.atom("WM_DELETE_WINDOW"),
             netName = connection.atom("_NET_WM_NAME"),
-            utf8 = connection.atom("UTF8_STRING"),
             netState = connection.atom("_NET_WM_STATE"),
             netFullscreen = connection.atom("_NET_WM_STATE_FULLSCREEN"),
             resourceManager = connection.atom("RESOURCE_MANAGER"),
-            supported = connection.atom("_NET_SUPPORTED"),
             check = connection.atom("_NET_SUPPORTING_WM_CHECK"),
             wmClass = connection.atom("WM_CLASS"),
         )
@@ -136,12 +139,50 @@ class Xwm(
 
     private fun handle(event: XEvent) {
         when (event.type) {
-            XEventType.CREATE_NOTIFY -> synchronized(server) { windows[event.u32(8)] = XWindow(event.u32(8), event.u8(22) != 0) }
+            XEventType.CREATE_NOTIFY -> created(event)
+            XEventType.CONFIGURE_NOTIFY -> configured(event)
             XEventType.MAP_REQUEST -> mapRequest(event.u32(8))
             XEventType.CONFIGURE_REQUEST -> configureRequest(event)
             XEventType.CLIENT_MESSAGE -> clientMessage(event)
             XEventType.PROPERTY_NOTIFY -> synchronized(server) { windows[event.u32(4)] }?.let { refresh(it) }
+            XEventType.UNMAP_NOTIFY -> unmapped(event.u32(8))
+            XEventType.MAP_NOTIFY -> mapped(event.u32(8), event.u8(12) != 0)
             XEventType.DESTROY_NOTIFY -> synchronized(server) { windows.remove(event.u32(8))?.let(::forget) }
+        }
+    }
+
+    private fun created(event: XEvent) {
+        val window = XWindow(event.u32(8), event.u8(22) != 0)
+        window.rect = createdRect(event)
+        synchronized(server) { windows[window.id] = window }
+    }
+
+    private fun configured(event: XEvent) {
+        synchronized(server) {
+            val window = windows[event.u32(8)] ?: return
+            window.rect = configuredRect(event)
+            window.popup?.move(window.rect)
+        }
+    }
+
+    private fun unmapped(id: Int) {
+        synchronized(server) {
+            val window = windows[id] ?: return
+            forget(window)
+            window.serial = null
+            window.mapRequested = false
+        }
+    }
+
+    private fun mapped(
+        id: Int,
+        overrideRedirect: Boolean,
+    ) {
+        if (!overrideRedirect) return
+        synchronized(server) {
+            val window = windows.getOrPut(id) { XWindow(id, true) }
+            window.overrideRedirect = true
+            attach(window)
         }
     }
 
@@ -185,7 +226,9 @@ class Xwm(
             ?: ""
         val wmClass = connection.property(window.id, atoms.wmClass, PROPERTY_SIZE)?.text()?.split('\u0000')?.filter { it.isNotEmpty() }?.lastOrNull().orEmpty()
         val protocols = connection.property(window.id, atoms.protocols, PROPERTY_SIZE)
+        val transientFor = connection.property(window.id, ATOM_WM_TRANSIENT_FOR)?.takeIf { it.count > 0 }?.u32(0) ?: 0
         synchronized(server) {
+            window.transientFor = transientFor
             window.title = title
             window.wmClass = wmClass
             window.canDelete = protocols != null && (0 until protocols.count).any { protocols.u32(it) == atoms.deleteWindow }
@@ -202,7 +245,11 @@ class Xwm(
     }
 
     private fun attach(window: XWindow) {
-        if (window.toplevel != null || window.overrideRedirect || !window.mapRequested) return
+        if (window.toplevel != null || window.popup != null) return
+        if (window.overrideRedirect) attachPopup(window) else if (window.mapRequested) attachToplevel(window)
+    }
+
+    private fun attachToplevel(window: XWindow) {
         val surface = window.serial?.let { surfaces.remove(it) } ?: return
         val xdg = XdgSurface(surface.client, 0, 1, surface)
         val toplevel = XdgToplevel(surface.client, 0, 1, xdg)
@@ -210,6 +257,19 @@ class Xwm(
         toplevel.describe(window.title, window.wmClass)
         xdg.toplevel = toplevel
         window.toplevel = toplevel
+        lastActive = window
+        if (surface.hasContent) xdg.onCommit()
+    }
+
+    private fun attachPopup(window: XWindow) {
+        val parent = (windows[window.transientFor]?.toplevel ?: lastActive?.toplevel) ?: return
+        val surface = window.serial?.let { surfaces.remove(it) } ?: return
+        val xdg = XdgSurface(surface.client, 0, 1, surface)
+        val popup = XdgPopup(surface.client, 0, 1, xdg, parent.xdg, window.rect)
+        popup.external = true
+        xdg.popup = popup
+        window.popup = popup
+        xdg.onCommit()
         if (surface.hasContent) xdg.onCommit()
     }
 
@@ -218,10 +278,21 @@ class Xwm(
             server.windowManager.toplevelDestroyed(toplevel)
             toplevel.xdg.onDestroy()
         }
+        window.popup?.let { popup ->
+            popup.onDestroy()
+            popup.xdg.onDestroy()
+        }
         window.toplevel = null
+        window.popup = null
+        if (lastActive === window) lastActive = null
     }
 
     private companion object {
         const val ATOM_WM_NAME = 39
+        const val ATOM_WM_TRANSIENT_FOR = 68
     }
 }
+
+internal fun createdRect(event: XEvent) = Geometry(event.i16(12), event.i16(14), event.u16(16), event.u16(18))
+
+internal fun configuredRect(event: XEvent) = Geometry(event.i16(16), event.i16(18), event.u16(20), event.u16(22))

@@ -317,13 +317,23 @@ class XdgPopup(
         }
     }
 
+    var external = false
+
     fun configure() {
+        if (external) return
         val p = position
         send(event(0).int(p.x).int(p.y).int(p.width).int(p.height))
         xdg.sendConfigure()
     }
 
-    fun dismiss() = send(event(1))
+    fun dismiss() {
+        if (!external) send(event(1))
+    }
+
+    fun move(geometry: Geometry) {
+        position = geometry
+        client.server.toplevelOf(surface)?.renderer?.requestFrame()
+    }
 
     override fun onDestroy() {
         val window = parent?.let { client.server.toplevelOf(it.surface) }
