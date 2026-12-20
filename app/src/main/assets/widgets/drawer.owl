@@ -182,7 +182,7 @@ panel "app drawer" {
     ro {
       personal: "personal"; work: "serviciu"; apps: "aplicații"; linux: "linux"; shortcuts: "comenzi rapide"; android: "android"
       workApps: "aplicații pentru lucru"; workPaused: "aplicații pentru lucru întrerupte"; linuxApps: "aplicații linux"; appStore: "magazin"
-      pin: "adaugă pe ecranul de pornire"; info: "informații despre aplicație"; uninstall: "dezinstalează"; remove: "elimină"; edit: "editează"; voice: "editează cu vocea"; share: "trimite"
+      pin: "adaugă pe ecranul de pornire"; info: "informații despre aplicație"; uninstall: "dezinstalează"; remove: "elimină"; edit: "editează"; voice: "editează cu vocea"; share: "trimite"; landscape: "blochează pe orizontală"; portrait: "blochează pe verticală"; autorotate: "rotește odată cu telefonul"; fullscreen: "ecran complet"; windowed: "în fereastră"
       settings: "setări"; turnOn: "activează"; pause: "întrerupe"; installing: "se instalează…"; installLinux: "instalează linux"
       open: "deschide"; ask: "întreabă"; askInstallLinux: "întreabă un agent · instalează linux"; askInstallAgent: "întreabă un agent · instalează unul"
       askAgent: (bin, text) => "întreabă ${bin}: ${text}"
