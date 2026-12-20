@@ -502,6 +502,8 @@ class WidgetServices(
                 "profile" to (hit.profileKind?.let(::Str) ?: Null),
                 "alias" to (hit.alias?.let(::Str) ?: Null),
                 "paused" to bool(hit.paused(runtime)),
+                "running" to bool(hit.running(runtime)),
+                "opening" to bool(hit.opening(runtime)),
                 "hasIcon" to bool(appIconOf(runtime, hit.key, LauncherStyle.monochromeIcons) != null),
                 "initials" to Str(initials(hit.label)),
                 "actions" to Lst(hit.actionWords(voice = voice).map(::Str)),
