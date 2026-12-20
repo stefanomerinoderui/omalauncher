@@ -73,8 +73,18 @@ class Proot(
     private val padInput = File(filesDir, "pads/input")
 
     val padStreams = PadStreams(File(filesDir, "pads/streams"), padInput)
+    private val padSysfs = PadSysfs(File(filesDir, "pads/sysfs"))
 
-    private val fixedBinds = listOf("/tmp" to tmpDir, "/dev/shm" to tmpDir, GUEST_RUNTIME_DIR to runtimeDir, "/dev/input" to padInput) + dataBinds
+    private val fixedBinds =
+        listOf(
+            "/tmp" to tmpDir,
+            "/dev/shm" to tmpDir,
+            GUEST_RUNTIME_DIR to runtimeDir,
+            "/dev/input" to padInput,
+            "/sys/class/input" to padSysfs.classInput,
+            "/sys/devices/virtual/input" to padSysfs.virtualInput,
+            "/run/udev" to padSysfs.udev,
+        ) + dataBinds
 
     private val storageBinds = if (PhoneStorage.supported()) listOf(PhoneStorage.GUEST to PhoneStorage.root) else emptyList()
 
@@ -119,6 +129,7 @@ class Proot(
         LauncherData.deleteTree(runtimeDir)
         runtimeDir.mkdirs()
         padStreams.prepare()
+        padSysfs.prepare()
         // proot skips a bind whose host directory is missing, and the guest would then write into the rootfs.
         // The empty mount points make the bound directories show up in listings of their parents.
         for ((guest, host) in dataBinds) {
@@ -220,6 +231,8 @@ class Proot(
                 "QT_QPA_PLATFORM=wayland",
                 "MOZ_ENABLE_WAYLAND=1",
                 "SDL_VIDEODRIVER=wayland",
+                "SDL_JOYSTICK_DISABLE_UDEV=1",
+                "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1",
             ) + graphicsEnv +
             // Only once the library is there: the dynamic linker complains on every start about one it can't find.
             (if (cpuPinning && fastLane.isFile) listOf("LD_PRELOAD=$FAST_LANE") else emptyList()) +
