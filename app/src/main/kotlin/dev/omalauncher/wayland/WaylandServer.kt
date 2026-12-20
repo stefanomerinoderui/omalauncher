@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
+import androidx.compose.runtime.mutableStateListOf
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -46,11 +47,14 @@ class WaylandServer(
             Global("xdg_wm_base", 3, ::XdgWmBase),
             Global("zxdg_decoration_manager_v1", 1, ::DecorationManager),
             Global("wp_viewporter", 1, ::ViewporterResource),
+            Global("zwp_idle_inhibit_manager_v1", 1, ::IdleInhibitManagerResource),
             Global("zwp_text_input_manager_v3", 1, ::TextInputManager),
             Global("org_kde_kwin_server_decoration_manager", 1, ::ServerDecorationManager),
         )
 
     val clients = mutableListOf<Client>()
+
+    val idleInhibitors = mutableStateListOf<Surface>()
 
     val popups = mutableListOf<XdgPopup>()
     val input = Input(this)
@@ -105,6 +109,8 @@ class WaylandServer(
         output = info
         clients.forEach { c -> outputsOf(c).forEach { it.sendState() } }
     }
+
+    fun idlePrevented(window: XdgToplevel) = idleInhibitors.toList().any { toplevelOf(it) === window }
 
     fun toplevelOf(surface: Surface): XdgToplevel? {
         var s: Surface? = surface
