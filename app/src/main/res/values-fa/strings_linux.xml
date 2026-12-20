@@ -312,5 +312,13 @@
     <string name="settings_hours_ago">%1$d ساعت پیش</string>
     <string name="settings_days_ago">%1$d روز پیش</string>
     <string name="licenses_use_speech">مدل‌های گفتار را اجرا می‌کند</string>
+    <string name="linux_fex_title">برنامه‌های x86_64 (FEX)</string>
+    <string name="linux_fex_offer">آزمایشی · FEX را روی گوشی می‌سازد تا برنامه‌های x86_64 لینوکس و ویندوز اجرا شوند؛ حدود یک ساعت و چند گیگابایت</string>
+    <string name="linux_fex_on">نصب شد · برنامه‌های x86_64 با نامشان اجرا می‌شوند؛ fexpacman بسته‌هایشان را نصب می‌کند</string>
+    <string name="linux_fex_failed">نصب ناموفق بود؛ تلاش دوباره از همان‌جا ادامه می‌دهد</string>
+    <string name="linux_fex_install">نصب</string>
+    <string name="linux_fex_rebuild">ساخت دوباره</string>
+    <string name="linux_fex_rootfs">آماده‌سازی سیستم x86_64</string>
+    <string name="linux_fex_building">ساخت FEX (حدود یک ساعت)</string>
     <string name="linux_error_not_verified">نمی‌توان تأیید کرد که فایل بارگیری‌شده از ⁨Arch Linux ARM⁩ آمده است، برای همین استخراج نشد</string>
 </resources>

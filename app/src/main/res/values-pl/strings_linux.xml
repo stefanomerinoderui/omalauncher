@@ -322,5 +322,13 @@
     <string name="settings_hours_ago">%1$d godz. temu</string>
     <string name="settings_days_ago">%1$d d temu</string>
     <string name="licenses_use_speech">uruchamia modele mowy</string>
+    <string name="linux_fex_title">aplikacje x86_64 (FEX)</string>
+    <string name="linux_fex_offer">eksperymentalne · kompiluje FEX na telefonie, aby uruchamiać programy x86_64 dla Linuksa i Windows; trwa około godziny i zajmuje kilka GB</string>
+    <string name="linux_fex_on">zainstalowane · programy x86_64 uruchamiają się po nazwie; fexpacman instaluje ich pakiety</string>
+    <string name="linux_fex_failed">instalacja nie powiodła się; ponowienie zacznie tam, gdzie się zatrzymała</string>
+    <string name="linux_fex_install">zainstaluj</string>
+    <string name="linux_fex_rebuild">przebuduj</string>
+    <string name="linux_fex_rootfs">przygotowywanie systemu x86_64</string>
+    <string name="linux_fex_building">kompilowanie FEX (około godziny)</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

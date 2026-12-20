@@ -1,0 +1,29 @@
+Android's SELinux policy denies PROT_EXEC on modified file mappings (execmod), so Wine's
+preloader and JITs get EACCES from mmap and mprotect. FEX translates guest code and never
+executes guest pages, so retry without PROT_EXEC.
+
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
+index 54ea92ed9..cf298c4a5 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
+@@ -328,6 +328,9 @@ void* SyscallHandler::GuestMmap(bool Is64Bit, FEXCore::Core::InternalThreadState
+       LOGMAN_THROW_A_FMT(Is64Bit || (Result >> 32) == 0 || (Result >> 32) == 0xFFFFFFFF, "values must fit to 32 bits");
+     } else {
+       Result = reinterpret_cast<uint64_t>(::mmap(reinterpret_cast<void*>(addr), length, prot, flags, fd, offset));
++      if (Result == ~0ULL && errno == EACCES && (prot & PROT_EXEC)) {
++        Result = reinterpret_cast<uint64_t>(::mmap(reinterpret_cast<void*>(addr), length, prot & ~PROT_EXEC, flags, fd, offset));
++      }
+       if (Result == ~0ULL) {
+         return reinterpret_cast<void*>(-errno);
+       }
+@@ -474,6 +477,10 @@ uint64_t SyscallHandler::GuestMprotect(FEXCore::Core::InternalThreadState* Threa
+   {
+     auto lk = FEXCore::GuardSignalDeferringSection(VMATracking.Mutex, Thread);
+     Result = ::mprotect(addr, len, prot);
++    // Local (Android/proot): SELinux denies PROT_EXEC on modified file mappings; guest code is JIT-translated so the host mapping needs no exec bit.
++    if (Result == -1 && errno == EACCES && (prot & PROT_EXEC)) {
++      Result = ::mprotect(addr, len, prot & ~PROT_EXEC);
++    }
+     if (Result == -1) {
+       return -errno;
+     }

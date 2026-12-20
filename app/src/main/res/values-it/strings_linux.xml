@@ -242,7 +242,15 @@
     <string name="licenses_use_jetbrains_mono">cifre dello sfondo digital eye</string>
     <string name="packages_missing">mancanti (%1$d)</string>
     <string name="packages_missing_about">dalla tua importazione o richiesti dai tuoi widget.</string>
-    <string name="packages_missing_forget">cancella l’elenco</string>
+    <string name="packages_missing_forget">dimentica l\'elenco</string>
+    <string name="linux_fex_title">app x86_64 (FEX)</string>
+    <string name="linux_fex_offer">sperimentale · compila FEX sul telefono per eseguire programmi x86_64 Linux e Windows; richiede circa un\'ora e diversi GB</string>
+    <string name="linux_fex_on">installato · i programmi x86_64 si avviano per nome; fexpacman installa i loro pacchetti</string>
+    <string name="linux_fex_failed">l\'installazione non è riuscita; riprovando riprende da dove si è fermata</string>
+    <string name="linux_fex_install">installa</string>
+    <string name="linux_fex_rebuild">ricompila</string>
+    <string name="linux_fex_rootfs">preparazione del sistema x86_64</string>
+    <string name="linux_fex_building">compilazione di FEX (circa un\'ora)</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

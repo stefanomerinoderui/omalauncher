@@ -241,5 +241,13 @@
     <string name="settings_hours_ago">%1$d órája</string>
     <string name="settings_days_ago">%1$d napja</string>
     <string name="licenses_use_speech">a beszédmodelleket futtatja</string>
+    <string name="linux_fex_title">x86_64 alkalmazások (FEX)</string>
+    <string name="linux_fex_offer">kísérleti · lefordítja a FEX-et a telefonon x86_64 Linux- és Windows-programok futtatásához; nagyjából egy óra és több GB</string>
+    <string name="linux_fex_on">telepítve · az x86_64 programok név szerint futnak; a fexpacman telepíti a csomagjaikat</string>
+    <string name="linux_fex_failed">a telepítés nem sikerült; az újrapróbálás onnan folytatja, ahol abbamaradt</string>
+    <string name="linux_fex_install">telepítés</string>
+    <string name="linux_fex_rebuild">újrafordítás</string>
+    <string name="linux_fex_rootfs">az x86_64 rendszer előkészítése</string>
+    <string name="linux_fex_building">a FEX fordítása (nagyjából egy óra)</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

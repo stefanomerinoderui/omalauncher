@@ -112,6 +112,7 @@ import dev.omalauncher.linux.LinuxAppCatalog
 import dev.omalauncher.backup.Backup
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
+import dev.omalauncher.linux.Fex
 import dev.omalauncher.linux.GamepadBridge
 import dev.omalauncher.xwayland.XwaylandSession
 import dev.omalauncher.theme.LauncherStyle
@@ -203,6 +204,7 @@ class Runtime(
     val gitHubStars = dev.omalauncher.net.GitHubStars(context)
     val hallOfFame = dev.omalauncher.ui.settings.HallOfFamePosts(context)
     val gpu = Gpu(context, proot, pacman)
+    val fex = Fex(context, proot, pacman, onInstalled = { provisioner.sync() })
 
     private val dns = LinuxDns(context, proot.rootfs)
 
@@ -222,6 +224,7 @@ class Runtime(
                 { deviceSync.managed() },
                 proot::managed,
                 pacman::managed,
+                { fex.managed() },
                 agents::managed,
                 themes::managed,
                 widgets::guestManaged,
@@ -511,6 +514,7 @@ class Runtime(
         scope.launch { refreshApps() }
         themes.renderGuest()
         withContext(Dispatchers.IO) {
+            fex.refresh()
             provisioner.sync()
             audio.start()
             sessionBus.start()
@@ -528,6 +532,10 @@ class Runtime(
             updates.check()
         }
         scope.launch { gpu.recheck() }
+    }
+
+    fun installFex() {
+        if (linux) scope.launch { fex.install() }
     }
 
     fun setGpu(on: Boolean) {

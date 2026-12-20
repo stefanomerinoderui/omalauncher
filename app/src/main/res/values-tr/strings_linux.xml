@@ -256,5 +256,13 @@
     <string name="settings_hours_ago">%1$d sa önce</string>
     <string name="settings_days_ago">%1$d gün önce</string>
     <string name="licenses_use_speech">konuşma modellerini çalıştırır</string>
+    <string name="linux_fex_title">x86_64 uygulamaları (FEX)</string>
+    <string name="linux_fex_offer">deneysel · x86_64 Linux ve Windows programlarını çalıştırmak için FEX\'i telefonda derler; yaklaşık bir saat sürer ve birkaç GB yer kaplar</string>
+    <string name="linux_fex_on">kuruldu · x86_64 programları adıyla çalışır; paketlerini fexpacman kurar</string>
+    <string name="linux_fex_failed">kurulum başarısız oldu; yeniden denemek kaldığı yerden sürer</string>
+    <string name="linux_fex_install">kur</string>
+    <string name="linux_fex_rebuild">yeniden derle</string>
+    <string name="linux_fex_rootfs">x86_64 sistemi hazırlanıyor</string>
+    <string name="linux_fex_building">FEX derleniyor (yaklaşık bir saat)</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>
