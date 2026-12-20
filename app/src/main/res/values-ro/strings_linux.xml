@@ -246,5 +246,13 @@
     <string name="settings_hours_ago">acum %1$d h</string>
     <string name="settings_days_ago">acum %1$d z</string>
     <string name="licenses_use_speech">rulează modelele de vorbire</string>
+    <string name="linux_fex_title">aplicații x86_64 (FEX)</string>
+    <string name="linux_fex_offer">experimental · compilează FEX pe telefon pentru a rula programe x86_64 de Linux și Windows; durează cam o oră și câțiva GB</string>
+    <string name="linux_fex_on">instalat · programele x86_64 rulează după nume; fexpacman le instalează pachetele</string>
+    <string name="linux_fex_failed">instalarea a eșuat; o nouă încercare continuă de unde a rămas</string>
+    <string name="linux_fex_install">instalează</string>
+    <string name="linux_fex_rebuild">recompilează</string>
+    <string name="linux_fex_rootfs">se pregătește sistemul x86_64</string>
+    <string name="linux_fex_building">se compilează FEX (cam o oră)</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

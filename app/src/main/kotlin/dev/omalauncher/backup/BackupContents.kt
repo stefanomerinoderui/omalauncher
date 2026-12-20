@@ -12,7 +12,7 @@ enum class BackupPart(
     Keys("keys"),
     Style("style", listOf("style", "themes", "backgrounds")),
     Settings("settings", singleFiles = listOf("voice/settings.json")),
-    LinuxApps("linux-apps", singleFiles = listOf(LinuxAppList.FILE)),
+    LinuxApps("linux-apps", singleFiles = listOf(LinuxAppList.FILE, "linux-app-display.json")),
     ;
 
     val roots get() = folders + singleFiles
@@ -32,7 +32,7 @@ object BackupContents {
             DIR,
             "arch", "tmp", "tmp-discarded", "xdg", "sys", "proc", "keymap.xkb", "bwrap-shim", "launcher-font",
             "rootfs-steps.json", "setup-agents", "updates.json", "managed.json",
-            "omarchy", "link", "voice", "voip-calls.json", "shader-guard.json", "announcements.json", "halloffame.txt",
+            "pads/input", "pads/streams", "pads/sysfs", "omarchy", "link", "voice", "voip-calls.json", "shader-guard.json", "announcements.json", "halloffame.txt",
         )
 
     class Prefs(
