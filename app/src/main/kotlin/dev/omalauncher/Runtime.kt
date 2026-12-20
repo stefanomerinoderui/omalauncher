@@ -113,6 +113,7 @@ import dev.omalauncher.backup.Backup
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.GamepadBridge
+import dev.omalauncher.xwayland.XwaylandSession
 import dev.omalauncher.theme.LauncherStyle
 
 class Runtime(
@@ -135,6 +136,7 @@ class Runtime(
     val themes = ThemeStore(context, proot, style, isLinux = { linux }, onConfigChanged = ::syncGuest)
     private val audio = AudioBridge(proot)
     private val sessionBus = SessionBus(proot)
+    private val xwayland = XwaylandSession(proot, server)
     private val openBridge =
         OpenBridge(
             context,
@@ -422,6 +424,7 @@ class Runtime(
                 widgets.linuxChanged(false)
                 audio.stop()
                 sessionBus.stop()
+                xwayland.stop()
                 computerLink.linuxChanged(false)
                 deviceSync.linuxChanged(false)
                 withContext(Dispatchers.IO) { proot.stop() }
@@ -450,6 +453,7 @@ class Runtime(
                 widgets.linuxChanged(false)
                 audio.stop()
                 sessionBus.stop()
+                xwayland.stop()
                 computerLink.linuxChanged(false)
                 deviceSync.linuxChanged(false)
                 withContext(Dispatchers.IO) { proot.killAll() }
@@ -510,6 +514,7 @@ class Runtime(
             provisioner.sync()
             audio.start()
             sessionBus.start()
+            xwayland.start()
             synchronized(server) { server.input.setKeymap(proot.keymap.path) }
             agents.load()
         }

@@ -1,5 +1,6 @@
 package dev.omalauncher.linux
 
+import dev.omalauncher.xwayland.XwaylandSession
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -226,6 +227,7 @@ class Proot(
                 "XDG_RUNTIME_DIR=$GUEST_RUNTIME_DIR",
                 "DBUS_SESSION_BUS_ADDRESS=${SessionBus.ADDRESS}",
                 "WAYLAND_DISPLAY=${waylandSocket.name}",
+                "DISPLAY=${XwaylandSession.DISPLAY}",
                 "XDG_SESSION_TYPE=wayland",
                 "GDK_BACKEND=wayland",
                 "QT_QPA_PLATFORM=wayland",

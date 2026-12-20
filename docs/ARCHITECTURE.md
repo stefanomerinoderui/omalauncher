@@ -63,10 +63,16 @@ each is fixed in its own repository.
   until the guest's fontconfig dates change
 - `wayland/`: the Wayland server in Kotlin (wl_compositor, wl_shm,
   wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter (destination only), zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
-  KDE server decoration, and
+  xwayland_shell_v1, KDE server decoration, and
   text-input-v3 for where a client's text cursor is) and
   `WindowRenderer`, which draws one window into its activity's SurfaceView
   (or, for a widget's `Terminal`, into a TextureView in the tile)
+- `xwayland/`: X11 apps. `XwaylandSession` runs the guest's rootless Xwayland (when `Xwayland` and
+  `python3` are installed) with `DISPLAY=:0`, handing it a socket to the launcher as its window manager
+  connection. `Xwm` is that window manager, a small X11 client (`X11.kt`): it matches each mapped X window
+  to its Wayland surface through `WL_SURFACE_SERIAL` and gives it a toplevel of its own (an
+  `ExternalToplevel`, so configure and close go out as X requests), which opens as an Android window
+  like any Wayland app. Override-redirect windows (menus, tooltips) get no window yet
 - `linux/`: proot, the rootfs setup and its update steps, pacman, coding
   agents, and the bridges to Android (audio, URLs, /proc)
 - `ui/`: Compose. The package itself holds what every screen shares (text
