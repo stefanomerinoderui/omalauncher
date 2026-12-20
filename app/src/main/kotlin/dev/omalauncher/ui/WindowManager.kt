@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.omalauncher.wayland.Client
 import dev.omalauncher.wayland.Keys
 import dev.omalauncher.wayland.Surface
 import dev.omalauncher.wayland.SurfaceHit
@@ -79,6 +80,17 @@ class WindowManager : WindowManagerHooks {
         }
     }
 
+    override fun clientUnitsChanged(client: Client) {
+        main.post {
+            synchronized(server) {
+                sizes.keys.filter { it.client === client }.forEach {
+                    it.forgetConfigure()
+                    configure(it)
+                }
+            }
+        }
+    }
+
     @MainThread
     fun applyAppLayout(
         window: XdgToplevel,
@@ -127,7 +139,8 @@ class WindowManager : WindowManagerHooks {
 
     private fun configure(window: XdgToplevel) {
         val (w, h) = sizes[window] ?: return
-        window.configure(w / scale, h / scale, window === focused)
+        val unit = if (window.client.pixelUnits) 1 else scale
+        window.configure(w / unit, h / unit, window === focused)
     }
 
     fun pointerMove(hit: SurfaceHit?) = server.postInput { pointerMotion(hit?.surface, hit?.x ?: 0f, hit?.y ?: 0f) }
@@ -140,10 +153,18 @@ class WindowManager : WindowManagerHooks {
     fun click(
         hit: SurfaceHit,
         button: Int,
-    ) = server.postInput {
-        pointerMotion(hit.surface, hit.x, hit.y)
-        pointerButton(button, true)
-        pointerButton(button, false)
+    ) {
+        if (!hit.surface.client.pixelUnits) {
+            server.postInput {
+                pointerMotion(hit.surface, hit.x, hit.y)
+                pointerButton(button, true)
+                pointerButton(button, false)
+            }
+            return
+        }
+        server.postInput { pointerMotion(hit.surface, hit.x, hit.y) }
+        main.postDelayed({ server.postInput { pointerButton(button, true) } }, CLICK_SETTLE_MS)
+        main.postDelayed({ server.postInput { pointerButton(button, false) } }, CLICK_SETTLE_MS + CLICK_HOLD_MS)
     }
 
     fun scroll(
@@ -153,7 +174,7 @@ class WindowManager : WindowManagerHooks {
         steps: Int = 0,
     ) = server.postInput { pointerAxis(dx, dy, source, steps) }
 
-    fun wantsTouch(surface: Surface) = synchronized(server) { server.input.wantsTouch(surface) }
+    fun wantsTouch(surface: Surface) = !surface.client.pixelUnits && synchronized(server) { server.input.wantsTouch(surface) }
 
     fun touchDown(
         hit: SurfaceHit,
@@ -194,3 +215,6 @@ class WindowManager : WindowManagerHooks {
         return hit != null
     }
 }
+
+private const val CLICK_SETTLE_MS = 40L
+private const val CLICK_HOLD_MS = 90L
