@@ -28,6 +28,20 @@ class LinuxAppCatalog(
 ) {
     val apps = mutableStateListOf<LinuxApp>()
 
+    private val displayStore = AppDisplayStore(File(context.filesDir, "linux-app-display.json"))
+
+    private val displays = mutableStateMapOf<String, AppDisplay>().also { it.putAll(displayStore.read()) }
+
+    fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: AppDisplay(app.orientation, app.fullscreen)
+
+    fun setDisplay(
+        app: LinuxApp,
+        display: AppDisplay,
+    ) {
+        displays[app.id] = display
+        runCatching { displayStore.write(displays.toMap()) }
+    }
+
     val icons = mutableStateMapOf<String, ImageBitmap>()
 
     val masks = mutableStateMapOf<String, ImageBitmap>()

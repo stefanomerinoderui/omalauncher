@@ -1,0 +1,46 @@
+package dev.omalauncher.linux
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.nio.file.Files
+
+class AppDisplayTest {
+    private val auto = AppDisplay(null, false)
+
+    @Test fun anAppThatFollowsThePhoneOffersBothLocksAndFullscreen() {
+        assertEquals(listOf("landscape", "portrait", "fullscreen"), auto.offers())
+    }
+
+    @Test fun aLockedAppOffersTheOtherLockAndUnlocking() {
+        assertEquals(listOf("portrait", "autorotate", "fullscreen"), AppDisplay(AppOrientation.LANDSCAPE, false).offers())
+        assertEquals(listOf("landscape", "autorotate", "windowed"), AppDisplay(AppOrientation.PORTRAIT, true).offers())
+    }
+
+    @Test fun everyOfferedWordChangesTheDisplay() {
+        val shown = AppDisplay(AppOrientation.LANDSCAPE, true)
+        for (word in shown.offers()) assertEquals(word, false, shown.with(word) == shown)
+    }
+
+    @Test fun aSettingChangesOnlyItsOwnField() {
+        assertEquals(AppDisplay(AppOrientation.PORTRAIT, true), AppDisplay(null, true).with("portrait"))
+        assertEquals(AppDisplay(null, false), AppDisplay(AppOrientation.LANDSCAPE, false).with("auto"))
+        assertEquals(AppDisplay(null, true), auto.with("fullscreen"))
+    }
+
+    @Test fun anUnknownSettingChangesNothing() {
+        assertNull(auto.with("sideways"))
+    }
+
+    @Test fun theStoreKeepsWhatWasSetPerApp() {
+        val file = Files.createTempDirectory("display").resolve("linux-app-display.json").toFile()
+        val store = AppDisplayStore(file)
+        val saved = mapOf("rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true), "foot" to auto)
+        store.write(saved)
+        assertEquals(saved, AppDisplayStore(file).read())
+    }
+
+    @Test fun aMissingStoreReadsEmpty() {
+        assertEquals(emptyMap<String, AppDisplay>(), AppDisplayStore(Files.createTempDirectory("display").resolve("none.json").toFile()).read())
+    }
+}

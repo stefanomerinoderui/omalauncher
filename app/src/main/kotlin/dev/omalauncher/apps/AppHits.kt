@@ -2,6 +2,7 @@ package dev.omalauncher.apps
 
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.omalauncher.Runtime
+import dev.omalauncher.linux.AppDisplay
 import dev.omalauncher.linux.AppRemoval
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.theme.LauncherStyle
@@ -24,6 +25,7 @@ internal sealed interface AppHit {
     data class Linux(
         val app: LinuxApp,
         val removal: AppRemoval? = null,
+        val display: AppDisplay = AppDisplay(app.orientation, app.fullscreen),
     ) : AppHit {
         override val key get() = "l:" + app.id
         override val label get() = app.name
@@ -69,7 +71,7 @@ internal sealed interface AppHit {
     }
 }
 
-internal fun linuxHits(runtime: Runtime): List<AppHit.Linux> = runtime.linuxApps.let { linux -> linux.apps.map { AppHit.Linux(it, linux.removals[it.id]) } }
+internal fun linuxHits(runtime: Runtime): List<AppHit.Linux> = runtime.linuxApps.let { linux -> linux.apps.map { AppHit.Linux(it, linux.removals[it.id], linux.displayOf(it)) } }
 
 internal fun allApps(runtime: Runtime): List<AppHit> =
     runtime.widgets.apps().map { AppHit.Owl(it) } + linuxHits(runtime) + runtime.androidApps.apps.map { AppHit.Android(it) } +
@@ -87,6 +89,7 @@ internal class AppHandlers(
     val voice: (WidgetSpec) -> Unit,
     val share: (WidgetSpec) -> Unit,
     val removeOwl: (WidgetSpec) -> Unit,
+    val display: (LinuxApp, AppDisplay) -> Unit,
 )
 
 /** What `android.drawer` and `android.recent` call its kind. */
@@ -118,7 +121,7 @@ internal fun AppHit.actionWords(voice: Boolean = true): List<String> =
                     is AppRemoval.Entry -> "remove"
                     is AppRemoval.Package, is AppRemoval.Program -> "uninstall"
                 },
-            )
+            ) + display.offers()
         is AppHit.Owl -> listOfNotNull("pin", "edit", if (voice) "voice" else null, "share", "remove")
         is AppHit.Android -> listOfNotNull("pin", "info", if (app.system) null else "uninstall")
         is AppHit.Shortcut -> listOf("pin", "remove")
@@ -147,6 +150,7 @@ internal fun AppHit.act(
                 is AppHit.Linux -> removal?.let { handlers.uninstallLinux(app, it) }
                 else -> {}
             }
+        in AppDisplay.WORDS -> (this as? AppHit.Linux)?.let { hit -> display.with(word)?.let { handlers.display(hit.app, it) } }
         "edit" -> (this as? AppHit.Owl)?.let { handlers.edit(it.spec) }
         "voice" -> (this as? AppHit.Owl)?.let { handlers.voice(it.spec) }
         "share" -> (this as? AppHit.Owl)?.let { handlers.share(it.spec) }
@@ -216,7 +220,7 @@ internal fun appOf(
     return when (key.substringBefore(':', "")) {
         "a" -> runtime.androidApps.byKey[id]?.let(AppHit::Android)
         "s" -> runtime.androidApps.shortcuts.lastOrNull { it.key == id }?.let(AppHit::Shortcut)
-        "l" -> runtime.linuxApps.apps.lastOrNull { it.id == id }?.let { AppHit.Linux(it, runtime.linuxApps.removals[id]) }
+        "l" -> runtime.linuxApps.apps.lastOrNull { it.id == id }?.let { AppHit.Linux(it, runtime.linuxApps.removals[id], runtime.linuxApps.displayOf(it)) }
         "o" -> owl().lastOrNull { it.file.name == id }?.let(AppHit::Owl)
         else -> null
     }

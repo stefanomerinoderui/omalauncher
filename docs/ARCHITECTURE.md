@@ -491,6 +491,13 @@ they cover, in `owl/src/test` or `app/src/test`.
 - **A stock widget** (`assets/widgets/*.owl`): these are `Seeded` files, so
   an edit reaches every install that hasn't changed its copy. Raise the
   `version` in its `meta { }` and keep its `strings { }` sets in every app language.
+- **How a Linux app's window is shown** (orientation lock, fullscreen): the app's
+  `.desktop` file sets the default (`X-Omalauncher-Orientation`,
+  `X-Omalauncher-Fullscreen`), `linux/AppDisplay.kt` keeps what the user chose
+  in `linux-app-display.json`, and `LinuxWindowActivity.applyAppDisplay` applies it when a
+  window gets its app id. The long-press menu words (`landscape`, `portrait`,
+  `autorotate`, `fullscreen`, `windowed`) come from `AppHit.Linux.actionWords`, and the stock
+  drawer and strip name them in `strings`.
 - **An `omalauncher` command** (the guest's way to the phone): the script
   `assets/omalauncher.sh` (its usage text and the argument check in its last
   `case`), the answer in `linux/PhoneCommands.kt`, or in
