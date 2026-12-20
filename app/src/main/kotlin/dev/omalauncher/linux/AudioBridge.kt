@@ -3,6 +3,7 @@ package dev.omalauncher.linux
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
@@ -11,6 +12,7 @@ import kotlin.concurrent.thread
 private const val TAG = "audio"
 private const val RATE = 48000
 private const val FRAME_BYTES = 4
+private const val BUFFER_TENTHS = 2
 
 private const val MAX_BACKOFF_MS = 60_000L
 
@@ -55,7 +57,7 @@ class AudioBridge(
                     .setSampleRate(RATE)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build(),
-            ).setBufferSizeInBytes(maxOf(minBuffer, RATE * FRAME_BYTES / 10))
+            ).setBufferSizeInBytes(maxOf(minBuffer, RATE * FRAME_BYTES * BUFFER_TENTHS / 10))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
     }
@@ -101,6 +103,7 @@ class AudioBridge(
 
     /** Copies the sink's FIFO into the track; PulseAudio (re)creates the FIFO when it loads the sink. */
     private fun pump() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val buf = ByteArray(RATE * FRAME_BYTES / 50)
         while (true) {
             if (!fifo.exists()) {
@@ -123,6 +126,7 @@ class AudioBridge(
                             }
                         }
                         track.write(buf, 0, n - n % FRAME_BYTES)
+                        noteUnderruns()
                     }
                 }
             } catch (e: Exception) {
@@ -130,6 +134,15 @@ class AudioBridge(
                 Thread.sleep(1000)
             }
         }
+    }
+
+    private var underruns = 0
+
+    private fun noteUnderruns() {
+        val count = track.underrunCount
+        if (count == underruns) return
+        Log.w(TAG, "underrun $count (+${count - underruns})")
+        underruns = count
     }
 
     private fun pauseWhenIdle() {
