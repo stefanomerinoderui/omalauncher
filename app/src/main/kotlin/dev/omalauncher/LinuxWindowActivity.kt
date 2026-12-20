@@ -98,6 +98,7 @@ class LinuxWindowActivity : LauncherActivity() {
             }
             LaunchedEffect(window) { snapshotFlow { window.appId }.collect { applyAppDisplay(window) } }
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
+            LaunchedEffect(window) { snapshotFlow { runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
             val label = runtime.displayName(window.appId, window.title)
             val appIcon = runtime.iconNamed(runtime.agentOf(window.appId, label)?.name ?: label)
             LaunchedEffect(label, appIcon, Palette.accent) { describeTask(label, appIcon?.asAndroidBitmap()) }
@@ -115,6 +116,10 @@ class LinuxWindowActivity : LauncherActivity() {
                 null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         if (display.fullscreen) runtime.wm.setFullscreen(window, true)
+    }
+
+    private fun keepScreenOn(on: Boolean) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun showFullscreen(on: Boolean) {
