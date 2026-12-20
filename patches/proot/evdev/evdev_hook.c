@@ -16,17 +16,12 @@
 #include "tracee/reg.h"
 #include "tracee/tracee.h"
 
-#define EVDEV_PREFIX "/dev/input/event"
+#define EVDEV_PLACEHOLDER "/dev/input/event0"
 #define EVIOC_TYPE 'E'
 #define EVIOC_MAX_SIZE 16384
 
 static bool is_event_path(const char *path) {
-    if (strncmp(path, EVDEV_PREFIX, sizeof EVDEV_PREFIX - 1) != 0) return false;
-    const char *digits = path + sizeof EVDEV_PREFIX - 1;
-    if (*digits == '\0') return false;
-    for (; *digits != '\0'; digits++)
-        if (*digits < '0' || *digits > '9') return false;
-    return true;
+    return strcmp(path, EVDEV_PLACEHOLDER) == 0;
 }
 
 bool evdev_redirect_open(Tracee *tracee, const char *guest_path, Reg reg) {
