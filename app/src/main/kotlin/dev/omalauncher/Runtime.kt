@@ -23,6 +23,7 @@ import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.Agent
 import dev.omalauncher.linux.AgentStore
 import dev.omalauncher.linux.AppRemoval
+import dev.omalauncher.linux.AppOrientation
 import dev.omalauncher.linux.AudioBridge
 import dev.omalauncher.linux.Bootstrap
 import dev.omalauncher.linux.EDIT_COMMAND
@@ -535,19 +536,30 @@ class Runtime(
         }
     }
 
+    private val pinnedOutputs = LinkedHashMap<Any, AppOrientation>()
+
+    @MainThread
+    fun pinOutput(
+        owner: Any,
+        orientation: AppOrientation?,
+    ) {
+        if (orientation == null) pinnedOutputs.remove(owner) else pinnedOutputs[owner] = orientation
+        updateOutput()
+    }
+
     private fun updateOutput() {
         val metrics = context.resources.displayMetrics
+        val long = maxOf(metrics.widthPixels, metrics.heightPixels)
+        val short = minOf(metrics.widthPixels, metrics.heightPixels)
+        val (width, height) =
+            when (pinnedOutputs.values.lastOrNull()) {
+                AppOrientation.LANDSCAPE -> long to short
+                AppOrientation.PORTRAIT -> short to long
+                null -> metrics.widthPixels to metrics.heightPixels
+            }
         val mmPerPx = 25.4f / metrics.xdpi
         val scale = outputScale()
-        server.updateOutput(
-            OutputInfo(
-                metrics.widthPixels,
-                metrics.heightPixels,
-                scale,
-                (metrics.widthPixels * mmPerPx).toInt(),
-                (metrics.heightPixels * mmPerPx).toInt(),
-            ),
-        )
+        server.updateOutput(OutputInfo(width, height, scale, (width * mmPerPx).toInt(), (height * mmPerPx).toInt()))
         terminalFont.update(metrics.density, context.resources.configuration.fontScale, scale, metrics.widthPixels)
     }
 

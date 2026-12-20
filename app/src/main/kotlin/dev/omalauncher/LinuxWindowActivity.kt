@@ -89,7 +89,6 @@ class LinuxWindowActivity : LauncherActivity() {
             return
         }
         this.window = window
-        applyAppDisplay(window)
         setInstantContent {
             LeftToRight { AppWindow(runtime, window) }
             BackHandler { backInstantly() }
@@ -97,6 +96,7 @@ class LinuxWindowActivity : LauncherActivity() {
                 snapshotFlow { window in runtime.wm.appWindows }.first { !it }
                 closeInstantly()
             }
+            LaunchedEffect(window) { snapshotFlow { window.appId }.collect { applyAppDisplay(window) } }
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
             val label = runtime.displayName(window.appId, window.title)
             val appIcon = runtime.iconNamed(runtime.agentOf(window.appId, label)?.name ?: label)
@@ -106,6 +106,7 @@ class LinuxWindowActivity : LauncherActivity() {
 
     private fun applyAppDisplay(window: XdgToplevel) {
         val app = runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) } ?: return
+        runtime.pinOutput(window, app.orientation)
         requestedOrientation =
             when (app.orientation) {
                 AppOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -263,6 +264,7 @@ class LinuxWindowActivity : LauncherActivity() {
             if (isFinishing) runtime.terminalWindows.close(t)
         }
         val w = window ?: return
+        if (isFinishing) runtime.pinOutput(w, null)
         if (isFinishing && w in runtime.wm.appWindows) runtime.wm.close(w)
     }
 
