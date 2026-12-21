@@ -1067,3 +1067,8 @@ are not included. FIFO swapchains need the plane's back pressure (Android 12+);
 without it 10-13 of 520 frames were dropped. On Android 10 and 11 they still
 can be.
 
+Rocket League (Wayland, x86 under FEX) reaches its title screen with the layer at
+36-41 FPS. It first froze on the splash screen: the layer swallowed DXVK's
+swapchains without signaling their present fences. The layer now handles present
+fences, image release and `present_wait2`.
+

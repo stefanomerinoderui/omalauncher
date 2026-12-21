@@ -62,6 +62,8 @@ struct message {
 
 #define MEMBER(name) PFN_vk##name name;
 
+typedef VkResult(VKAPI_PTR *wait_for_present2_function)(VkDevice, VkSwapchainKHR, const void *);
+
 struct instance {
     void *key;
     VkInstance handle;
@@ -75,6 +77,8 @@ struct device {
     VkPhysicalDevice physical;
     PFN_vkGetDeviceProcAddr next;
     int ours;
+    wait_for_present2_function WaitForPresent2;
+    PFN_vkReleaseSwapchainImagesEXT ReleaseImages;
     DEVICE_FUNCTIONS(MEMBER)
 };
 
@@ -253,6 +257,9 @@ static VKAPI_ATTR VkResult VKAPI_CALL create_device(VkPhysicalDevice physical, c
 #define LOAD(name) d->name = (PFN_vk##name) next(*device, "vk" #name);
         DEVICE_FUNCTIONS(LOAD)
 #undef LOAD
+        d->WaitForPresent2 = (wait_for_present2_function) next(*device, "vkWaitForPresent2KHR");
+        d->ReleaseImages = (PFN_vkReleaseSwapchainImagesEXT) next(*device, "vkReleaseSwapchainImagesKHR");
+        if (!d->ReleaseImages) d->ReleaseImages = (PFN_vkReleaseSwapchainImagesEXT) next(*device, "vkReleaseSwapchainImagesEXT");
         d->key = key_of(*device);
         break;
     }
@@ -686,21 +693,32 @@ static VkResult present_one(struct device *d, VkQueue queue, struct swapchain *s
     return VK_SUCCESS;
 }
 
+static const void *chained(const void *next, VkStructureType type) {
+    const VkBaseInStructure *p = next;
+    while (p && p->sType != type) p = p->pNext;
+    return p;
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL queue_present(VkQueue queue, const VkPresentInfoKHR *info) {
     struct device *d = device_of(queue);
     uint32_t mine = 0;
     for (uint32_t i = 0; i < info->swapchainCount; i++) mine += ours(info->pSwapchains[i]) != NULL;
     if (!mine) return d->QueuePresentKHR(queue, info);
     uint32_t waits = info->waitSemaphoreCount;
+    const VkSwapchainPresentFenceInfoEXT *fences = chained(info->pNext, VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT);
     VkResult worst = VK_SUCCESS;
     for (uint32_t i = 0; i < info->swapchainCount; i++) {
         struct swapchain *s = ours(info->pSwapchains[i]);
         VkResult result;
         if (s) {
             result = present_one(d, queue, s, info->pImageIndices[i], waits, info->pWaitSemaphores);
+            if (fences && fences->pFences[i]) d->QueueSubmit(queue, 0, NULL, fences->pFences[i]);
         } else {
+            VkSwapchainPresentFenceInfoEXT fence = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT, .swapchainCount = 1};
+            if (fences) fence.pFences = &fences->pFences[i];
             VkPresentInfoKHR one = {
                 .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+                .pNext = fences ? &fence : NULL,
                 .waitSemaphoreCount = waits,
                 .pWaitSemaphores = info->pWaitSemaphores,
                 .swapchainCount = 1,
@@ -719,6 +737,22 @@ static VKAPI_ATTR VkResult VKAPI_CALL queue_present(VkQueue queue, const VkPrese
 static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present(VkDevice device, VkSwapchainKHR swapchain, uint64_t id, uint64_t timeout) {
     if (ours(swapchain)) return VK_SUCCESS;
     return device_of(device)->WaitForPresentKHR(device, swapchain, id, timeout);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present2(VkDevice device, VkSwapchainKHR swapchain, const void *info) {
+    if (ours(swapchain)) return VK_SUCCESS;
+    return device_of(device)->WaitForPresent2(device, swapchain, info);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL release_images(VkDevice device, const VkReleaseSwapchainImagesInfoEXT *info) {
+    struct swapchain *s = ours(info->swapchain);
+    if (!s) return device_of(device)->ReleaseImages(device, info);
+    pthread_mutex_lock(&s->lock);
+    for (uint32_t i = 0; i < info->imageIndexCount; i++) {
+        if (info->pImageIndices[i] < s->count) s->images[info->pImageIndices[i]].busy = 0;
+    }
+    pthread_mutex_unlock(&s->lock);
+    return VK_SUCCESS;
 }
 
 static VKAPI_ATTR VkResult VKAPI_CALL swapchain_status(VkDevice device, VkSwapchainKHR swapchain) {
@@ -748,6 +782,9 @@ static PFN_vkVoidFunction hook(const char *name) {
         HOOK(QueuePresentKHR, queue_present)
         HOOK(WaitForPresentKHR, wait_for_present)
         HOOK(GetSwapchainStatusKHR, swapchain_status)
+        HOOK(WaitForPresent2KHR, wait_for_present2)
+        HOOK(ReleaseSwapchainImagesEXT, release_images)
+        HOOK(ReleaseSwapchainImagesKHR, release_images)
 #undef HOOK
     };
     for (size_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++) {

@@ -124,7 +124,7 @@ internal object GpuDrivers {
     const val MESA_EGL_JSON = "/usr/local/share/glvnd/egl_vendor.d/50_mesa.json"
     const val WSI_LAYER_LIB = "/usr/local/omalauncher-mesa/lib/libVkLayer_omalauncher_wsi.so"
     const val WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
-    const val MESA_ZINK_TAR_SHA256 = "b8480f4e2425637fd82fba0f0ffe3f7d9ddb793a8a4a7c7c9dc3fb3878d4942c"
+    const val MESA_ZINK_TAR_SHA256 = "d3c3020d44bc99d6667758952c1736a931703bc03d6d594e30b8a3a293d342b7"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
     const val MESA_ZINK_LIB_SHA256 = "0524563c03821718fe697437ed875ae2d5f32f60f90eaed796e8bda645c5a21b"
     /**
