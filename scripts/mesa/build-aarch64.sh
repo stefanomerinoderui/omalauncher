@@ -86,7 +86,7 @@ apt-get install -y --no-install-recommends \\
   libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxrender-dev \\
   libxcb1-dev libx11-xcb-dev libxcb-glx0-dev libxcb-dri3-dev \\
   libxcb-present-dev libxcb-shm0-dev libxcb-xfixes0-dev libxshmfence-dev \\
-  libelf-dev zlib1g-dev libexpat1-dev libffi-dev libglvnd-dev
+  libelf-dev zlib1g-dev libexpat1-dev libffi-dev libglvnd-dev libvulkan-dev
 cd /mesa
 pip3 install --break-system-packages '$MESON_SPEC'
 hash -r
@@ -128,12 +128,15 @@ meson setup /build \\
 ninja -C /build -j4
 rm -rf /dest
 DESTDIR=/dest ninja -C /build install
+gcc -O2 -fPIC -fvisibility=hidden -shared -o /dest/usr/local/omalauncher-mesa/lib/libVkLayer_omalauncher_wsi.so \\
+  /omalauncher_wsi.c -lwayland-client
 find /dest -type f \\( -name '*.so' -o -name '*.so.*' \\) -exec strip --strip-unneeded {} +
 tar -C /dest -cJf /mesa-zink.tar.xz usr/local/omalauncher-mesa
 sha256sum /mesa-zink.tar.xz
 sha256sum /dest/usr/local/omalauncher-mesa/lib/libEGL_mesa.so
 EOF
 chmod +x "$ROOT/build-inner.sh"
+cp "$(dirname "$0")/wsi-layer/omalauncher_wsi.c" "$ROOT/omalauncher_wsi.c"
 
 # A user namespace may mount proc only after it has a new pid namespace.
 unshare -U -r -m -p -f --propagation private bash -c "

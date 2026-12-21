@@ -54,6 +54,7 @@ internal fun parseDesktopEntry(
         fields["Icon"],
         orientation = AppOrientation.entries.firstOrNull { it.name.equals(fields["X-Omalauncher-Orientation"], ignoreCase = true) },
         fullscreen = fields["X-Omalauncher-Fullscreen"] == "true",
+        game = fields["X-Omalauncher-Game"] == "true",
     )
 }
 

@@ -629,9 +629,29 @@ static char *(*libc_realpath)(const char *, char *);
 static char *(*libc_realpath_chk)(const char *, char *, u64);
 static char *(*libc_getcwd)(char *, u64);
 extern void *malloc(u64 size) __attribute__((weak));
+static int same_string(const char *a, const char *b) {
+    while (*a && *a == *b) a++, b++;
+    return *a == *b;
+}
+
+static void scrub_preload(void) {
+    char ***environment = dlsym((void *)0L, "environ");
+    if (!environment || !*environment) return;
+    char **from = *environment;
+    while (*from && !same_string(*from, "PROOT_SCRUB_PRELOAD=1")) from++;
+    if (!*from) return;
+    char **to = *environment;
+    for (from = *environment; *from; from++) {
+        if (same_string(*from, "PROOT_SCRUB_PRELOAD=1") || same_string(*from, "LD_PRELOAD=/usr/local/lib/libfastpath.so")) continue;
+        *to++ = *from;
+    }
+    *to = (char *)0;
+}
+
 __attribute__((constructor)) static void find_libc_functions(void) {
     void *const next = (void *)-1L;  // RTLD_NEXT
     if (!dlsym) return;
+    scrub_preload();
     libc_openat = dlsym(next, "openat64");
     libc_close = dlsym(next, "close");
     libc_faccessat = dlsym(next, "faccessat");

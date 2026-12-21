@@ -36,6 +36,20 @@ class GpuTest {
         assertEquals(GpuKind.MALI, gpuKind(hasMali = true, hasKgsl = true, kgslModel = "Adreno 740"))
     }
 
+    @Test fun everyDriverKeepsItsShaderCacheInOneFile() {
+        for (kind in listOf(GpuKind.MALI, GpuKind.TURNIP)) {
+            val env = GpuDrivers.of(kind).env
+            assertTrue("MESA_DISK_CACHE_SINGLE_FILE=1" in env)
+            assertTrue("MESA_SHADER_CACHE_MAX_SIZE=2G" in env)
+        }
+    }
+
+    @Test fun theSwapchainLayerIsOnForAGpuAndOffInSoftware() {
+        assertTrue("OMALAUNCHER_VK_WSI=1" in GpuDrivers.of(GpuKind.MALI).env)
+        assertTrue("OMALAUNCHER_VK_WSI_DISABLE=1" in SOFTWARE_ENV)
+        assertTrue(GpuDrivers.mesaZinkScript().contains(GpuDrivers.WSI_LAYER_JSON))
+    }
+
     @Test fun softwareEnvNamesOnlyLavapipe() {
         val icds = listOf(GpuDrivers.of(GpuKind.MALI).icdPath, GpuDrivers.of(GpuKind.TURNIP).icdPath)
         assertEquals(
@@ -43,6 +57,7 @@ class GpuTest {
                 "LIBGL_ALWAYS_SOFTWARE=1",
                 "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json",
                 "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json",
+                "OMALAUNCHER_VK_WSI_DISABLE=1",
             ),
             SOFTWARE_ENV,
         )
@@ -165,14 +180,14 @@ class GpuTest {
         assertTrue(probe.contains("export LIBGL_DRIVERS_PATH='/usr/local/omalauncher-mesa/lib/dri';"))
         assertTrue(probe.contains("export __EGL_VENDOR_LIBRARY_FILENAMES='/usr/local/share/glvnd/egl_vendor.d/50_mesa.json';"))
         val extractAt = script.indexOf("tar -xJf '/usr/local/share/omalauncher/mesa-zink.tar.xz' -C / &&")
-        val tarHashAt = script.indexOf("a30dd5304facc98efb6e82d273bc920b8dd0040b9bbd7f5bb86f20ca2a8ea439")
+        val tarHashAt = script.indexOf("b8480f4e2425637fd82fba0f0ffe3f7d9ddb793a8a4a7c7c9dc3fb3878d4942c")
         assertTrue(tarHashAt >= 0 && extractAt > tarHashAt)
         assertTrue(script.indexOf("rm -rf '/usr/local/omalauncher-mesa' && tar -xJf") > tarHashAt)
         assertFalse(script.contains("--absolute-names"))
         assertTrue(script.contains("! grep -Ev '^usr/local/omalauncher-mesa/'"))
         assertTrue(script.contains("/usr/local/omalauncher-mesa/lib/libEGL_mesa.so"))
-        assertTrue(script.contains("be785869a16e728d03d6f1d19ac7d7079c35705009f3b50c725407ca3d694d4a"))
-        assertTrue(script.contains("{ grep -qx 'a30dd5304facc98efb6e82d273bc920b8dd0040b9bbd7f5bb86f20ca2a8ea439' '/usr/local/omalauncher-mesa/bundle.sha256'"))
+        assertTrue(script.contains("0524563c03821718fe697437ed875ae2d5f32f60f90eaed796e8bda645c5a21b"))
+        assertTrue(script.contains("{ grep -qx 'b8480f4e2425637fd82fba0f0ffe3f7d9ddb793a8a4a7c7c9dc3fb3878d4942c' '/usr/local/omalauncher-mesa/bundle.sha256'"))
         assertTrue(script.indexOf("> '/usr/local/omalauncher-mesa/bundle.sha256'") > extractAt)
         assertEquals("Adreno", driver.label)
     }

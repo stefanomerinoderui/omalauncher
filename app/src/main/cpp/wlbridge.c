@@ -1,7 +1,12 @@
 #include <jni.h>
+#include <android/hardware_buffer.h>
+#include <android/surface_control.h>
+#include <poll.h>
+#include <stdatomic.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <setjmp.h>
@@ -171,13 +176,35 @@ JNIEXPORT void JNICALL FN(storeFree)(JNIEnv *env, jclass cls, jlong ptr) {
     free((void *) (intptr_t) ptr);
 }
 
+enum { SHM_ARGB8888 = 0, SHM_XRGB8888 = 1, SHM_ABGR8888 = 0x34324241, SHM_XBGR8888 = 0x34324258 };
+
 // wl_shm ARGB8888 / XRGB8888 is 0xAARRGGBB, bytes B,G,R,A in memory; the store wants bytes R,G,B,A (0xAABBGGRR).
-static inline uint32_t swizzle_row(uint32_t *restrict d, const uint32_t *restrict s, int n, uint32_t alpha) {
+static inline uint32_t swizzled(uint32_t p) {
+    return (p & 0xff00ff00u) | ((p & 0xffu) << 16) | ((p >> 16) & 0xffu);
+}
+
+static inline uint32_t copy_row(uint32_t *restrict d, const uint32_t *restrict s, int n, int format) {
     uint32_t all = 0xff000000u;
-    for (int x = 0; x < n; x++) {
-        uint32_t p = s[x] | alpha;
-        all &= p;
-        d[x] = (p & 0xff00ff00u) | ((p & 0xffu) << 16) | ((p >> 16) & 0xffu);
+    switch (format) {
+        case SHM_XRGB8888:
+            for (int x = 0; x < n; x++) d[x] = swizzled(s[x]) | 0xff000000u;
+            break;
+        case SHM_XBGR8888:
+            for (int x = 0; x < n; x++) d[x] = s[x] | 0xff000000u;
+            break;
+        case SHM_ABGR8888:
+            for (int x = 0; x < n; x++) {
+                uint32_t p = s[x];
+                all &= p;
+                d[x] = p;
+            }
+            break;
+        default:
+            for (int x = 0; x < n; x++) {
+                uint32_t p = s[x];
+                all &= p;
+                d[x] = swizzled(p);
+            }
     }
     return all & 0xff000000u;
 }
@@ -189,7 +216,6 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
     Store *st = (Store *) (intptr_t) store;
     jint *rects = (*env)->GetIntArrayElements(env, jrects, NULL);
     const uint8_t *src = (const uint8_t *) (intptr_t) shm + offset;
-    uint32_t alpha = format == 1 ? 0xff000000u : 0;
     sigjmp_buf jmp;
     int result = 0;
     if (sigsetjmp(jmp, 1) == 0) {
@@ -201,7 +227,7 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
             uint32_t all = 0xff000000u;
             for (int y = y0; y < y1; y++) {
                 const uint32_t *s = (const uint32_t *) (src + (size_t) y * stride) + x0;
-                all &= swizzle_row(st->px + (size_t) y * st->width + x0, s, x1 - x0, alpha);
+                all &= copy_row(st->px + (size_t) y * st->width + x0, s, x1 - x0, format);
             }
             if (all != 0xff000000u) {
                 st->translucent = 1;
@@ -218,6 +244,171 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
     return result;
 }
 
+#define WSI_MAGIC 0x49535741u
+#define WSI_IMAGES 4
+enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3 };
+
+typedef struct {
+    uint32_t magic, op, a, b, c, d, e, f;
+} WsiMessage;
+
+typedef struct {
+    atomic_int refs;
+    int socket;
+    int count, width, height;
+    AHardwareBuffer *buffers[WSI_IMAGES];
+} Swapchain;
+
+static void swapchain_unref(Swapchain *s) {
+    if (!s || atomic_fetch_sub(&s->refs, 1) != 1) return;
+    for (int i = 0; i < s->count; i++) AHardwareBuffer_release(s->buffers[i]);
+    close(s->socket);
+    free(s);
+}
+
+static void wsi_send(int fd, WsiMessage m, const int *fds, int count) {
+    struct iovec part = {&m, sizeof m};
+    char control[CMSG_SPACE(sizeof(int) * WSI_IMAGES)] = {0};
+    struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1};
+    if (count > 0) {
+        header.msg_control = control;
+        header.msg_controllen = CMSG_SPACE(sizeof(int) * count);
+        struct cmsghdr *c = CMSG_FIRSTHDR(&header);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int) * count);
+        memcpy(CMSG_DATA(c), fds, sizeof(int) * count);
+    }
+    if (sendmsg(fd, &header, MSG_NOSIGNAL | MSG_DONTWAIT) < 0) __android_log_print(ANDROID_LOG_WARN, TAG, "wsi send: %s", strerror(errno));
+}
+
+static void swapchain_release(Swapchain *s, int index, int fence) {
+    wsi_send(s->socket, (WsiMessage) {WSI_MAGIC, WSI_RELEASE, (uint32_t) index}, &fence, fence >= 0);
+    if (fence >= 0) close(fence);
+}
+
+static int buffer_dmabuf(AHardwareBuffer *buffer, size_t size) {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) return -1;
+    int result = -1;
+    if (AHardwareBuffer_sendHandleToUnixSocket(buffer, pair[0]) == 0) {
+        char data[4096];
+        char control[CMSG_SPACE(sizeof(int) * 32)];
+        struct iovec part = {data, sizeof data};
+        struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control};
+        if (recvmsg(pair[1], &header, MSG_CMSG_CLOEXEC) > 0) {
+            for (struct cmsghdr *c = CMSG_FIRSTHDR(&header); c; c = CMSG_NXTHDR(&header, c)) {
+                if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+                int count = (int) ((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+                for (int i = 0; i < count; i++) {
+                    int fd;
+                    memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
+                    if (result < 0 && lseek(fd, 0, SEEK_END) >= (off_t) size) result = fd;
+                    else close(fd);
+                }
+            }
+        }
+    }
+    close(pair[0]);
+    close(pair[1]);
+    return result;
+}
+
+JNIEXPORT jint JNICALL FN(wsiListen)(JNIEnv *env, jclass cls, jstring jpath) {
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    int fd = -1;
+    if (strlen(path) < sizeof addr.sun_path) {
+        strcpy(addr.sun_path, path);
+        unlink(path);
+        fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+        if (fd >= 0 && (bind(fd, (struct sockaddr *) &addr, sizeof addr) != 0 || listen(fd, 8) != 0)) {
+            close(fd);
+            fd = -1;
+        }
+    }
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
+    return fd;
+}
+
+JNIEXPORT jint JNICALL FN(peerPid)(JNIEnv *env, jclass cls, jint fd) {
+    struct ucred peer;
+    socklen_t length = sizeof peer;
+    return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) == 0 ? peer.pid : -1;
+}
+
+JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jintArray jout) {
+    WsiMessage m;
+    struct iovec part = {&m, sizeof m};
+    char control[CMSG_SPACE(sizeof(int))];
+    struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control};
+    ssize_t n;
+    do {
+        n = recvmsg(fd, &header, MSG_CMSG_CLOEXEC);
+    } while (n < 0 && errno == EINTR);
+    int fence = -1;
+    struct cmsghdr *c = n > 0 ? CMSG_FIRSTHDR(&header) : NULL;
+    if (c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) memcpy(&fence, CMSG_DATA(c), sizeof fence);
+    if (n != sizeof m || m.magic != WSI_MAGIC) {
+        if (fence >= 0) close(fence);
+        return JNI_FALSE;
+    }
+    jint out[9];
+    memcpy(out, &m, sizeof m);
+    out[8] = fence;
+    (*env)->SetIntArrayRegion(env, jout, 0, 9, out);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint width, jint height, jint count) {
+    Swapchain *s = calloc(1, sizeof *s);
+    if (!s) return 0;
+    atomic_init(&s->refs, 1);
+    s->socket = fd;
+    s->width = width;
+    s->height = height;
+    int fds[WSI_IMAGES];
+    uint32_t stride = 0;
+    int wanted = min_i(count, WSI_IMAGES);
+    AHardwareBuffer_Desc desc = {
+        .width = (uint32_t) width,
+        .height = (uint32_t) height,
+        .layers = 1,
+        .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+        .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                 AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
+    };
+    while (width > 0 && height > 0 && width <= 16384 && height <= 16384 && s->count < wanted) {
+        AHardwareBuffer *buffer = NULL;
+        if (AHardwareBuffer_allocate(&desc, &buffer) != 0) break;
+        AHardwareBuffer_Desc made;
+        AHardwareBuffer_describe(buffer, &made);
+        int dmabuf = buffer_dmabuf(buffer, (size_t) made.stride * made.height * 4);
+        if (dmabuf < 0) {
+            AHardwareBuffer_release(buffer);
+            break;
+        }
+        stride = made.stride * 4;
+        fds[s->count] = dmabuf;
+        s->buffers[s->count++] = buffer;
+    }
+    int ok = wanted > 0 && s->count == wanted;
+    wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_CREATE, ok ? (uint32_t) s->count : 0, stride}, fds, ok ? s->count : 0);
+    for (int i = 0; i < s->count; i++) close(fds[i]);
+    if (ok) return (jlong) (intptr_t) s;
+    for (int i = 0; i < s->count; i++) AHardwareBuffer_release(s->buffers[i]);
+    free(s);
+    return 0;
+}
+
+JNIEXPORT void JNICALL FN(wsiRelease)(JNIEnv *env, jclass cls, jlong swapchain, jint index, jint fence) {
+    swapchain_release((Swapchain *) (intptr_t) swapchain, index, fence);
+}
+
+JNIEXPORT void JNICALL FN(wsiFree)(JNIEnv *env, jclass cls, jlong swapchain) {
+    swapchain_unref((Swapchain *) (intptr_t) swapchain);
+}
+
 // Locking less than the whole window makes Android copy the rest of the frame over from the buffer on screen, a
 // full-window memmove that cost more than all our drawing. The caller keeps, per buffer, what that buffer has missed
 // since it was last drawn, and repaints just that.
@@ -227,7 +418,51 @@ typedef struct {
     ARect dirty;
     int locked;
     int translucent;
+    ASurfaceControl *plane;
+    Swapchain *shown;
+    int shown_index;
 } Window;
+
+typedef struct {
+    ASurfaceControl *plane;
+    Swapchain *swapchain;
+    int index;
+} Replaced;
+
+static void on_replaced(void *context, ASurfaceTransactionStats *stats) {
+    Replaced *r = context;
+    swapchain_release(r->swapchain, r->index, ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, r->plane));
+    swapchain_unref(r->swapchain);
+    free(r);
+}
+
+typedef void (*SetBackPressure)(ASurfaceTransaction *, ASurfaceControl *, bool);
+
+static void set_back_pressure(ASurfaceTransaction *t, ASurfaceControl *plane, bool enabled) {
+    SetBackPressure set = (SetBackPressure) dlsym(RTLD_DEFAULT, "ASurfaceTransaction_setEnableBackPressure");
+    if (set) set(t, plane, enabled);
+}
+
+static void release_shown(Window *win, ASurfaceTransaction *t) {
+    if (!win->shown) return;
+    Replaced *r = malloc(sizeof *r);
+    if (r) {
+        *r = (Replaced) {win->plane, win->shown, win->shown_index};
+        ASurfaceTransaction_setOnComplete(t, r, on_replaced);
+    }
+    win->shown = NULL;
+}
+
+static void hide_plane(Window *win) {
+    if (!win->plane) return;
+    ASurfaceTransaction *t = ASurfaceTransaction_create();
+    release_shown(win, t);
+    ASurfaceTransaction_reparent(t, win->plane, NULL);
+    ASurfaceTransaction_apply(t);
+    ASurfaceTransaction_delete(t);
+    ASurfaceControl_release(win->plane);
+    win->plane = NULL;
+}
 
 JNIEXPORT jlong JNICALL FN(windowCreate)(JNIEnv *env, jclass cls, jobject surface, jint width, jint height, jboolean translucent) {
     ANativeWindow *w = ANativeWindow_fromSurface(env, surface);
@@ -243,9 +478,16 @@ JNIEXPORT jlong JNICALL FN(windowCreate)(JNIEnv *env, jclass cls, jobject surfac
     return (jlong) (intptr_t) win;
 }
 
+JNIEXPORT jboolean JNICALL FN(windowResize)(JNIEnv *env, jclass cls, jlong ptr, jint width, jint height) {
+    Window *win = (Window *) (intptr_t) ptr;
+    int format = win->translucent ? WINDOW_FORMAT_RGBA_8888 : WINDOW_FORMAT_RGBX_8888;
+    return ANativeWindow_setBuffersGeometry(win->window, width, height, format) == 0;
+}
+
 JNIEXPORT void JNICALL FN(windowRelease)(JNIEnv *env, jclass cls, jlong ptr) {
     Window *win = (Window *) (intptr_t) ptr;
     if (!win) return;
+    hide_plane(win);
     if (win->locked) ANativeWindow_unlockAndPost(win->window);
     ANativeWindow_release(win->window);
     free(win);
@@ -320,7 +562,7 @@ JNIEXPORT jboolean JNICALL FN(storeOpaque)(JNIEnv *env, jclass cls, jlong store)
 }
 
 JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong store, jint dx, jint dy, jint dw, jint dh,
-                                      jboolean opaque) {
+                                      jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
     Window *win = (Window *) (intptr_t) ptr;
     Store *st = (Store *) (intptr_t) store;
     if (!win->locked || !st || dw <= 0 || dh <= 0) return;
@@ -329,12 +571,14 @@ JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong 
     if (x0 >= x1 || y0 >= y1) return;
     opaque = opaque || !st->translucent;
     uint32_t *px = win->buf.bits;
-    int scaled = dw != st->width || dh != st->height;
-    uint32_t sx = ((uint32_t) st->width << 16) / (uint32_t) dw;
-    uint32_t sy = ((uint32_t) st->height << 16) / (uint32_t) dh;
+    int scaled = (jlong) dw << 16 != srcW16 || (jlong) dh << 16 != srcH16;
+    uint32_t sx = (uint32_t) srcW16 / (uint32_t) dw;
+    uint32_t sy = (uint32_t) srcH16 / (uint32_t) dh;
+    int ox = scaled ? 0 : min_i(max_i(srcX16 >> 16, 0), max_i(st->width - dw, 0));
+    int oy = scaled ? 0 : min_i(max_i(srcY16 >> 16, 0), max_i(st->height - dh, 0));
     for (int y = y0; y < y1; y++) {
-        int srcY = scaled ? (int) (((uint32_t) (y - dy) * sy) >> 16) : y - dy;
-        const uint32_t *src = st->px + (size_t) srcY * st->width;
+        int srcY = scaled ? (int) (((uint32_t) srcY16 + (uint32_t) (y - dy) * sy) >> 16) : y - dy + oy;
+        const uint32_t *src = st->px + (size_t) min_i(max_i(srcY, 0), st->height - 1) * st->width + ox;
         uint32_t *dst = px + (size_t) y * win->buf.stride;
         if (!scaled && opaque) {
             memcpy(dst + x0, src + (x0 - dx), (size_t) (x1 - x0) * 4);
@@ -350,7 +594,8 @@ JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong 
                     continue;
                 }
             }
-            uint32_t s = src[scaled ? (int) (((uint32_t) (x - dx) * sx) >> 16) : x - dx];
+            int srcX = scaled ? (int) (((uint32_t) srcX16 + (uint32_t) (x - dx) * sx) >> 16) : x - dx;
+            uint32_t s = src[scaled ? min_i(srcX, st->width - 1) : srcX];
             uint32_t a = s >> 24;
             if (opaque || a == 255) {
                 dst[x] = s;
@@ -368,6 +613,68 @@ JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong 
             x++;
         }
     }
+}
+
+JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint x,
+                                             jint y, jint width, jint height, jboolean queued) {
+    Window *win = (Window *) (intptr_t) ptr;
+    Swapchain *s = (Swapchain *) (intptr_t) swapchain;
+    if (!win->plane) win->plane = ASurfaceControl_createFromWindow(win->window, "vulkan");
+    if (!win->plane || index < 0 || index >= s->count) {
+        if (fence >= 0) close(fence);
+        return JNI_FALSE;
+    }
+    ASurfaceTransaction *t = ASurfaceTransaction_create();
+    if (win->shown != s || win->shown_index != index) {
+        release_shown(win, t);
+        ASurfaceTransaction_setBuffer(t, win->plane, s->buffers[index], fence);
+        atomic_fetch_add(&s->refs, 1);
+        win->shown = s;
+        win->shown_index = index;
+    } else if (fence >= 0) {
+        close(fence);
+    }
+    ARect from = {0, 0, s->width, s->height};
+    ARect to = {x, y, x + width, y + height};
+    ASurfaceTransaction_setGeometry(t, win->plane, &from, &to, ANATIVEWINDOW_TRANSFORM_IDENTITY);
+    ASurfaceTransaction_setBufferTransparency(t, win->plane, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
+    ASurfaceTransaction_setVisibility(t, win->plane, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
+    ASurfaceTransaction_setZOrder(t, win->plane, 1);
+    set_back_pressure(t, win->plane, queued);
+    ASurfaceTransaction_apply(t);
+    ASurfaceTransaction_delete(t);
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL FN(windowHidePlane)(JNIEnv *env, jclass cls, jlong ptr) {
+    hide_plane((Window *) (intptr_t) ptr);
+}
+
+JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint dx,
+                                            jint dy, jint dw, jint dh) {
+    Window *win = (Window *) (intptr_t) ptr;
+    Swapchain *s = (Swapchain *) (intptr_t) swapchain;
+    if (fence >= 0) {
+        struct pollfd done = {fence, POLLIN, 0};
+        poll(&done, 1, 1000);
+        close(fence);
+    }
+    if (!win->locked || index < 0 || index >= s->count || dw <= 0 || dh <= 0) return;
+    int x0 = max_i(dx, win->dirty.left), y0 = max_i(dy, win->dirty.top);
+    int x1 = min_i(dx + dw, win->dirty.right), y1 = min_i(dy + dh, win->dirty.bottom);
+    if (x0 >= x1 || y0 >= y1) return;
+    AHardwareBuffer_Desc desc;
+    AHardwareBuffer_describe(s->buffers[index], &desc);
+    void *bits = NULL;
+    if (AHardwareBuffer_lock(s->buffers[index], AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, &bits) != 0) return;
+    uint32_t sx = (uint32_t) (((uint64_t) s->width << 16) / (uint32_t) dw);
+    uint32_t sy = (uint32_t) (((uint64_t) s->height << 16) / (uint32_t) dh);
+    for (int y = y0; y < y1; y++) {
+        const uint32_t *src = (const uint32_t *) bits + (size_t) (((uint32_t) (y - dy) * sy) >> 16) * desc.stride;
+        uint32_t *dst = (uint32_t *) win->buf.bits + (size_t) y * win->buf.stride;
+        for (int x = x0; x < x1; x++) dst[x] = src[((uint32_t) (x - dx) * sx) >> 16] | 0xff000000u;
+    }
+    AHardwareBuffer_unlock(s->buffers[index], NULL);
 }
 
 JNIEXPORT void JNICALL FN(windowEnd)(JNIEnv *env, jclass cls, jlong ptr) {

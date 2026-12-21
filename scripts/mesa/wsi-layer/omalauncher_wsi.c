@@ -1,0 +1,785 @@
+// SPDX-License-Identifier: MIT
+#define _GNU_SOURCE
+#define VK_USE_PLATFORM_WAYLAND_KHR
+#include <errno.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+#include <vulkan/vk_layer.h>
+#include <vulkan/vulkan.h>
+#include <wayland-client.h>
+
+#define EXPORT __attribute__((visibility("default")))
+#define MAX_IMAGES 4
+#define MAX_TABLES 16
+#define MAX_SURFACES 64
+#define WSI_MAGIC 0x49535741u
+
+enum { OP_CREATE = 1, OP_PRESENT = 2, OP_RELEASE = 3 };
+
+struct message {
+    uint32_t magic, op, a, b, c, d, e, f;
+};
+
+#define INSTANCE_FUNCTIONS(F)               \
+    F(DestroyInstance)                      \
+    F(EnumerateDeviceExtensionProperties)   \
+    F(GetPhysicalDeviceProperties)          \
+    F(CreateWaylandSurfaceKHR)              \
+    F(DestroySurfaceKHR)                    \
+    F(GetPhysicalDeviceSurfaceFormatsKHR)   \
+    F(GetPhysicalDeviceSurfaceFormats2KHR)
+
+#define DEVICE_FUNCTIONS(F)          \
+    F(DestroyDevice)                 \
+    F(CreateSwapchainKHR)            \
+    F(DestroySwapchainKHR)           \
+    F(GetSwapchainImagesKHR)         \
+    F(AcquireNextImageKHR)           \
+    F(AcquireNextImage2KHR)          \
+    F(QueuePresentKHR)               \
+    F(QueueSubmit)                   \
+    F(CreateImage)                   \
+    F(DestroyImage)                  \
+    F(GetImageMemoryRequirements)    \
+    F(AllocateMemory)                \
+    F(FreeMemory)                    \
+    F(BindImageMemory)               \
+    F(GetMemoryFdPropertiesKHR)      \
+    F(CreateFence)                   \
+    F(DestroyFence)                  \
+    F(GetFenceFdKHR)                 \
+    F(ImportFenceFdKHR)              \
+    F(ImportSemaphoreFdKHR)          \
+    F(WaitForPresentKHR)             \
+    F(GetSwapchainStatusKHR)
+
+#define MEMBER(name) PFN_vk##name name;
+
+struct instance {
+    void *key;
+    VkInstance handle;
+    PFN_vkGetInstanceProcAddr next;
+    INSTANCE_FUNCTIONS(MEMBER)
+};
+
+struct device {
+    void *key;
+    VkDevice handle;
+    VkPhysicalDevice physical;
+    PFN_vkGetDeviceProcAddr next;
+    int ours;
+    DEVICE_FUNCTIONS(MEMBER)
+};
+
+struct surface {
+    VkSurfaceKHR handle;
+    struct wl_display *display;
+    struct wl_surface *surface;
+};
+
+struct image {
+    VkImage image;
+    VkDeviceMemory memory;
+    VkFence fence;
+    int release_fd;
+    int busy;
+};
+
+struct swapchain {
+    struct swapchain *next;
+    struct wl_display *display;
+    struct wl_surface *surface;
+    int socket;
+    int mailbox;
+    uint32_t count;
+    struct image images[MAX_IMAGES];
+    pthread_mutex_t lock;
+};
+
+static struct instance instances[MAX_TABLES];
+static struct device devices[MAX_TABLES];
+static struct surface surfaces[MAX_SURFACES];
+static struct swapchain *swapchains;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void *key_of(const void *handle) { return *(void *const *) handle; }
+
+static struct instance *instance_of(const void *handle) {
+    for (int i = 0; i < MAX_TABLES; i++) {
+        if (instances[i].key == key_of(handle)) return &instances[i];
+    }
+    return NULL;
+}
+
+static struct device *device_of(const void *handle) {
+    for (int i = 0; i < MAX_TABLES; i++) {
+        if (devices[i].key == key_of(handle)) return &devices[i];
+    }
+    return NULL;
+}
+
+static struct surface *surface_of(VkSurfaceKHR handle) {
+    for (int i = 0; i < MAX_SURFACES; i++) {
+        if (surfaces[i].handle == handle) return &surfaces[i];
+    }
+    return NULL;
+}
+
+static struct swapchain *ours(VkSwapchainKHR handle) {
+    pthread_mutex_lock(&lock);
+    struct swapchain *s = swapchains;
+    while (s && s != (struct swapchain *) (uintptr_t) handle) s = s->next;
+    pthread_mutex_unlock(&lock);
+    return s;
+}
+
+static const char *const needed[] = {
+    VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+    VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+    VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
+    VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
+    VK_KHR_EXTERNAL_FENCE_FD_EXTENSION_NAME,
+};
+#define NEEDED (sizeof needed / sizeof needed[0])
+
+static int supported(struct instance *in, VkPhysicalDevice physical) {
+    VkPhysicalDeviceProperties properties;
+    in->GetPhysicalDeviceProperties(physical, &properties);
+    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) return 0;
+    uint32_t count = 0;
+    in->EnumerateDeviceExtensionProperties(physical, NULL, &count, NULL);
+    VkExtensionProperties *all = calloc(count, sizeof *all);
+    if (!all) return 0;
+    in->EnumerateDeviceExtensionProperties(physical, NULL, &count, all);
+    size_t found = 0;
+    for (size_t n = 0; n < NEEDED; n++) {
+        for (uint32_t i = 0; i < count; i++) {
+            if (strcmp(all[i].extensionName, needed[n]) == 0) {
+                found++;
+                break;
+            }
+        }
+    }
+    free(all);
+    return found == NEEDED;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo *info, const VkAllocationCallbacks *allocator,
+                                                      VkInstance *instance) {
+    VkLayerInstanceCreateInfo *chain = (VkLayerInstanceCreateInfo *) info->pNext;
+    while (chain && !(chain->sType == VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO && chain->function == VK_LAYER_LINK_INFO)) {
+        chain = (VkLayerInstanceCreateInfo *) chain->pNext;
+    }
+    if (!chain) return VK_ERROR_INITIALIZATION_FAILED;
+    PFN_vkGetInstanceProcAddr next = chain->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    chain->u.pLayerInfo = chain->u.pLayerInfo->pNext;
+    PFN_vkCreateInstance create = (PFN_vkCreateInstance) next(NULL, "vkCreateInstance");
+    VkResult result = create(info, allocator, instance);
+    if (result != VK_SUCCESS) return result;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < MAX_TABLES; i++) {
+        if (instances[i].key) continue;
+        struct instance *in = &instances[i];
+        in->handle = *instance;
+        in->next = next;
+#define LOAD(name) in->name = (PFN_vk##name) next(*instance, "vk" #name);
+        INSTANCE_FUNCTIONS(LOAD)
+#undef LOAD
+        in->key = key_of(*instance);
+        break;
+    }
+    pthread_mutex_unlock(&lock);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL destroy_instance(VkInstance instance, const VkAllocationCallbacks *allocator) {
+    if (!instance) return;
+    struct instance *in = instance_of(instance);
+    if (!in) return;
+    PFN_vkDestroyInstance destroy = in->DestroyInstance;
+    in->key = NULL;
+    destroy(instance, allocator);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_device(VkPhysicalDevice physical, const VkDeviceCreateInfo *info,
+                                                    const VkAllocationCallbacks *allocator, VkDevice *device) {
+    VkLayerDeviceCreateInfo *chain = (VkLayerDeviceCreateInfo *) info->pNext;
+    while (chain && !(chain->sType == VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO && chain->function == VK_LAYER_LINK_INFO)) {
+        chain = (VkLayerDeviceCreateInfo *) chain->pNext;
+    }
+    struct instance *in = instance_of(physical);
+    if (!chain || !in) return VK_ERROR_INITIALIZATION_FAILED;
+    PFN_vkGetInstanceProcAddr next_instance = chain->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    PFN_vkGetDeviceProcAddr next = chain->u.pLayerInfo->pfnNextGetDeviceProcAddr;
+    chain->u.pLayerInfo = chain->u.pLayerInfo->pNext;
+
+    int swapchain_wanted = 0;
+    for (uint32_t i = 0; i < info->enabledExtensionCount; i++) {
+        if (strcmp(info->ppEnabledExtensionNames[i], VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) swapchain_wanted = 1;
+    }
+    int use = swapchain_wanted && supported(in, physical);
+    VkDeviceCreateInfo changed = *info;
+    const char **names = calloc(info->enabledExtensionCount + NEEDED, sizeof *names);
+    if (!names) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    uint32_t count = info->enabledExtensionCount;
+    if (count) memcpy(names, info->ppEnabledExtensionNames, count * sizeof *names);
+    for (size_t n = 0; use && n < NEEDED; n++) {
+        uint32_t i = 0;
+        while (i < count && strcmp(names[i], needed[n]) != 0) i++;
+        if (i == count) names[count++] = needed[n];
+    }
+    changed.ppEnabledExtensionNames = names;
+    changed.enabledExtensionCount = count;
+
+    PFN_vkCreateDevice create = (PFN_vkCreateDevice) next_instance(in->handle, "vkCreateDevice");
+    VkResult result = create(physical, &changed, allocator, device);
+    free(names);
+    if (result != VK_SUCCESS) return result;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < MAX_TABLES; i++) {
+        if (devices[i].key) continue;
+        struct device *d = &devices[i];
+        d->handle = *device;
+        d->physical = physical;
+        d->next = next;
+        d->ours = use;
+#define LOAD(name) d->name = (PFN_vk##name) next(*device, "vk" #name);
+        DEVICE_FUNCTIONS(LOAD)
+#undef LOAD
+        d->key = key_of(*device);
+        break;
+    }
+    pthread_mutex_unlock(&lock);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL destroy_device(VkDevice device, const VkAllocationCallbacks *allocator) {
+    if (!device) return;
+    struct device *d = device_of(device);
+    if (!d) return;
+    PFN_vkDestroyDevice destroy = d->DestroyDevice;
+    d->key = NULL;
+    destroy(device, allocator);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_wayland_surface(VkInstance instance, const VkWaylandSurfaceCreateInfoKHR *info,
+                                                             const VkAllocationCallbacks *allocator, VkSurfaceKHR *surface) {
+    struct instance *in = instance_of(instance);
+    VkResult result = in->CreateWaylandSurfaceKHR(instance, info, allocator, surface);
+    if (result != VK_SUCCESS) return result;
+    pthread_mutex_lock(&lock);
+    struct surface *slot = surface_of(VK_NULL_HANDLE);
+    if (slot) *slot = (struct surface) {*surface, info->display, info->surface};
+    pthread_mutex_unlock(&lock);
+    return result;
+}
+
+static VKAPI_ATTR void VKAPI_CALL destroy_surface(VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks *allocator) {
+    pthread_mutex_lock(&lock);
+    struct surface *slot = surface ? surface_of(surface) : NULL;
+    if (slot) slot->handle = VK_NULL_HANDLE;
+    pthread_mutex_unlock(&lock);
+    instance_of(instance)->DestroySurfaceKHR(instance, surface, allocator);
+}
+
+static int showable(VkFormat format) { return format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB; }
+
+static VKAPI_ATTR VkResult VKAPI_CALL surface_formats(VkPhysicalDevice physical, VkSurfaceKHR surface, uint32_t *count,
+                                                      VkSurfaceFormatKHR *formats) {
+    struct instance *in = instance_of(physical);
+    if (!surface_of(surface) || !supported(in, physical)) return in->GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, count, formats);
+    VkSurfaceFormatKHR all[64];
+    uint32_t n = 64, kept = 0;
+    VkResult result = in->GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, all);
+    if (result != VK_SUCCESS && result != VK_INCOMPLETE) return result;
+    for (uint32_t i = 0; i < n; i++) {
+        if (!showable(all[i].format)) continue;
+        if (formats) {
+            if (kept == *count) return VK_INCOMPLETE;
+            formats[kept] = all[i];
+        }
+        kept++;
+    }
+    *count = kept;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL surface_formats2(VkPhysicalDevice physical, const VkPhysicalDeviceSurfaceInfo2KHR *info,
+                                                       uint32_t *count, VkSurfaceFormat2KHR *formats) {
+    struct instance *in = instance_of(physical);
+    if (!surface_of(info->surface) || !supported(in, physical)) {
+        return in->GetPhysicalDeviceSurfaceFormats2KHR(physical, info, count, formats);
+    }
+    VkSurfaceFormatKHR plain[64];
+    uint32_t n = 64;
+    VkResult result = surface_formats(physical, info->surface, &n, plain);
+    if (result != VK_SUCCESS) return result;
+    if (!formats) {
+        *count = n;
+        return VK_SUCCESS;
+    }
+    uint32_t i = 0;
+    for (; i < n && i < *count; i++) formats[i].surfaceFormat = plain[i];
+    *count = i;
+    return i < n ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+static int send_message(int socket_fd, struct message m, int fd) {
+    struct iovec part = {&m, sizeof m};
+    char control[CMSG_SPACE(sizeof(int))] = {0};
+    struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1};
+    if (fd >= 0) {
+        header.msg_control = control;
+        header.msg_controllen = sizeof control;
+        struct cmsghdr *c = CMSG_FIRSTHDR(&header);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int));
+        memcpy(CMSG_DATA(c), &fd, sizeof(int));
+    }
+    return sendmsg(socket_fd, &header, MSG_NOSIGNAL) == sizeof m;
+}
+
+static int receive_message(int socket_fd, struct message *m, int *fds, int max) {
+    struct iovec part = {m, sizeof *m};
+    char control[CMSG_SPACE(sizeof(int) * MAX_IMAGES)];
+    struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control};
+    ssize_t n;
+    do {
+        n = recvmsg(socket_fd, &header, MSG_CMSG_CLOEXEC);
+    } while (n < 0 && errno == EINTR);
+    if (n != sizeof *m || m->magic != WSI_MAGIC) return -1;
+    int count = 0;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&header); c; c = CMSG_NXTHDR(&header, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+        int received = (int) ((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+        for (int i = 0; i < received; i++) {
+            int fd;
+            memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
+            if (count < max) fds[count++] = fd;
+            else close(fd);
+        }
+    }
+    return count;
+}
+
+static int connect_launcher(void) {
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    if (!runtime) return -1;
+    struct sockaddr_un address = {.sun_family = AF_UNIX};
+    if (strlen(runtime) + sizeof "/omalauncher-wsi" > sizeof address.sun_path) return -1;
+    strcpy(address.sun_path, runtime);
+    strcat(address.sun_path, "/omalauncher-wsi");
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    if (connect(fd, (struct sockaddr *) &address, sizeof address) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void free_swapchain(struct device *d, VkDevice device, struct swapchain *s) {
+    for (uint32_t i = 0; i < s->count; i++) {
+        struct image *image = &s->images[i];
+        if (image->fence) d->DestroyFence(device, image->fence, NULL);
+        if (image->image) d->DestroyImage(device, image->image, NULL);
+        if (image->memory) d->FreeMemory(device, image->memory, NULL);
+        if (image->release_fd >= 0) close(image->release_fd);
+    }
+    if (s->socket >= 0) close(s->socket);
+    pthread_mutex_destroy(&s->lock);
+    free(s);
+}
+
+static VkResult import_image(struct device *d, VkDevice device, const VkSwapchainCreateInfoKHR *info, struct image *image, int fd,
+                             uint32_t stride) {
+    VkSubresourceLayout plane = {.offset = 0, .rowPitch = stride};
+    VkImageDrmFormatModifierExplicitCreateInfoEXT modifier = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT,
+        .drmFormatModifier = 0,
+        .drmFormatModifierPlaneCount = 1,
+        .pPlaneLayouts = &plane,
+    };
+    VkExternalMemoryImageCreateInfo external = {
+        .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
+        .pNext = &modifier,
+        .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+    };
+    VkImageFormatListCreateInfo list;
+    VkImageCreateInfo create = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .pNext = &external,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = info->imageFormat,
+        .extent = {info->imageExtent.width, info->imageExtent.height, 1},
+        .mipLevels = 1,
+        .arrayLayers = info->imageArrayLayers,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+        .usage = info->imageUsage,
+        .sharingMode = info->imageSharingMode,
+        .queueFamilyIndexCount = info->queueFamilyIndexCount,
+        .pQueueFamilyIndices = info->pQueueFamilyIndices,
+    };
+    if (info->flags & VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR) {
+        for (const VkBaseInStructure *p = info->pNext; p; p = p->pNext) {
+            if (p->sType != VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO) continue;
+            list = *(const VkImageFormatListCreateInfo *) p;
+            list.pNext = create.pNext;
+            create.pNext = &list;
+            create.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+        }
+    }
+    VkResult result = d->CreateImage(device, &create, NULL, &image->image);
+    if (result != VK_SUCCESS) return result;
+
+    VkMemoryRequirements needs;
+    d->GetImageMemoryRequirements(device, image->image, &needs);
+    VkMemoryFdPropertiesKHR properties = {.sType = VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
+    result = d->GetMemoryFdPropertiesKHR(device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, fd, &properties);
+    uint32_t types = needs.memoryTypeBits & properties.memoryTypeBits;
+    if (result != VK_SUCCESS || !types) return VK_ERROR_INITIALIZATION_FAILED;
+
+    VkMemoryDedicatedAllocateInfo dedicated = {.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, .image = image->image};
+    int copy = dup(fd);
+    VkImportMemoryFdInfoKHR import = {
+        .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR,
+        .pNext = &dedicated,
+        .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+        .fd = copy,
+    };
+    VkMemoryAllocateInfo allocate = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = &import,
+        .allocationSize = needs.size,
+        .memoryTypeIndex = (uint32_t) __builtin_ctz(types),
+    };
+    result = d->AllocateMemory(device, &allocate, NULL, &image->memory);
+    if (result != VK_SUCCESS) {
+        close(copy);
+        return result;
+    }
+    result = d->BindImageMemory(device, image->image, image->memory, 0);
+    if (result != VK_SUCCESS) return result;
+
+    VkExportFenceCreateInfo exported = {
+        .sType = VK_STRUCTURE_TYPE_EXPORT_FENCE_CREATE_INFO,
+        .handleTypes = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,
+    };
+    VkFenceCreateInfo fence = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .pNext = &exported};
+    return d->CreateFence(device, &fence, NULL, &image->fence);
+}
+
+static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapchainCreateInfoKHR *info, const struct surface *surface,
+                               struct swapchain **out) {
+    struct swapchain *s = calloc(1, sizeof *s);
+    if (!s) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    pthread_mutex_init(&s->lock, NULL);
+    for (int i = 0; i < MAX_IMAGES; i++) s->images[i].release_fd = -1;
+    s->display = surface->display;
+    s->surface = surface->surface;
+    s->mailbox = info->presentMode == VK_PRESENT_MODE_MAILBOX_KHR || info->presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR;
+    s->socket = connect_launcher();
+    uint32_t wanted = s->mailbox || info->minImageCount > MAX_IMAGES ? MAX_IMAGES : info->minImageCount < 3 ? 3 : info->minImageCount;
+    int fds[MAX_IMAGES];
+    int received = 0;
+    struct message reply = {0};
+    wl_display_flush(s->display);
+    struct message create = {WSI_MAGIC, OP_CREATE, wl_proxy_get_id((struct wl_proxy *) s->surface), info->imageExtent.width,
+                             info->imageExtent.height, wanted, (uint32_t) s->mailbox, 0};
+    if (s->socket >= 0 && send_message(s->socket, create, -1)) received = receive_message(s->socket, &reply, fds, MAX_IMAGES);
+    VkResult result = received > 0 && (uint32_t) received == reply.a ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+    s->count = result == VK_SUCCESS ? (uint32_t) received : 0;
+    for (uint32_t i = 0; i < s->count && result == VK_SUCCESS; i++) {
+        result = import_image(d, device, info, &s->images[i], fds[i], reply.b);
+    }
+    for (int i = 0; i < received; i++) close(fds[i]);
+    if (result != VK_SUCCESS) {
+        free_swapchain(d, device, s);
+        return result;
+    }
+    *out = s;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
+                                                       const VkAllocationCallbacks *allocator, VkSwapchainKHR *swapchain) {
+    struct device *d = device_of(device);
+    struct surface *surface = surface_of(info->surface);
+    VkSwapchainCreateInfoKHR changed = *info;
+    if (ours(info->oldSwapchain)) changed.oldSwapchain = VK_NULL_HANDLE;
+    if (d->ours && surface && showable(info->imageFormat)) {
+        struct swapchain *s;
+        if (open_swapchain(d, device, info, surface, &s) == VK_SUCCESS) {
+            pthread_mutex_lock(&lock);
+            s->next = swapchains;
+            swapchains = s;
+            pthread_mutex_unlock(&lock);
+            *swapchain = (VkSwapchainKHR) (uintptr_t) s;
+            return VK_SUCCESS;
+        }
+    }
+    return d->CreateSwapchainKHR(device, &changed, allocator, swapchain);
+}
+
+static VKAPI_ATTR void VKAPI_CALL destroy_swapchain(VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks *allocator) {
+    struct device *d = device_of(device);
+    struct swapchain *s = ours(swapchain);
+    if (!s) {
+        d->DestroySwapchainKHR(device, swapchain, allocator);
+        return;
+    }
+    pthread_mutex_lock(&lock);
+    struct swapchain **at = &swapchains;
+    while (*at != s) at = &(*at)->next;
+    *at = s->next;
+    pthread_mutex_unlock(&lock);
+    free_swapchain(d, device, s);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL swapchain_images(VkDevice device, VkSwapchainKHR swapchain, uint32_t *count, VkImage *images) {
+    struct swapchain *s = ours(swapchain);
+    if (!s) return device_of(device)->GetSwapchainImagesKHR(device, swapchain, count, images);
+    if (!images) {
+        *count = s->count;
+        return VK_SUCCESS;
+    }
+    uint32_t i = 0;
+    for (; i < s->count && i < *count; i++) images[i] = s->images[i].image;
+    *count = i;
+    return i < s->count ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+static uint64_t now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t) t.tv_sec * 1000000000ull + (uint64_t) t.tv_nsec;
+}
+
+static VkResult acquire(struct device *d, VkDevice device, struct swapchain *s, uint64_t timeout, VkSemaphore semaphore, VkFence fence,
+                        uint32_t *index) {
+    uint64_t start = now_ns();
+    int release_fd = -1;
+    pthread_mutex_lock(&s->lock);
+    for (;;) {
+        uint32_t i = 0;
+        while (i < s->count && s->images[i].busy) i++;
+        if (i < s->count) {
+            s->images[i].busy = 1;
+            release_fd = s->images[i].release_fd;
+            s->images[i].release_fd = -1;
+            *index = i;
+            break;
+        }
+        uint64_t spent = now_ns() - start;
+        int wait = -1;
+        if (timeout != UINT64_MAX) {
+            uint64_t left = spent < timeout ? (timeout - spent) / 1000000 : 0;
+            wait = left > INT32_MAX ? INT32_MAX : (int) left;
+        }
+        struct pollfd in = {s->socket, POLLIN, 0};
+        int ready = poll(&in, 1, wait);
+        if (ready == 0) {
+            pthread_mutex_unlock(&s->lock);
+            return timeout ? VK_TIMEOUT : VK_NOT_READY;
+        }
+        struct message m;
+        int fd = -1;
+        int got = ready > 0 ? receive_message(s->socket, &m, &fd, 1) : -1;
+        if (got < 0) {
+            if (ready < 0 && errno == EINTR) continue;
+            pthread_mutex_unlock(&s->lock);
+            return VK_ERROR_OUT_OF_DATE_KHR;
+        }
+        if (m.op == OP_RELEASE && m.a < s->count) {
+            struct image *image = &s->images[m.a];
+            if (image->release_fd >= 0) close(image->release_fd);
+            image->release_fd = got ? fd : -1;
+            image->busy = 0;
+        } else if (got) {
+            close(fd);
+        }
+    }
+    pthread_mutex_unlock(&s->lock);
+    if (release_fd >= 0) {
+        struct pollfd done = {release_fd, POLLIN, 0};
+        while (poll(&done, 1, -1) < 0 && errno == EINTR) {
+        }
+        close(release_fd);
+    }
+    VkResult result = VK_SUCCESS;
+    if (semaphore) {
+        VkImportSemaphoreFdInfoKHR import = {
+            .sType = VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR,
+            .semaphore = semaphore,
+            .flags = VK_SEMAPHORE_IMPORT_TEMPORARY_BIT,
+            .handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
+            .fd = -1,
+        };
+        result = d->ImportSemaphoreFdKHR(device, &import);
+    }
+    if (fence && result == VK_SUCCESS) {
+        VkImportFenceFdInfoKHR import = {
+            .sType = VK_STRUCTURE_TYPE_IMPORT_FENCE_FD_INFO_KHR,
+            .fence = fence,
+            .flags = VK_FENCE_IMPORT_TEMPORARY_BIT,
+            .handleType = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,
+            .fd = -1,
+        };
+        result = d->ImportFenceFdKHR(device, &import);
+    }
+    return result;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL acquire_next_image(VkDevice device, VkSwapchainKHR swapchain, uint64_t timeout,
+                                                         VkSemaphore semaphore, VkFence fence, uint32_t *index) {
+    struct device *d = device_of(device);
+    struct swapchain *s = ours(swapchain);
+    if (!s) return d->AcquireNextImageKHR(device, swapchain, timeout, semaphore, fence, index);
+    return acquire(d, device, s, timeout, semaphore, fence, index);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL acquire_next_image2(VkDevice device, const VkAcquireNextImageInfoKHR *info, uint32_t *index) {
+    struct device *d = device_of(device);
+    struct swapchain *s = ours(info->swapchain);
+    if (!s) return d->AcquireNextImage2KHR(device, info, index);
+    return acquire(d, device, s, info->timeout, info->semaphore, info->fence, index);
+}
+
+static VkResult present_one(struct device *d, VkQueue queue, struct swapchain *s, uint32_t index, uint32_t wait_count,
+                            const VkSemaphore *waits) {
+    struct image *image = &s->images[index];
+    VkPipelineStageFlags *stages = calloc(wait_count ? wait_count : 1, sizeof *stages);
+    if (!stages) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    for (uint32_t i = 0; i < wait_count; i++) stages[i] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkSubmitInfo submit = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .waitSemaphoreCount = wait_count,
+        .pWaitSemaphores = waits,
+        .pWaitDstStageMask = stages,
+    };
+    VkResult result = d->QueueSubmit(queue, 1, &submit, image->fence);
+    free(stages);
+    if (result != VK_SUCCESS) return result;
+    VkFenceGetFdInfoKHR get = {
+        .sType = VK_STRUCTURE_TYPE_FENCE_GET_FD_INFO_KHR,
+        .fence = image->fence,
+        .handleType = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,
+    };
+    int fd = -1;
+    result = d->GetFenceFdKHR(d->handle, &get, &fd);
+    if (result != VK_SUCCESS) return result;
+    struct message present = {WSI_MAGIC, OP_PRESENT, index, 0, 0, 0, 0, 0};
+    int sent = send_message(s->socket, present, fd);
+    if (fd >= 0) close(fd);
+    if (!sent) return VK_ERROR_OUT_OF_DATE_KHR;
+    wl_surface_commit(s->surface);
+    wl_display_flush(s->display);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL queue_present(VkQueue queue, const VkPresentInfoKHR *info) {
+    struct device *d = device_of(queue);
+    uint32_t mine = 0;
+    for (uint32_t i = 0; i < info->swapchainCount; i++) mine += ours(info->pSwapchains[i]) != NULL;
+    if (!mine) return d->QueuePresentKHR(queue, info);
+    uint32_t waits = info->waitSemaphoreCount;
+    VkResult worst = VK_SUCCESS;
+    for (uint32_t i = 0; i < info->swapchainCount; i++) {
+        struct swapchain *s = ours(info->pSwapchains[i]);
+        VkResult result;
+        if (s) {
+            result = present_one(d, queue, s, info->pImageIndices[i], waits, info->pWaitSemaphores);
+        } else {
+            VkPresentInfoKHR one = {
+                .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+                .waitSemaphoreCount = waits,
+                .pWaitSemaphores = info->pWaitSemaphores,
+                .swapchainCount = 1,
+                .pSwapchains = &info->pSwapchains[i],
+                .pImageIndices = &info->pImageIndices[i],
+            };
+            result = d->QueuePresentKHR(queue, &one);
+        }
+        waits = 0;
+        if (info->pResults) info->pResults[i] = result;
+        if (result != VK_SUCCESS && (worst == VK_SUCCESS || result < 0)) worst = result;
+    }
+    return worst;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present(VkDevice device, VkSwapchainKHR swapchain, uint64_t id, uint64_t timeout) {
+    if (ours(swapchain)) return VK_SUCCESS;
+    return device_of(device)->WaitForPresentKHR(device, swapchain, id, timeout);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL swapchain_status(VkDevice device, VkSwapchainKHR swapchain) {
+    if (ours(swapchain)) return VK_SUCCESS;
+    return device_of(device)->GetSwapchainStatusKHR(device, swapchain);
+}
+
+static PFN_vkVoidFunction hook(const char *name) {
+    static const struct {
+        const char *name;
+        PFN_vkVoidFunction function;
+    } hooks[] = {
+#define HOOK(vulkan, ours) {"vk" #vulkan, (PFN_vkVoidFunction) ours},
+        HOOK(CreateInstance, create_instance)
+        HOOK(DestroyInstance, destroy_instance)
+        HOOK(CreateDevice, create_device)
+        HOOK(DestroyDevice, destroy_device)
+        HOOK(CreateWaylandSurfaceKHR, create_wayland_surface)
+        HOOK(DestroySurfaceKHR, destroy_surface)
+        HOOK(GetPhysicalDeviceSurfaceFormatsKHR, surface_formats)
+        HOOK(GetPhysicalDeviceSurfaceFormats2KHR, surface_formats2)
+        HOOK(CreateSwapchainKHR, create_swapchain)
+        HOOK(DestroySwapchainKHR, destroy_swapchain)
+        HOOK(GetSwapchainImagesKHR, swapchain_images)
+        HOOK(AcquireNextImageKHR, acquire_next_image)
+        HOOK(AcquireNextImage2KHR, acquire_next_image2)
+        HOOK(QueuePresentKHR, queue_present)
+        HOOK(WaitForPresentKHR, wait_for_present)
+        HOOK(GetSwapchainStatusKHR, swapchain_status)
+#undef HOOK
+    };
+    for (size_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++) {
+        if (strcmp(hooks[i].name, name) == 0) return hooks[i].function;
+    }
+    return NULL;
+}
+
+static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL device_proc(VkDevice device, const char *name) {
+    if (strcmp(name, "vkGetDeviceProcAddr") == 0) return (PFN_vkVoidFunction) device_proc;
+    struct device *d = device_of(device);
+    if (!d) return NULL;
+    PFN_vkVoidFunction next = d->next(device, name);
+    PFN_vkVoidFunction mine = hook(name);
+    return next && mine ? mine : next;
+}
+
+static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL instance_proc(VkInstance instance, const char *name) {
+    if (strcmp(name, "vkGetInstanceProcAddr") == 0) return (PFN_vkVoidFunction) instance_proc;
+    if (strcmp(name, "vkGetDeviceProcAddr") == 0) return (PFN_vkVoidFunction) device_proc;
+    PFN_vkVoidFunction mine = hook(name);
+    if (!instance || strcmp(name, "vkCreateInstance") == 0) return mine;
+    struct instance *in = instance_of(instance);
+    if (!in) return NULL;
+    PFN_vkVoidFunction next = in->next(instance, name);
+    return next && mine ? mine : next;
+}
+
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface *version) {
+    if (version->loaderLayerInterfaceVersion > 2) version->loaderLayerInterfaceVersion = 2;
+    version->pfnGetInstanceProcAddr = instance_proc;
+    version->pfnGetDeviceProcAddr = device_proc;
+    version->pfnGetPhysicalDeviceProcAddr = NULL;
+    return VK_SUCCESS;
+}

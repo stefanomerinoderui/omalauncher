@@ -9,12 +9,12 @@ class AppDisplayTest {
     private val auto = AppDisplay(null, false)
 
     @Test fun anAppThatFollowsThePhoneOffersBothLocksAndFullscreen() {
-        assertEquals(listOf("landscape", "portrait", "fullscreen"), auto.offers())
+        assertEquals(listOf("landscape", "portrait", "fullscreen", "game"), auto.offers())
     }
 
     @Test fun aLockedAppOffersTheOtherLockAndUnlocking() {
-        assertEquals(listOf("portrait", "autorotate", "fullscreen"), AppDisplay(AppOrientation.LANDSCAPE, false).offers())
-        assertEquals(listOf("landscape", "autorotate", "windowed"), AppDisplay(AppOrientation.PORTRAIT, true).offers())
+        assertEquals(listOf("portrait", "autorotate", "fullscreen", "game"), AppDisplay(AppOrientation.LANDSCAPE, false).offers())
+        assertEquals(listOf("landscape", "autorotate", "windowed", "normal"), AppDisplay(AppOrientation.PORTRAIT, true, game = true).offers())
     }
 
     @Test fun everyOfferedWordChangesTheDisplay() {
@@ -35,7 +35,7 @@ class AppDisplayTest {
     @Test fun theStoreKeepsWhatWasSetPerApp() {
         val file = Files.createTempDirectory("display").resolve("linux-app-display.json").toFile()
         val store = AppDisplayStore(file)
-        val saved = mapOf("rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true), "foot" to auto)
+        val saved = mapOf("rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true, game = true), "foot" to auto)
         store.write(saved)
         assertEquals(saved, AppDisplayStore(file).read())
     }

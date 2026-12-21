@@ -1,13 +1,19 @@
 package dev.omalauncher.wayland
 
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PerformanceHintManager
+import android.os.Process
 import android.view.Choreographer
 import android.view.Display
 import androidx.annotation.AnyThread
+import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 data class Layer(
@@ -20,6 +26,7 @@ data class Layer(
     val scale: Float,
     val inPopup: Boolean,
     val scaleY: Float = scale,
+    val source: SourceRect? = null,
 )
 
 data class SurfaceHit(
@@ -47,6 +54,26 @@ internal fun fitAspect(
 }
 
 private const val ASPECT_TOLERANCE = 0.02f
+
+internal fun scalesInHardware(
+    layer: IntArray,
+    bufferWidth: Int,
+    bufferHeight: Int,
+    viewWidth: Int,
+    viewHeight: Int,
+): Boolean {
+    val (x, y, w, h) = layer
+    if (!nearly(x, 0, viewWidth) || !nearly(y, 0, viewHeight) || !nearly(w, viewWidth, viewWidth) || !nearly(h, viewHeight, viewHeight)) return false
+    return bufferWidth <= viewWidth && bufferHeight <= viewHeight && (bufferWidth < viewWidth || bufferHeight < viewHeight)
+}
+
+private fun nearly(
+    value: Int,
+    target: Int,
+    size: Int,
+) = kotlin.math.abs(value - target) <= size / 200
+
+private fun fixed16(value: Float) = (value * 65536f).roundToInt()
 
 /** Some Linux apps can't get as small as a phone screen: a minimum size wider than a phone, a big dialog. */
 internal fun fitScale(
@@ -114,10 +141,21 @@ class WindowRenderer(
     private val display: () -> Display? = { null },
 ) {
     private val pacer = FramePacer(LINUX_APP_FPS)
+
+    @Volatile
+    var uncappedRefresh = false
+
+    @Volatile
+    var performanceHints: PerformanceHintManager? = null
+
+    private var hintSession: PerformanceHintManager.Session? = null
+
+    @Volatile
+    private var lastDrawNanos = Long.MIN_VALUE / 2
     private var vsyncPeriod = 1_000_000_000L / 60
     private var periodRead = Long.MIN_VALUE / 2
 
-    private val thread = HandlerThread("wl-render").apply { start() }
+    private val thread = HandlerThread("wl-render", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
     private var choreographer: Choreographer? = null
     private val frameRequested = AtomicBoolean(false)
@@ -126,6 +164,8 @@ class WindowRenderer(
     private var native = 0L
     private var width = 0
     private var height = 0
+    private var bufferWidth = 0
+    private var bufferHeight = 0
 
     @Volatile
     var background = 0xFF1A1B26.toInt()
@@ -140,6 +180,9 @@ class WindowRenderer(
     var visibleHeight = 0
 
     private var drawn: List<Layer> = emptyList()
+
+    private var onPlane: Pair<WsiFrame, Layer>? = null
+    private var copied: List<WsiFrame> = emptyList()
 
     @Volatile
     private var redrawAll = true
@@ -161,10 +204,17 @@ class WindowRenderer(
         lock.withLock {
             if (native != 0L) Native.windowRelease(native)
             native = Native.windowCreate(surface, w, h, translucent)
+            onPlane = null
+            copied = emptyList()
             width = w
             height = h
+            bufferWidth = w
+            bufferHeight = h
             buffers = BufferDamage()
             redrawAll = true
+            if (uncappedRefresh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display()?.let { surface.setFrameRate(it.fastestRefreshRate(), android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+            }
         }
         requestFrame()
     }
@@ -178,16 +228,24 @@ class WindowRenderer(
 
     fun release() {
         detach()
+        performanceHints = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) handler.post { reportWork(0) }
         thread.quitSafely()
     }
 
     @AnyThread
     fun requestFrame() {
         if (!frameRequested.compareAndSet(false, true)) return
-        handler.post {
-            val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
-            c.postFrameCallback(callback)
+        if (System.nanoTime() - lastDrawNanos >= pacer.interval) {
+            handler.post { frame(System.nanoTime()) }
+        } else {
+            handler.post(::awaitVsync)
         }
+    }
+
+    private fun awaitVsync() {
+        val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
+        c.postFrameCallback(callback)
     }
 
     private fun frame(nanos: Long) {
@@ -195,22 +253,90 @@ class WindowRenderer(
             periodRead = nanos
             display()?.refreshRate?.takeIf { it >= 1f }?.let { vsyncPeriod = (1_000_000_000L / it).toLong() }
         }
+        pacer.rate = if (uncappedRefresh) (1_000_000_000.0 / vsyncPeriod).roundToInt() else LINUX_APP_FPS
         if (!pacer.draws(nanos, vsyncPeriod)) {
-            choreographer?.postFrameCallback(callback)
+            awaitVsync()
             return
         }
         frameRequested.set(false)
+        lastDrawNanos = maxOf(nanos, lastDrawNanos)
+        val started = System.nanoTime()
         lock.withLock {
             if (native == 0L) return
-            val layers = synchronized(server) { buildScene() }
-            redrawAll = collectDirty(layers) && !draw(layers)
-            drawn = layers
+            val layers =
+                synchronized(server) {
+                    val time = (lastDrawNanos / 1_000_000).toInt()
+                    buildScene().also { built -> built.forEach { it.surface.flushFrames(time) } }
+                }
+            val images = synchronized(server) { layers.map { it.surface.wsi?.advance() } }
+            val top = images.lastOrNull()?.takeIf { !translucent }
+            val below = if (top == null) images else images.dropLast(1)
+            val painted = fitBuffers(layers)
+            val copies = below.filterNotNull()
+            if (copies != copied) redrawAll = true
+            copied = copies
+            redrawAll = collectDirty(painted) && !draw(painted, below)
+            showOnPlane(top, layers.lastOrNull())
+            if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true } }) requestFrame()
+            drawn = painted
             scene = layers
         }
-        synchronized(server) {
-            val time = (nanos / 1_000_000).toInt()
-            for (l in scene) l.surface.flushFrames(time)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) reportWork(System.nanoTime() - started)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun reportWork(nanos: Long) {
+        val manager = performanceHints
+        if (manager == null) {
+            hintSession?.close()
+            hintSession = null
+            return
         }
+        val session = hintSession ?: manager.createHintSession(intArrayOf(Process.myTid()), vsyncPeriod) ?: return
+        hintSession = session
+        session.reportActualWorkDuration(nanos.coerceAtLeast(1))
+    }
+
+    private fun showOnPlane(
+        image: WsiFrame?,
+        layer: Layer?,
+    ) {
+        if (image == null || layer == null) {
+            if (onPlane != null) Native.windowHidePlane(native)
+            onPlane = null
+            return
+        }
+        if (onPlane?.first === image && onPlane?.second == layer) return
+        image.inPlane =
+            Native.windowPresent(
+                native,
+                image.swapchain.ptr,
+                image.index,
+                image.takeFence(),
+                layer.x,
+                layer.y,
+                layer.width,
+                layer.height,
+                queued = !image.swapchain.mailbox,
+            )
+        onPlane = image to layer
+    }
+
+    private fun fitBuffers(layers: List<Layer>): List<Layer> {
+        val only = layers.singleOrNull()?.takeIf { !translucent && it.source == null && visibleBottom() == height }
+        val store = only?.store
+        val scaled =
+            store != null && scalesInHardware(intArrayOf(only.x, only.y, only.width, only.height), store.width, store.height, width, height)
+        val w = if (scaled) store.width else width
+        val h = if (scaled) store.height else height
+        if ((w != bufferWidth || h != bufferHeight) && Native.windowResize(native, w, h)) {
+            bufferWidth = w
+            bufferHeight = h
+            buffers = BufferDamage()
+            redrawAll = true
+        }
+        if (!scaled || bufferWidth != w || bufferHeight != h) return layers
+        return listOf(only.copy(width = w, height = h))
     }
 
     private fun collectDirty(layers: List<Layer>): Boolean {
@@ -221,32 +347,48 @@ class WindowRenderer(
         for (layer in layers) {
             val store = layer.store ?: continue
             val d = synchronized(store) { store.takeDamage() } ?: continue
-            val sx = layer.width.toFloat() / store.width
-            val sy = layer.height.toFloat() / store.height
-            l = minOf(l, layer.x + (d[0] * sx).toInt())
-            t = minOf(t, layer.y + (d[1] * sy).toInt())
-            r = maxOf(r, layer.x + kotlin.math.ceil(d[2] * sx).toInt())
-            b = maxOf(b, layer.y + kotlin.math.ceil(d[3] * sy).toInt())
+            val source = layer.source
+            val ox = source?.x ?: 0f
+            val oy = source?.y ?: 0f
+            val sx = layer.width / (source?.width ?: store.width.toFloat())
+            val sy = layer.height / (source?.height ?: store.height.toFloat())
+            l = minOf(l, layer.x + floor((d[0] - ox) * sx).toInt().coerceIn(0, layer.width))
+            t = minOf(t, layer.y + floor((d[1] - oy) * sy).toInt().coerceIn(0, layer.height))
+            r = maxOf(r, layer.x + ceil((d[2] - ox) * sx).toInt().coerceIn(0, layer.width))
+            b = maxOf(b, layer.y + ceil((d[3] - oy) * sy).toInt().coerceIn(0, layer.height))
         }
         if (redrawAll || layers != drawn) {
             l = 0
             t = 0
-            r = width
-            b = height
+            r = bufferWidth
+            b = bufferHeight
         }
         dirty[0] = l.coerceAtLeast(0)
         dirty[1] = t.coerceAtLeast(0)
-        dirty[2] = r.coerceAtMost(width)
-        dirty[3] = b.coerceAtMost(height)
+        dirty[2] = r.coerceAtMost(bufferWidth)
+        dirty[3] = b.coerceAtMost(bufferHeight)
         return dirty[0] < dirty[2] && dirty[1] < dirty[3]
     }
 
-    private fun draw(layers: List<Layer>): Boolean {
+    private fun draw(
+        layers: List<Layer>,
+        images: List<WsiFrame?>,
+    ): Boolean {
         val buffer = Native.windowBegin(native)
         if (buffer == 0L) return false
-        buffers.repaint(buffer, Native.windowCanary(native), dirty, width, height)
+        buffers.repaint(buffer, Native.windowCanary(native), dirty, bufferWidth, bufferHeight)
         var cleared = false
-        for (layer in layers) {
+        for ((i, layer) in layers.withIndex()) {
+            val image = images.getOrNull(i)
+            if (image != null) {
+                if (!cleared) {
+                    Native.windowClear(native, dirty, fills, whole(dirty, fills), background)
+                    cleared = true
+                }
+                image.inPlane = false
+                Native.windowBlitBuffer(native, image.swapchain.ptr, image.index, image.takeFence(), layer.x, layer.y, layer.width, layer.height)
+                continue
+            }
             val store = layer.store ?: continue
             synchronized(store) {
                 val live = store.ptr != 0L
@@ -256,13 +398,33 @@ class WindowRenderer(
                     Native.windowClear(native, dirty, fills, n, background)
                     cleared = true
                 }
-                if (live) Native.windowBlit(native, store.ptr, layer.x, layer.y, layer.width, layer.height, store.opaque)
+                if (live) blit(layer, store)
             }
         }
         if (!cleared) Native.windowClear(native, dirty, fills, whole(dirty, fills), background)
         buffers.drawn(buffer, Native.windowCanary(native))
         Native.windowEnd(native)
         return true
+    }
+
+    private fun blit(
+        layer: Layer,
+        store: PixelStore,
+    ) {
+        val source = layer.source
+        Native.windowBlit(
+            native,
+            store.ptr,
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height,
+            store.opaque,
+            fixed16(source?.x ?: 0f),
+            fixed16(source?.y ?: 0f),
+            fixed16(source?.width ?: store.width.toFloat()),
+            fixed16(source?.height ?: store.height.toFloat()),
+        )
     }
 
     private var contentOffset = 0f to 0f
@@ -294,14 +456,15 @@ class WindowRenderer(
         for (sub in surface.stack.below) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
         val store = surface.store
         val destination = surface.destination
-        val w = destination?.let { (it.first * scale).roundToInt() } ?: ((store?.width ?: surface.bufferWidth) * scale / surface.bufferScale).roundToInt()
-        val h = destination?.let { (it.second * scale).roundToInt() } ?: ((store?.height ?: surface.bufferHeight) * scale / surface.bufferScale).roundToInt()
+        val crop = surface.bufferSource
+        val w = (destination?.first?.toFloat() ?: surface.contentWidth) * scale
+        val h = (destination?.second?.toFloat() ?: surface.contentHeight) * scale
         if (destination != null) {
-            val content = surface.sourceSize ?: (surface.bufferWidth.toFloat() / surface.bufferScale to surface.bufferHeight.toFloat() / surface.bufferScale)
-            val fit = fitAspect(w, h, content.first, content.second)
-            layers += Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second)
+            val fit = fitAspect(w.roundToInt(), h.roundToInt(), surface.contentWidth, surface.contentHeight)
+            layers +=
+                Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second, crop)
         } else {
-            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w, h, scale, inPopup)
+            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w.roundToInt(), h.roundToInt(), scale, inPopup, source = crop)
         }
         for (sub in surface.stack.above) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
     }
@@ -329,7 +492,7 @@ class WindowRenderer(
     ): SurfaceHit? {
         val layers = scene
         for (l in layers.asReversed()) {
-            if (l.store == null || l.surface.destroyed || x < l.x || y < l.y || x >= l.x + l.width || y >= l.y + l.height) continue
+            if ((l.store == null && l.surface.wsi == null) || l.surface.destroyed || x < l.x || y < l.y || x >= l.x + l.width || y >= l.y + l.height) continue
             val lx = (x - l.x) / l.scale
             val ly = (y - l.y) / l.scaleY
             if (!l.surface.takesInput(lx, ly)) continue

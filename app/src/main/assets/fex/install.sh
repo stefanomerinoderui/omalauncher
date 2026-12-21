@@ -91,6 +91,7 @@ build() {
   cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_C_FLAGS="-mcpu=native -O3" -DCMAKE_CXX_FLAGS="-mcpu=native -O3" \
     -DBUILD_THUNKS=ON -DENABLE_CLANG_THUNKS=ON -DX86_DEV_ROOTFS="$ROOTFS" \
     -DX86_64_TOOLCHAIN_FILE="$BUILD/toolchain_x86_64.cmake" \
     -DX86_32_TOOLCHAIN_FILE="$BUILD/toolchain_x86_32.cmake" \
@@ -98,6 +99,10 @@ build() {
     -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
   ninja -C "$BUILD" -j"$JOBS"
   ninja -C "$BUILD" install
+  if [ "$PREFIX" = /usr ]; then
+    mkdir -p /usr/local/share/omalauncher
+    touch /usr/local/share/omalauncher/fex-thunk-uuffff
+  fi
   udev_shim
 }
 

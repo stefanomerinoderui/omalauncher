@@ -27,9 +27,9 @@ class OutputResource(
                 .int(0),
         )
         if (client.aspectModes) {
-            for ((w, h) in sameAspectModes(o.widthPx, o.heightPx)) send(event(1).uint(0).int(w).int(h).int(60000))
+            for ((w, h) in sameAspectModes(o.widthPx, o.heightPx)) send(event(1).uint(0).int(w).int(h).int(o.refreshMilliHertz))
         }
-        send(event(1).uint(3).int(o.widthPx).int(o.heightPx).int(60000)) // current | preferred
+        send(event(1).uint(3).int(o.widthPx).int(o.heightPx).int(o.refreshMilliHertz)) // current | preferred
         if (version >= 2) send(event(3).int(if (client.pixelUnits) 1 else o.scale))
         if (version >= 4) {
             if (!named) send(event(4).string("Android-1"))

@@ -12,7 +12,8 @@ import kotlin.concurrent.thread
 private const val TAG = "audio"
 private const val RATE = 48000
 private const val FRAME_BYTES = 4
-private const val BUFFER_TENTHS = 2
+private const val BUFFER_MS = 200
+private const val GAME_BUFFER_MS = 60
 
 private const val MAX_BACKOFF_MS = 60_000L
 
@@ -40,14 +41,30 @@ class AudioBridge(
     @Volatile
     private var lastData = 0L
 
-    private val track by lazy {
+    @Volatile
+    var gameMode = false
+
+    private var track: AudioTrack? = null
+    private var trackForGame = false
+
+    private fun currentTrack(): AudioTrack {
+        val game = gameMode
+        track?.let { if (trackForGame == game) return it else it.release() }
+        playing = false
+        trackForGame = game
+        return newTrack(game).also { track = it }
+    }
+
+    private fun newTrack(game: Boolean): AudioTrack {
         val minBuffer = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        AudioTrack
+        val wanted = RATE * FRAME_BYTES * (if (game) GAME_BUFFER_MS else BUFFER_MS) / 1000
+        return AudioTrack
             .Builder()
+            .setPerformanceMode(if (game) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY else AudioTrack.PERFORMANCE_MODE_NONE)
             .setAudioAttributes(
                 AudioAttributes
                     .Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(if (game) AudioAttributes.USAGE_GAME else AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build(),
             ).setAudioFormat(
@@ -57,7 +74,7 @@ class AudioBridge(
                     .setSampleRate(RATE)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build(),
-            ).setBufferSizeInBytes(maxOf(minBuffer, RATE * FRAME_BYTES * BUFFER_TENTHS / 10))
+            ).setBufferSizeInBytes(maxOf(minBuffer, wanted))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
     }
@@ -118,15 +135,18 @@ class AudioBridge(
                         if (n < 0) break
                         if (n == 0) continue
                         lastData = SystemClock.uptimeMillis()
-                        synchronized(lock) {
-                            if (!playing) {
-                                track.play()
-                                playing = true
-                                lock.notify()
+                        val track =
+                            synchronized(lock) {
+                                val current = currentTrack()
+                                if (!playing) {
+                                    current.play()
+                                    playing = true
+                                    lock.notify()
+                                }
+                                current
                             }
-                        }
                         track.write(buf, 0, n - n % FRAME_BYTES)
-                        noteUnderruns()
+                        noteUnderruns(track)
                     }
                 }
             } catch (e: Exception) {
@@ -138,7 +158,7 @@ class AudioBridge(
 
     private var underruns = 0
 
-    private fun noteUnderruns() {
+    private fun noteUnderruns(track: AudioTrack) {
         val count = track.underrunCount
         if (count == underruns) return
         Log.w(TAG, "underrun $count (+${count - underruns})")
@@ -151,7 +171,7 @@ class AudioBridge(
             Thread.sleep(500)
             synchronized(lock) {
                 if (playing && SystemClock.uptimeMillis() - lastData > 1000) {
-                    track.pause()
+                    track?.pause()
                     playing = false
                 }
             }

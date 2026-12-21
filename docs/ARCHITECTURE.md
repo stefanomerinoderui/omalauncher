@@ -247,6 +247,16 @@ Vulkan WSI. The patched libraries live under `/usr/local/omalauncher-mesa`,
 off the default linker path. Frames still arrive as wl_shm buffers
 (`MESA_VK_WSI_DEBUG=sw`), so the compositor is the same either way.
 
+Vulkan apps can skip `wl_shm`. The implicit layer in `scripts/mesa/wsi-layer`
+imports `AHardwareBuffer`s the launcher allocates as `dma_buf` swapchain images
+and hands frames and `SYNC_FD` fences over `$XDG_RUNTIME_DIR/omalauncher-wsi`
+(`wayland/Wsi.kt`). The topmost layer of an opaque window is shown on its own
+`ASurfaceControl` plane; otherwise the renderer copies it. The Mesa script puts
+the layer's manifest in place only when the bundle contains the library, and
+software mode disables it. `OMALAUNCHER_VK_WSI_DISABLE=1` turns it off for one app.
+`scripts/latency/measure.py` measures click-to-screen latency and dropped frames
+on a device, with and without the layer.
+
 `linux/Fex.kt` installs FEX-Emu on request (settings › linux): `assets/fex/install.sh`
 installs the build tools, bootstraps an x86_64 Arch RootFS in `~/.fex-emu/RootFS` with the
 host's pacman (`fexpacman`, no scriptlets or hooks), and builds the pinned FEX commit with

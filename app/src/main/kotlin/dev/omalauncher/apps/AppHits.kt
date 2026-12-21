@@ -29,7 +29,7 @@ internal sealed interface AppHit {
     data class Linux(
         val app: LinuxApp,
         val removal: AppRemoval? = null,
-        val display: AppDisplay = AppDisplay(app.orientation, app.fullscreen),
+        val display: AppDisplay = AppDisplay(app.orientation, app.fullscreen, app.game),
     ) : AppHit {
         override val key get() = "l:" + app.id
         override val label get() = app.name

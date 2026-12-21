@@ -32,7 +32,7 @@ class LinuxAppCatalog(
 
     private val displays = mutableStateMapOf<String, AppDisplay>().also { it.putAll(displayStore.read()) }
 
-    fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: AppDisplay(app.orientation, app.fullscreen)
+    fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: AppDisplay(app.orientation, app.fullscreen, app.game)
 
     fun setDisplay(
         app: LinuxApp,

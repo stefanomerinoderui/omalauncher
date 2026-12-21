@@ -28,6 +28,8 @@ class Args(
 
     fun obj(): Int = int()
 
+    fun fixed(): Float = int() / 256f
+
     fun newId(): Int = int()
 
     fun fd(): Int = fds.removeFirstOrNull() ?: -1

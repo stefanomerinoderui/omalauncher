@@ -38,6 +38,8 @@ object Native {
 
     @JvmStatic external fun windowCreate(surface: Surface, width: Int, height: Int, translucent: Boolean): Long
 
+    @JvmStatic external fun windowResize(window: Long, width: Int, height: Int): Boolean
+
     @JvmStatic external fun windowRelease(window: Long)
 
     @JvmStatic external fun windowBegin(window: Long): Long
@@ -48,7 +50,35 @@ object Native {
 
     @JvmStatic external fun storeOpaque(store: Long): Boolean
 
-    @JvmStatic external fun windowBlit(window: Long, store: Long, x: Int, y: Int, width: Int, height: Int, opaque: Boolean)
+    @JvmStatic external fun windowBlit(window: Long, store: Long, x: Int, y: Int, width: Int, height: Int, opaque: Boolean, sourceX: Int, sourceY: Int, sourceWidth: Int, sourceHeight: Int)
+
+    @JvmStatic external fun wsiListen(path: String): Int
+
+    @JvmStatic external fun peerPid(fd: Int): Int
+
+    @JvmStatic external fun wsiReceive(fd: Int, out: IntArray): Boolean
+
+    @JvmStatic external fun wsiCreate(fd: Int, width: Int, height: Int, count: Int): Long
+
+    @JvmStatic external fun wsiRelease(swapchain: Long, index: Int, fence: Int)
+
+    @JvmStatic external fun wsiFree(swapchain: Long)
+
+    @JvmStatic external fun windowPresent(
+        window: Long,
+        swapchain: Long,
+        index: Int,
+        fence: Int,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        queued: Boolean,
+    ): Boolean
+
+    @JvmStatic external fun windowHidePlane(window: Long)
+
+    @JvmStatic external fun windowBlitBuffer(window: Long, swapchain: Long, index: Int, fence: Int, x: Int, y: Int, width: Int, height: Int)
 
     @JvmStatic external fun windowEnd(window: Long)
 }
