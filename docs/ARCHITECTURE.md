@@ -252,8 +252,21 @@ installs the build tools, bootstraps an x86_64 Arch RootFS in `~/.fex-emu/RootFS
 host's pacman (`fexpacman`, no scriptlets or hooks), and builds the pinned FEX commit with
 the patches in `assets/fex/` and its thunks on the phone. Once `/usr/bin/FEX` exists,
 `Proot` sets `PROOT_FOREIGN_RUNNER`, and proot (`patches/proot/foreign`) runs every x86
-or x86_64 ELF through it, so those programs need no wrappers. `fexpacman` and `fexyay`
-land in `/usr/local/bin` only then.
+or x86_64 ELF through it, so those programs need no wrappers. `fexpacman`, `fexyay`
+and `fexwebkit` land in `/usr/local/bin` only then.
+
+`fexwebkit <program>` starts an x86_64 WebKitGTK app with the guest's own aarch64 WebKit
+drawing its pages: it swaps the RootFS's `WebKitWebProcess` and `WebKitNetworkProcess` for
+scripts that run copies of the native ones, on every start, since an update of the package
+puts the x86_64 ones back. Without `fexwebkit` the scripts run the x86_64 helpers, kept as
+`*.x86`. Both sides must have the same `webkit2gtk-4.1` version, as the
+processes speak WebKit's private protocol; otherwise it uses the x86_64 helpers and turns
+compositing off. Frames reach the x86_64 UI process through shared memory
+(`WEBKIT_DMABUF_RENDERER_FORCE_SHM`). WebKit composites only when GTK gets a GL context, so
+the UI process has the RootFS's Mesa and no Wayland thunk; programs the app starts inherit
+that `FEX_THUNKCONFIG`, and a game that needs the thunk has to set its own. The native side
+composites with llvmpipe. `FEXWEBKIT_GL=gpu` uses zink, but PanVK faults on real pages
+(https://github.com/zenithblue-oss/panvk-kbase-android/issues/73).
 
 `linux/Gpu.kt` only switches guest apps to the GPU (`Proot.graphicsEnv`)
 after a check passes (vulkaninfo finds PanVK or Turnip, eglinfo gets zink),
