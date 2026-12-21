@@ -24,37 +24,67 @@ static bool is_foreign(const char *host_path)
 	return n > 0 && foreign_elf(header, (size_t) n);
 }
 
-static int scrub_preload(Tracee *tracee)
+static bool is_runner(Tracee *tracee, const char *runner, const char *host_path)
+{
+	char runner_path[PATH_MAX];
+
+	return translate_path(tracee, runner_path, AT_FDCWD, runner, true) >= 0 && strcmp(runner_path, host_path) == 0;
+}
+
+static bool fast_lane_available(Tracee *tracee)
+{
+	const char *setting = getenv("PROOT_FASTPATH");
+	char library[PATH_MAX];
+
+	if (setting != NULL && strcmp(setting, "off") == 0)
+		return false;
+	return translate_path(tracee, library, AT_FDCWD, FAST_LANE, true) >= 0 && access(library, R_OK) == 0;
+}
+
+static int append_variable(ArrayOfXPointers *envp, const char *variable)
+{
+	size_t end = envp->length - 1;
+	int status = resize_array_of_xpointers(envp, end, 1);
+
+	return status < 0 ? status : write_xpointee_as_string(envp, end, variable);
+}
+
+static int preload_fast_lane(Tracee *tracee, bool drop_others)
 {
 	ArrayOfXPointers *envp;
+	const bool available = fast_lane_available(tracee);
 	int status;
 	int index;
 
 	status = fetch_array_of_xpointers(tracee, &envp, SYSARG_3, 0);
 	if (status < 0)
 		return status;
+	if (envp->length == 0)
+		return 0;
 
 	envp->compare_xpointee = (compare_xpointee_t) compare_xpointee_env;
 	index = find_xpointee(envp, "LD_PRELOAD");
 	if (index < 0)
 		return index;
-	if ((size_t) index >= envp->length)
-		return 0;
 
-	char *preload;
-	status = read_xpointee_as_string(envp, (size_t) index, &preload);
-	if (status < 0)
-		return status;
-
-	if (strcmp(preload, "LD_PRELOAD=" FAST_LANE) == 0) {
-		size_t end = envp->length - 1;
-		status = resize_array_of_xpointers(envp, end, 1);
-		if (status >= 0)
-			status = write_xpointee_as_string(envp, end, "PROOT_SCRUB_PRELOAD=1");
+	if ((size_t) index >= envp->length) {
+		if (!available)
+			return 0;
+		status = append_variable(envp, "LD_PRELOAD=" FAST_LANE);
 	}
 	else {
-		status = resize_array_of_xpointers(envp, (size_t) index + 1, -1);
+		char *preload;
+		status = read_xpointee_as_string(envp, (size_t) index, &preload);
+		if (status < 0)
+			return status;
+		if (!drop_others && !preload_replaceable(preload, FAST_LANE))
+			return 0;
+		status = available
+			? write_xpointee_as_string(envp, (size_t) index, "LD_PRELOAD=" FAST_LANE)
+			: resize_array_of_xpointers(envp, (size_t) index + 1, -1);
 	}
+	if (status >= 0 && available)
+		status = append_variable(envp, "PROOT_SCRUB_PRELOAD=1");
 	if (status < 0)
 		return status;
 
@@ -67,8 +97,10 @@ int foreign_runner_expand(Tracee *tracee, char host_path[PATH_MAX], char user_pa
 	ArrayOfXPointers *argv;
 	int status;
 
-	if (runner == NULL || runner[0] != '/' || strlen(runner) >= PATH_MAX || !is_foreign(host_path))
+	if (runner == NULL || runner[0] != '/' || strlen(runner) >= PATH_MAX)
 		return 0;
+	if (!is_foreign(host_path))
+		return is_runner(tracee, runner, host_path) ? preload_fast_lane(tracee, false) : 0;
 
 	status = fetch_array_of_xpointers(tracee, &argv, SYSARG_2, 0);
 	if (status < 0)
@@ -86,7 +118,7 @@ int foreign_runner_expand(Tracee *tracee, char host_path[PATH_MAX], char user_pa
 	if (status < 0)
 		return status;
 
-	status = scrub_preload(tracee);
+	status = preload_fast_lane(tracee, true);
 	if (status < 0)
 		return status;
 

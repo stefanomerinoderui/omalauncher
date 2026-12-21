@@ -27,5 +27,11 @@ int main(void)
 	assert(!foreign_elf(h, sizeof h - 1));
 	memcpy(h, "#!/b", 4);
 	assert(!foreign_elf(h, sizeof h));
+
+	assert(preload_replaceable("LD_PRELOAD=", "/lane.so"));
+	assert(preload_replaceable("LD_PRELOAD=: ", "/lane.so"));
+	assert(preload_replaceable("LD_PRELOAD=/lane.so", "/lane.so"));
+	assert(!preload_replaceable("LD_PRELOAD=/other.so", "/lane.so"));
+	assert(!preload_replaceable("LD_PRELOAD=/lane.so:/other.so", "/lane.so"));
 	return 0;
 }
