@@ -1,0 +1,205 @@
+A process killed in the middle of a store leaves a torn record in the disk cache index. Every later
+record lands behind it and is never read again, while the cache file keeps growing up to its size
+limit. Cut the index back to its last whole record when it is opened, and start over when less than
+half of the cache can still be reached.
+
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.cpp b/FEXCore/Source/Interface/Core/DiskCache.cpp
+index edda551..62dafa2 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.cpp
++++ b/FEXCore/Source/Interface/Core/DiskCache.cpp
+@@ -21,6 +21,11 @@
+ #include <cstdint>
+ #include <cstring>
+ #include <atomic>
++#ifndef _WIN32
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
+ 
+ namespace FEXCore {
+ 
+@@ -167,6 +172,27 @@ namespace DiskCache {
+     return true;
+   }
+ 
++  bool FOZFile::Truncate(uint64_t Size) {
++#ifndef _WIN32
++    return FD && !ReadOnly && ftruncate(FD->GetHandle(), Size) == 0;
++#else
++    return false;
++#endif
++  }
++
++  bool FOZFile::Remove() {
++#ifndef _WIN32
++    struct stat Info;
++    if (!FD || ReadOnly || fstat(FD->GetHandle(), &Info) != 0) {
++      return false;
++    }
++    const bool AlreadyRemoved = Info.st_nlink == 0;
++    return AlreadyRemoved || unlink(FileName.c_str()) == 0;
++#else
++    return false;
++#endif
++  }
++
+   bool IndexedDB::Open(const fextl::string& CacheDBName, bool ReadOnly) {
+     if (!CacheFOZ.Open(CacheDBName + ".foz", ReadOnly)) {
+       return false;
+@@ -185,20 +211,55 @@ namespace DiskCache {
+     return true;
+   }
+ 
+-  void IndexedDB::PopulateIndex(Index& CacheIndex, bool& FoundMetadata) {
++  bool IndexedDB::PopulateIndex(Index& CacheIndex, bool& FoundMetadata) {
++    const bool CanRepair = !ReadOnly && IndexFOZ.Lock(STORE_LOCK_TIMEOUT_MS);
++    const IndexScan Scan = ReadIndex(CacheIndex, FoundMetadata);
++    if (!CanRepair) {
++      return true;
++    }
++    const bool Usable = Scan.ValidSize == Scan.FileSize || RepairIndex(Scan);
++    IndexFOZ.Unlock();
++    return Usable;
++  }
++
++  bool IndexedDB::RepairIndex(const IndexScan& Scan) {
++    const uint64_t CacheSize = CacheFOZ.Size();
++    if (Scan.ReachableBytes >= CacheSize / 2) {
++      LogMan::Msg::IFmt("Disk Cache: cutting a torn index from {} to {} bytes", Scan.FileSize, Scan.ValidSize);
++      IndexFOZ.Truncate(Scan.ValidSize);
++      return true;
++    }
++
++    LogMan::Msg::IFmt("Disk Cache: starting over, a torn index reaches {} of {} bytes", Scan.ReachableBytes, CacheSize);
++    if (!IndexFOZ.Remove() || !CacheFOZ.Remove()) {
++      return true;
++    }
++#ifndef _WIN32
++    if (CacheFileMapping) {
++      ::munmap(CacheFileMapping, BIG_MAPPING_SIZE);
++      CacheFileMapping = nullptr;
++    }
++#endif
++    return false;
++  }
++
++  IndexedDB::IndexScan IndexedDB::ReadIndex(Index& CacheIndex, bool& FoundMetadata) {
++    IndexScan Scan {};
+     fextl::vector<uint8_t> Data;
+     if (!IndexFOZ.ReadAll(Data)) {
+-      return;
++      return Scan;
+     }
+ 
+     ssize_t CacheFOZSize = CacheFOZ.Size();
+     if (CacheFOZSize < 0) {
+-      return;
++      return Scan;
+     }
+ 
+     const uint8_t* IndexDataStart = Data.data();
+     const size_t IndexDataSize = Data.size();
+     size_t ReadOffset = 0;
++    Scan.FileSize = FOZ_REF_MAGIC_SIZE + IndexDataSize;
++    Scan.ValidSize = FOZ_REF_MAGIC_SIZE;
+     while (ReadOffset + sizeof(MesaFOZ::foz_payload_key) + sizeof(MesaFOZ::foz_payload_header) <= IndexDataSize) {
+       const auto* FOZKey = reinterpret_cast<const MesaFOZ::foz_payload_key*>(IndexDataStart + ReadOffset);
+       ReadOffset += sizeof(MesaFOZ::foz_payload_key);
+@@ -210,23 +271,29 @@ namespace DiskCache {
+       if (FOZHeader->payload_size < IndexBlobSize || ReadOffset + FOZHeader->payload_size > IndexDataSize) {
+         break;
+       }
++      const size_t NextOffset = ReadOffset + FOZHeader->payload_size;
+       const auto* IndexBlobCommon = reinterpret_cast<const MesaFOZ::mesa_index_db_file_entry*>(IndexDataStart + ReadOffset);
+       ReadOffset += sizeof(MesaFOZ::mesa_index_db_file_entry);
+       const auto* IndexBlobExtra = reinterpret_cast<const IndexExtraBlobHeader*>(IndexDataStart + ReadOffset);
+       ReadOffset += sizeof(IndexExtraBlobHeader);
+ 
++      IndexBlobSize += IndexBlobExtra->GuestExtentsCount * sizeof(uint32_t);
++      if (FOZHeader->payload_size != IndexBlobSize) {
++        break;
++      }
++      Scan.ValidSize = FOZ_REF_MAGIC_SIZE + NextOffset;
++
+       // skip corrupt (carefully) so we don't have to figure that out in the hot path later
+       if (IndexBlobCommon->cache_db_file_offset > (uint64_t)CacheFOZSize ||
+           IndexBlobCommon->size > (uint64_t)CacheFOZSize - IndexBlobCommon->cache_db_file_offset) {
++        ReadOffset = NextOffset;
+         continue;
+       }
++      Scan.ReachableBytes += IndexBlobCommon->size;
+       if (IndexBlobExtra->GuestSize + sizeof(BlobFixedHeader) > IndexBlobCommon->size) {
++        ReadOffset = NextOffset;
+         continue;
+       }
+-      IndexBlobSize += IndexBlobExtra->GuestExtentsCount * sizeof(uint32_t);
+-      if (FOZHeader->payload_size != IndexBlobSize) {
+-        break;
+-      }
+       const auto* GuestExtents = reinterpret_cast<const uint32_t*>(IndexDataStart + ReadOffset);
+       ReadOffset += IndexBlobExtra->GuestExtentsCount * sizeof(uint32_t);
+       if (FOZKey->bytes[39] != 0xFF) {
+@@ -257,7 +324,7 @@ namespace DiskCache {
+         FoundMetadata = true;
+       }
+     }
+-    // could truncate/delete index if we don't end up perfectly at end here
++    return Scan;
+   }
+ 
+   bool IndexedDB::ReadCacheBlob(uint64_t Offset, std::span<uint8_t> OutBlob) {
+@@ -345,7 +412,15 @@ namespace DiskCache {
+       return false;
+     }
+ 
+-    CurDB->PopulateIndex(Index, FoundMetadata);
++    if (!CurDB->PopulateIndex(Index, FoundMetadata)) {
++      Index.clear();
++      FoundMetadata = false;
++      CurDB = fextl::make_unique<IndexedDB>();
++      if (!CurDB->Open(CacheDBName, ReadOnly)) {
++        return false;
++      }
++      CurDB->PopulateIndex(Index, FoundMetadata);
++    }
+ 
+     if (ReadOnly) {
+       ROCacheDBs.push_back(std::move(CurDB));
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index f65b88c..a4a8dd4 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -152,6 +152,8 @@ namespace DiskCache {
+     bool ReadAll(fextl::vector<uint8_t>& Out); // from first blob
+     bool ReadBlob(uint64_t Offset, std::span<uint8_t> OutBlob);
+     bool WriteBlob(const MesaFOZ::foz_payload_key& Key, std::span<const std::span<const uint8_t>> BlobChunks, uint64_t& OutBlobOffset);
++    bool Truncate(uint64_t Size);
++    bool Remove();
+ 
+   private:
+     static constexpr uint32_t OPEN_LOCK_TIMEOUT_MS = 100;
+@@ -164,7 +166,7 @@ namespace DiskCache {
+   class IndexedDB {
+   public:
+     bool Open(const fextl::string& CacheDBName, bool ReadOnly);
+-    void PopulateIndex(Index& CacheIndex, bool& FoundMetadata);
++    bool PopulateIndex(Index& CacheIndex, bool& FoundMetadata);
+     bool ReadCacheBlob(uint64_t Offset, std::span<uint8_t> OutBlob);
+     bool StoreCacheBlob(const MesaFOZ::foz_payload_key& UniqueKey, uint64_t LookupKey, std::span<const uint8_t> Blob,
+                         MesaFOZ::mesa_index_db_file_entry& IndexEntry, std::span<const uint8_t> IndexBlob);
+@@ -177,6 +179,14 @@ namespace DiskCache {
+     static constexpr uint32_t STORE_LOCK_TIMEOUT_MS = 1000;
+     static constexpr uint64_t BIG_MAPPING_SIZE = 1ULL << 33;
+ 
++    struct IndexScan {
++      uint64_t FileSize;
++      uint64_t ValidSize;
++      uint64_t ReachableBytes;
++    };
++    IndexScan ReadIndex(Index& CacheIndex, bool& FoundMetadata);
++    bool RepairIndex(const IndexScan& Scan);
++
+     FOZFile CacheFOZ;
+     uint8_t* CacheFileMapping = nullptr;
+     std::atomic<uint64_t> CacheFileSize;
