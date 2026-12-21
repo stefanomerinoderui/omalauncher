@@ -34,6 +34,7 @@ class Fex(
             listOf(
                 Managed.asset(context, "fex/fexpacman.sh", proot.hostFile("/usr/local/bin/fexpacman"), Policy.Owned, executable = true),
                 Managed.asset(context, "fex/fexyay.sh", proot.hostFile("/usr/local/bin/fexyay"), Policy.Owned, executable = true),
+                Managed.asset(context, "fex/fexwebkit.sh", proot.hostFile("/usr/local/bin/fexwebkit"), Policy.Owned, executable = true),
             )
         }
 

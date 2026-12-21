@@ -39,7 +39,9 @@ internal object AgentGuide {
         When the user installed x86_64 apps (FEX) in settings › linux, x86 and x86_64 programs run by name like
         native ones. Their packages go into FEX's own x86_64 system: fexpacman takes pacman's arguments (for example
         fexpacman -S xorg-xeyes), and fexyay -S installs prebuilt -bin packages from the AUR. X11 apps open as
-        windows of their own: DISPLAY is set.
+        windows of their own: DISPLAY is set. Start an x86_64 app that shows web pages with WebKitGTK (Tauri apps,
+        the Epic Games launcher) with fexwebkit <program>: it is far faster, and needs webkit2gtk-4.1 from pacman in
+        the version fexpacman installed.
 
         ## Files and apps
 

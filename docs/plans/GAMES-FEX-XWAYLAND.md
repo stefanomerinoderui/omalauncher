@@ -38,7 +38,7 @@ This is the handoff for whoever continues. Where this file and the code disagree
   window manager (`Xwm`, a small X11 client in `X11.kt`). Each X window becomes an Android window; menus and
   tooltips become popups. See `docs/ARCHITECTURE.md`.
 - **FEX**: Settings › Linux builds FEX on the phone (`linux/Fex.kt`, `assets/fex/install.sh`), with three
-  patches (`assets/fex/*.patch`), the thunks and the udev shim, then adds `fexpacman` and `fexyay`. proot
+  patches (`assets/fex/*.patch`), the thunks and the udev shim, then adds `fexpacman`, `fexyay` and `fexwebkit`. proot
   runs x86 and x86-64 ELFs through `PROOT_FOREIGN_RUNNER` (`patches/proot/foreign`), so they start by name.
 
 ## Facts that cost time to find
@@ -67,6 +67,16 @@ This is the handoff for whoever continues. Where this file and the code disagree
   screen), not the CPU. Rocket League's own dynamic resolution is on (`TASystemSettings.ini`).
 - dmabuf: the guest has no `/dev/dri`, `/dev/dma_heap/*` is EACCES, and Mesa's Vulkan WSI never binds
   `zwp_linux_dmabuf_v1`. Zero-copy needs AHardwareBuffer in the launcher, a custom protocol and a Mesa patch.
+
+- Epic's UI is fast with `fexwebkit` (`assets/fex/fexwebkit.sh`, see `docs/ARCHITECTURE.md`): 53-58 fps on an
+  animated page against 4. `GDK_GL=disable`, `WEBKIT_DISABLE_DMABUF_RENDERER=1` or FEX's Wayland thunk in the UI
+  process each turn compositing off without an error. `WEBKIT_EXEC_PATH` is ignored.
+- `FEXWEBKIT_GL=gpu` (zink on panvk) ran the test page at 60 fps but faults on Epic's pages (`CSF group 0 fatal
+  error`, exception 0xc1) and freezes the UI: https://github.com/zenithblue-oss/panvk-kbase-android/issues/73. No
+  panvk or zink setting tried avoids it.
+- FEX's EGL thunk is a stub (no `eglGetPlatformDisplay`, no `eglGetProcAddress`, no entry in `ThunksDB.json`).
+- `dev.sh exec` with a multi-line command runs it but reports "it didn't start": pass one line. One of several KB never
+  runs: `adb push` a script and copy it to `files/tmp` with `run-as`.
 
 ## Guest setup on the user's dev copy (not in the repo)
 
