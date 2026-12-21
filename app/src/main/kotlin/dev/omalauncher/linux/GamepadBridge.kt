@@ -8,23 +8,36 @@ class GamepadBridge(
     private val streams: PadStreams,
 ) {
     private val encoder = PadEncoder()
+    private var lastDevice = 0
 
     fun key(event: KeyEvent): Boolean {
         if (!streams.active || !isPad(event.source)) return false
-        if (event.keyCode in DPAD_KEYS) return true
-        if (PadEncoder.buttonCode(event.keyCode) == null) return event.keyCode in TRIGGER_KEYS
+        if (PadEncoder.buttonCode(event.keyCode) == null && event.keyCode !in DIGITAL_KEYS) return false
         if (event.repeatCount > 0) return true
-        streams.send(encoder.button(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.eventTime))
+        follow(event.deviceId, event.eventTime)
+        send(encoder.button(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.eventTime))
         return true
     }
 
     fun motion(event: MotionEvent): Boolean {
         if (!streams.active || !isPad(event.source) || event.action != MotionEvent.ACTION_MOVE) return false
-        streams.send(encoder.motion(axes(event), event.eventTime))
+        follow(event.deviceId, event.eventTime)
+        send(encoder.motion(axes(event), event.eventTime))
         return true
     }
 
-    fun release(millis: Long) = streams.send(encoder.neutral(millis))
+    fun release(millis: Long) = send(encoder.neutral(millis))
+
+    private fun follow(
+        deviceId: Int,
+        millis: Long,
+    ) {
+        if (deviceId == lastDevice) return
+        release(millis)
+        lastDevice = deviceId
+    }
+
+    private fun send(length: Int) = streams.send(encoder.bytes, length)
 
     private fun axes(e: MotionEvent) =
         PadAxes(
@@ -41,7 +54,15 @@ class GamepadBridge(
     private fun isPad(source: Int) = source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD || source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
     private companion object {
-        val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
-        val TRIGGER_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
+        val DIGITAL_KEYS =
+            setOf(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_BUTTON_L2,
+                KeyEvent.KEYCODE_BUTTON_R2,
+            )
     }
 }

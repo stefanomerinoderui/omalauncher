@@ -54,6 +54,9 @@ internal data class GpuDriver(
             "VK_ICD_FILENAMES=$icdPath",
             "VK_DRIVER_FILES=$icdPath",
             "MESA_VK_WSI_DEBUG=sw",
+            "MESA_DISK_CACHE_SINGLE_FILE=1",
+            "MESA_SHADER_CACHE_MAX_SIZE=2G",
+            "OMALAUNCHER_VK_WSI=1",
         ) + openGlEnv
 
     val librarySha256: String
@@ -119,9 +122,11 @@ internal object GpuDrivers {
     const val MESA_ZINK_BUNDLE = "/usr/local/share/omalauncher/mesa-zink.tar.xz"
     const val MESA_ZINK_LIB = "/usr/local/omalauncher-mesa/lib/libEGL_mesa.so"
     const val MESA_EGL_JSON = "/usr/local/share/glvnd/egl_vendor.d/50_mesa.json"
-    const val MESA_ZINK_TAR_SHA256 = "2f9a58343997e972bd2c82bb78c6a30fbbda342ac3e0df4ad148732ced541f93"
+    const val WSI_LAYER_LIB = "/usr/local/omalauncher-mesa/lib/libVkLayer_omalauncher_wsi.so"
+    const val WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
+    const val MESA_ZINK_TAR_SHA256 = "b8480f4e2425637fd82fba0f0ffe3f7d9ddb793a8a4a7c7c9dc3fb3878d4942c"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
-    const val MESA_ZINK_LIB_SHA256 = "bf9ea007f4babd55c86cfe87e8fd7b0cfa47e78fc34aa89b72fa60c7b84837e9"
+    const val MESA_ZINK_LIB_SHA256 = "0524563c03821718fe697437ed875ae2d5f32f60f90eaed796e8bda645c5a21b"
     /**
      * The archive's sha256, written after a good extract. Zink lives in
      * libgallium, so a rebuilt bundle can keep the same libEGL; this changes anyway.
@@ -192,7 +197,19 @@ internal object GpuDrivers {
                 "echo '$MESA_ZINK_TAR_SHA256' > $stamp"
         return "{ grep -qx '$MESA_ZINK_TAR_SHA256' $stamp 2>/dev/null || { $unpack; }; } && rm -f $list && " +
             "mkdir -p ${shellQuote(MESA_EGL_JSON.substringBeforeLast('/'))} && " +
-            "printf '%s\\n' ${shellQuote(json)} > ${shellQuote(MESA_EGL_JSON)}"
+            "printf '%s\\n' ${shellQuote(json)} > ${shellQuote(MESA_EGL_JSON)} && " +
+            wsiLayerScript()
+    }
+
+    private fun wsiLayerScript(): String {
+        val manifest =
+            """{"file_format_version":"1.0.0","layer":{"name":"VK_LAYER_OMALAUNCHER_wsi","type":"GLOBAL",""" +
+                """"library_path":"$WSI_LAYER_LIB","api_version":"1.3.0","implementation_version":"1",""" +
+                """"description":"Omalauncher zero-copy swapchains","enable_environment":{"OMALAUNCHER_VK_WSI":"1"},""" +
+                """"disable_environment":{"OMALAUNCHER_VK_WSI_DISABLE":"1"}}}"""
+        val json = shellQuote(WSI_LAYER_JSON)
+        return "if [ -f ${shellQuote(WSI_LAYER_LIB)} ]; then mkdir -p ${shellQuote(WSI_LAYER_JSON.substringBeforeLast('/'))} && " +
+            "printf '%s\\n' ${shellQuote(manifest)} > $json; else rm -f $json; fi"
     }
 
     fun probeScript(driver: GpuDriver): String {

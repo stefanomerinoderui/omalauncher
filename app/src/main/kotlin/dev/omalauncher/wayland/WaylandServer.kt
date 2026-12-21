@@ -2,6 +2,7 @@ package dev.omalauncher.wayland
 
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
@@ -22,6 +23,7 @@ data class OutputInfo(
     val scale: Int,
     val physicalWidthMm: Int,
     val physicalHeightMm: Int,
+    val refreshMilliHertz: Int = 60_000,
 )
 
 interface WindowManagerHooks {
@@ -51,7 +53,16 @@ class WaylandServer(
             Global("xwayland_shell_v1", 1, ::XwaylandShellResource),
             Global("zwp_text_input_manager_v3", 1, ::TextInputManager),
             Global("org_kde_kwin_server_decoration_manager", 1, ::ServerDecorationManager),
+            Global("zwp_relative_pointer_manager_v1", 1, ::RelativePointerManagerResource) { offersPointerCapture() },
+            Global("zwp_pointer_constraints_v1", 1, ::PointerConstraintsResource) { offersPointerCapture() },
         )
+
+    @Volatile
+    var offersPointerCapture: () -> Boolean = { true }
+
+    val constraints = mutableStateListOf<PointerConstraint>()
+
+    fun wantsPointerCapture(window: XdgToplevel) = constraints.toList().any { !it.spent && toplevelOf(it.surface) === window }
 
     val clients = mutableListOf<Client>()
 
@@ -68,7 +79,12 @@ class WaylandServer(
     var output = OutputInfo(1080, 1920, 2, 70, 150)
         private set
 
-    private val inputThread = Executors.newSingleThreadExecutor { Thread(it, "wl-input") }
+    private val inputThread = Executors.newSingleThreadExecutor { task ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+                task.run()
+            }, "wl-input")
+        }
 
     fun postInput(block: Input.() -> Unit) = inputThread.execute { synchronized(this) { input.block() } }
 
@@ -81,10 +97,13 @@ class WaylandServer(
 
     fun nextSerial() = serial.getAndIncrement()
 
+    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi")
+
     fun start() {
         listenFd = Native.listen(socketPath)
         check(listenFd >= 0) { "cannot listen on $socketPath: errno ${-listenFd}" }
         Log.i(TAG, "listening on $socketPath")
+        wsi.start()
         thread(name = "wl-accept", isDaemon = true) {
             while (true) {
                 val fd = Native.accept(listenFd)
@@ -100,7 +119,10 @@ class WaylandServer(
                 }
                 val client = Client(this, fd)
                 synchronized(this) { clients += client }
-                thread(name = "wl-client-$fd", isDaemon = true) { client.run() }
+                thread(name = "wl-client-$fd", isDaemon = true) {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
+                    client.run()
+                }
             }
         }
     }

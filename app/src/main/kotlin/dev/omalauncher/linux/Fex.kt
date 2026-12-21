@@ -66,6 +66,7 @@ class Fex(
 
     companion object {
         const val BINARY = "/usr/bin/FEX"
+        const val THUNK_STAMP = "/usr/local/share/omalauncher/fex-thunk-uuffff"
         private const val STAGE = "/usr/local/share/omalauncher/fex"
 
         private val PHASES =

@@ -1,5 +1,6 @@
 package dev.omalauncher.wayland
 
+import android.os.Process
 import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -87,12 +88,14 @@ class Client(
         if (resource.iface in FD_REQUESTS) zombies[resource.id] = resource.iface
     }
 
-    private var deferred: Deferred? = null
+    private val batch = DeferredBatch<Surface>(
+        onFailure = { Log.w(TAG, "deferred work", it) },
+        publish = { server.contentChanged(it) },
+    )
 
-    fun defer(work: Deferred) {
-        check(deferred == null) { "one deferred job per request" }
-        deferred = work
-    }
+    fun defer(work: Deferred) = batch.add(work)
+
+    fun contentChangedAfterBatch(surface: Surface) = batch.changed(surface)
 
     /** Clients stall often under proot. */
     private val outbox = LinkedBlockingQueue<Event>()
@@ -107,6 +110,8 @@ class Client(
     private var nextServerId = SERVER_ID_START
 
     fun newServerId() = nextServerId++
+
+    val pid by lazy { Native.peerPid(fd) }
 
     inline fun <reified T : Resource> get(id: Int): T? = objects[id] as? T
 
@@ -144,6 +149,7 @@ class Client(
     }
 
     private fun writeLoop() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         val buf = ByteBuffer.allocateDirect(MAX_MESSAGE * 8).order(ByteOrder.LITTLE_ENDIAN)
         val sendFds = IntArray(MAX_FDS)
         val batch = ArrayList<Event>()
@@ -211,7 +217,6 @@ class Client(
                 len += n
                 var pos = 0
                 while (alive && len - pos >= 8) {
-                    var work: Deferred? = null
                     synchronized(server) {
                         while (alive && len - pos >= 8) {
                             val objectId = buf.getInt(pos)
@@ -225,12 +230,11 @@ class Client(
                             args.reset(pos + 8, pos + size)
                             dispatch(objectId, word and 0xffff, args)
                             pos += size
-                            work = deferred
-                            deferred = null
-                            if (work != null) break
+                            if (!batch.isEmpty) break
                         }
                     }
-                    work?.run() ?: break
+                    if (batch.isEmpty) break
+                    batch.run()
                 }
                 if (len - pos > 0) {
                     buf.limit(len).position(pos)
@@ -312,7 +316,7 @@ class RegistryResource(
 
     fun announce() {
         client.server.globals.forEachIndexed { i, g ->
-            send(event(0).uint(i + 1).string(g.iface).uint(g.version))
+            if (g.offered()) send(event(0).uint(i + 1).string(g.iface).uint(g.version))
         }
     }
 
@@ -326,7 +330,7 @@ class RegistryResource(
         val version = args.uint()
         val newId = args.newId()
         val global = client.server.globals.getOrNull(name - 1)
-        if (global == null || global.iface != iface) {
+        if (global == null || global.iface != iface || !global.offered()) {
             client.postError(id, 0, "invalid global $name ($iface)")
             return
         }
@@ -338,4 +342,5 @@ class Global(
     val iface: String,
     val version: Int,
     val bind: (Client, Int, Int) -> Resource,
+    val offered: () -> Boolean = { true },
 )

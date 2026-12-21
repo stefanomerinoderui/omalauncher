@@ -2,6 +2,9 @@ package dev.omalauncher
 
 import dev.omalauncher.linux.launcherBinds
 import dev.omalauncher.ui.WaylandKeys
+import android.hardware.display.DisplayManager
+import android.view.Display
+import androidx.annotation.MainThread
 import android.app.ActivityManager
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -79,6 +82,7 @@ import dev.omalauncher.linux.GuestImages
 import dev.omalauncher.wayland.OutputInfo
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.XdgToplevel
+import dev.omalauncher.wayland.fastestRefreshRate
 import dev.omalauncher.widgets.render.ShaderGuard
 import dev.omalauncher.widgets.Shortcut
 import dev.omalauncher.widgets.WidgetEngine
@@ -89,6 +93,8 @@ import dev.omalauncher.widgets.runtime.Dictation
 import dev.omalauncher.widgets.runtime.PhoneLocation
 import dev.omalauncher.widgets.runtime.StepCounter
 import dev.omalauncher.widgets.runtime.PhoneCalendar
+import dev.omalauncher.widgets.runtime.NotificationDots
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +122,15 @@ import dev.omalauncher.linux.GamepadBridge
 import dev.omalauncher.xwayland.XwaylandSession
 import dev.omalauncher.theme.LauncherStyle
 
+private val GAME_ENV =
+    listOf(
+        "DXVK_CONFIG=dxgi.maxFrameLatency = 1; d3d9.maxFrameLatency = 1; dxgi.maxDeviceMemory = 1536; dxgi.maxSharedMemory = 512; dxvk.numCompilerThreads = 2",
+        "FEX_VECTORTSOENABLED=0",
+        "FEX_MEMCPYSETTSOENABLED=0",
+        "FEX_HALFBARRIERTSOENABLED=1",
+        "PULSE_LATENCY_MSEC=60",
+    )
+
 class Runtime(
     private val context: Context,
 ) {
@@ -134,7 +149,7 @@ class Runtime(
     val androidApps = AndroidAppCatalog(context)
     val usage = AppUsage(context)
     val themes = ThemeStore(context, proot, style, isLinux = { linux }, onConfigChanged = ::syncGuest)
-    private val audio = AudioBridge(proot)
+    val audio = AudioBridge(proot)
     private val sessionBus = SessionBus(proot)
     private val xwayland = XwaylandSession(proot, server)
     private val openBridge =
@@ -531,6 +546,8 @@ class Runtime(
             updates.check()
         }
         scope.launch { gpu.recheck() }
+        server.offersPointerCapture = { !fex.installed || proot.hostFile(Fex.THUNK_STAMP).exists() }
+        scope.launch { snapshotFlow { gpu.active }.collect { updateOutput() } }
     }
 
     fun installFex() {
@@ -577,7 +594,9 @@ class Runtime(
             }
         val mmPerPx = 25.4f / metrics.xdpi
         val scale = outputScale()
-        server.updateOutput(OutputInfo(width, height, scale, (width * mmPerPx).toInt(), (height * mmPerPx).toInt()))
+        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val refresh = display?.takeIf { gpu.active }?.fastestRefreshRate() ?: 60f
+        server.updateOutput(OutputInfo(width, height, scale, (width * mmPerPx).toInt(), (height * mmPerPx).toInt(), (refresh * 1000).roundToInt()))
         terminalFont.update(metrics.density, context.resources.configuration.fontScale, scale, metrics.widthPixels)
     }
 
@@ -707,7 +726,7 @@ class Runtime(
             delay(LaunchTracker.OPENING_MS)
             launchTracker.expire(app.id, stamp)
         }
-        launchApp(app.exec)
+        start(app.exec, keepChildren = true, env = if (linuxApps.displayOf(app).game) GAME_ENV else emptyList()) {}
     }
 
     val launchTracker = LaunchTracker()
@@ -803,7 +822,7 @@ class Runtime(
     fun launch(
         command: String,
         onExit: () -> Unit = {},
-    ) = start(command, keepChildren = false, onExit)
+    ) = start(command, keepChildren = false, onExit = onExit)
 
     /** Some apps' commands only start the app and exit. */
     fun launchApp(command: String) = start(command, keepChildren = true) {}
@@ -811,6 +830,7 @@ class Runtime(
     private fun start(
         command: String,
         keepChildren: Boolean,
+        env: List<String> = emptyList(),
         onExit: () -> Unit,
     ) {
         if (!linux) {
@@ -824,7 +844,7 @@ class Runtime(
             var lines = 0
             val code =
                 runCatching {
-                    proot.run("exec $command", keepChildren) {
+                    proot.run(env.joinToString("") { "export ${shellQuote(it)}; " } + "exec $command", keepChildren) {
                         lines++
                         if (BuildConfig.DEBUG) Log.i(TAG, "[${command.take(24)}] $it")
                     }

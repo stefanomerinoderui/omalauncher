@@ -10,6 +10,7 @@ data class LinuxApp(
     val icon: String? = null,
     val orientation: AppOrientation? = null,
     val fullscreen: Boolean = false,
+    val game: Boolean = false,
 )
 
 enum class AppOrientation { LANDSCAPE, PORTRAIT }

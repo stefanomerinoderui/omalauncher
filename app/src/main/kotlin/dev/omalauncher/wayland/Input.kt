@@ -7,6 +7,8 @@ import java.io.File
 const val BTN_LEFT = 0x110
 const val BTN_RIGHT = 0x111
 const val BTN_MIDDLE = 0x112
+const val BTN_SIDE = 0x113
+const val BTN_EXTRA = 0x114
 
 const val AXIS_SOURCE_WHEEL = 0
 const val AXIS_SOURCE_FINGER = 1
@@ -21,6 +23,10 @@ class Input(
         private set
     var keyboardFocus: Surface? = null
         private set
+
+    private var pointerX = 0f
+    private var pointerY = 0f
+    private var captured: PointerConstraint? = null
 
     private val pressedKeys = linkedSetOf<Int>()
     private var depressedMods = 0
@@ -154,6 +160,11 @@ class Input(
         y: Float,
     ) {
         if (surface?.destroyed == true) return pointerMotion(null, 0f, 0f)
+        if (captured?.confines == false) return
+        val dx = x - pointerX
+        val dy = y - pointerY
+        pointerX = x
+        pointerY = y
         if (surface !== pointerFocus) {
             pointerFocus?.let { old ->
                 pointersOf(old.client).forEach {
@@ -171,11 +182,71 @@ class Input(
             return
         }
         val s = surface ?: return
+        sendRelative(s.client, dx, dy)
+        sendPosition(s, x, y)
+    }
+
+    private fun sendPosition(
+        surface: Surface,
+        x: Float,
+        y: Float,
+    ) {
         val time = now()
-        pointersOf(s.client).forEach {
+        pointersOf(surface.client).forEach {
             it.send(it.event(2).uint(time).fixed(x).fixed(y))
             it.frame()
         }
+    }
+
+    private fun sendRelative(
+        client: Client,
+        dx: Float,
+        dy: Float,
+    ) {
+        val micros = System.nanoTime() / 1_000
+        client.all(RelativePointerResource::class.java).forEach { it.motion(micros, dx, dy) }
+    }
+
+    fun setPointerCapture(
+        window: XdgToplevel,
+        has: Boolean,
+    ) {
+        val next = if (has) server.constraints.firstOrNull { !it.spent && server.toplevelOf(it.surface) === window } else null
+        if (next === captured) return
+        captured?.let(::release)
+        if (next == null) return
+        if (pointerFocus !== next.surface) pointerMotion(next.surface, next.surface.contentWidth / 2, next.surface.contentHeight / 2)
+        captured = next
+        next.activate()
+    }
+
+    private fun release(constraint: PointerConstraint) {
+        captured = null
+        constraint.positionHint?.let { (x, y) ->
+            pointerX = x
+            pointerY = y
+        }
+        constraint.deactivate()
+    }
+
+    fun constraintGone(constraint: PointerConstraint) {
+        if (captured === constraint) captured = null
+    }
+
+    fun capturedMotion(
+        dx: Float,
+        dy: Float,
+    ) {
+        val constraint = captured ?: return
+        val surface = constraint.surface
+        sendRelative(surface.client, dx, dy)
+        if (!constraint.confines) return pointersOf(surface.client).forEach { it.frame() }
+        val x = (pointerX + dx).coerceIn(0f, (surface.contentWidth - 1).coerceAtLeast(0f))
+        val y = (pointerY + dy).coerceIn(0f, (surface.contentHeight - 1).coerceAtLeast(0f))
+        if (constraint.region?.let { regionContains(it, x, y) } == false) return
+        pointerX = x
+        pointerY = y
+        sendPosition(surface, x, y)
     }
 
     fun pointerButton(
@@ -265,6 +336,7 @@ class Input(
     }
 
     fun surfaceDestroyed(surface: Surface) {
+        if (captured?.surface === surface) captured = null
         if (pointerFocus === surface) pointerFocus = null
         if (keyboardFocus === surface) keyboardFocus = null
         touchFocus.values.removeAll { it === surface }

@@ -11,6 +11,8 @@
 #include "syscall/foreign_runner.h"
 #include "tracee/reg.h"
 
+#define FAST_LANE "/usr/local/lib/libfastpath.so"
+
 static bool is_foreign(const char *host_path)
 {
 	unsigned char header[FOREIGN_ELF_HEADER_SIZE];
@@ -22,7 +24,7 @@ static bool is_foreign(const char *host_path)
 	return n > 0 && foreign_elf(header, (size_t) n);
 }
 
-static int drop_preload(Tracee *tracee)
+static int scrub_preload(Tracee *tracee)
 {
 	ArrayOfXPointers *envp;
 	int status;
@@ -39,7 +41,20 @@ static int drop_preload(Tracee *tracee)
 	if ((size_t) index >= envp->length)
 		return 0;
 
-	status = resize_array_of_xpointers(envp, (size_t) index + 1, -1);
+	char *preload;
+	status = read_xpointee_as_string(envp, (size_t) index, &preload);
+	if (status < 0)
+		return status;
+
+	if (strcmp(preload, "LD_PRELOAD=" FAST_LANE) == 0) {
+		size_t end = envp->length - 1;
+		status = resize_array_of_xpointers(envp, end, 1);
+		if (status >= 0)
+			status = write_xpointee_as_string(envp, end, "PROOT_SCRUB_PRELOAD=1");
+	}
+	else {
+		status = resize_array_of_xpointers(envp, (size_t) index + 1, -1);
+	}
 	if (status < 0)
 		return status;
 
@@ -71,7 +86,7 @@ int foreign_runner_expand(Tracee *tracee, char host_path[PATH_MAX], char user_pa
 	if (status < 0)
 		return status;
 
-	status = drop_preload(tracee);
+	status = scrub_preload(tracee);
 	if (status < 0)
 		return status;
 

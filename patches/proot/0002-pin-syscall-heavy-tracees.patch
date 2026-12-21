@@ -122,7 +122,7 @@ new file mode 100644
 index 0000000..cea062c
 --- /dev/null
 +++ b/src/tracee/affinity.c
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,355 @@
 +/* -*- c-set-style: "K&R"; c-basic-offset: 8 -*-
 + *
 + * This file is part of PRoot.
@@ -143,7 +143,9 @@ index 0000000..cea062c
 + * microseconds.  On one CPU the stop hands that CPU straight to the
 + * tracer and back, ~25 us.
 + *
-+ * So the tracer stays on the CPU with the highest capacity, and a
++ * So the tracer stays on the CPU with the highest capacity (or, where
++ * only one CPU has it, the next highest: that one is left to the tracee
++ * doing the computing), and a
 + * tracee that keeps stopping after short runs joins it there.  A
 + * pinned tracee that stops doing so goes back to every CPU, so it
 + * neither competes with the tracer nor wakes up later to compute on the
@@ -235,6 +237,37 @@ index 0000000..cea062c
 +	return read_file(path, buf, sizeof(buf)) > 0 ? atoi(buf) : 0;
 +}
 +
++static int pick_home_cpu(void)
++{
++	int capacities[CPU_SETSIZE];
++	int highest = 0, second = 0, highest_count = 0, cpus = 0;
++	int picked = -1;
++	int cpu;
++
++	for (cpu = 0; cpu < CPU_SETSIZE; cpu++) {
++		if (!CPU_ISSET(cpu, &all_set))
++			continue;
++		cpus++;
++		capacities[cpu] = read_capacity(cpu);
++		if (capacities[cpu] > highest) {
++			second = highest;
++			highest = capacities[cpu];
++			highest_count = 1;
++		}
++		else if (capacities[cpu] == highest)
++			highest_count++;
++		else if (capacities[cpu] > second)
++			second = capacities[cpu];
++	}
++	if (highest_count == 1 && second > 0 && cpus >= 4)
++		highest = second;
++	for (cpu = 0; cpu < CPU_SETSIZE; cpu++) {
++		if (CPU_ISSET(cpu, &all_set) && capacities[cpu] == highest)
++			picked = cpu;
++	}
++	return picked;
++}
++
 +void affinity_init(void)
 +{
 +	const char *env = getenv("PROOT_HOME_CPU");
@@ -257,17 +290,7 @@ index 0000000..cea062c
 +			home_cpu = -1;
 +	}
 +	else {
-+		int best = -1;
-+		for (cpu = 0; cpu < CPU_SETSIZE; cpu++) {
-+			int capacity;
-+			if (!CPU_ISSET(cpu, &all_set))
-+				continue;
-+			capacity = read_capacity(cpu);
-+			if (capacity >= best) {
-+				best = capacity;
-+				home_cpu = cpu;
-+			}
-+		}
++		home_cpu = pick_home_cpu();
 +	}
 +	if (home_cpu < 0)
 +		return;

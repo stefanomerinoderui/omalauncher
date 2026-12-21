@@ -14,6 +14,7 @@ import dev.omalauncher.wayland.SurfaceHit
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.WindowManagerHooks
 import dev.omalauncher.wayland.XdgToplevel
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 class WindowManager : WindowManagerHooks {
@@ -162,9 +163,26 @@ class WindowManager : WindowManagerHooks {
             }
             return
         }
-        server.postInput { pointerMotion(hit.surface, hit.x, hit.y) }
-        main.postDelayed({ server.postInput { pointerButton(button, true) } }, CLICK_SETTLE_MS)
-        main.postDelayed({ server.postInput { pointerButton(button, false) } }, CLICK_SETTLE_MS + CLICK_HOLD_MS)
+        server.postInput {
+            pointerMotion(hit.surface, hit.x, hit.y)
+            onCommitOrAfter(hit.surface, CLICK_SETTLE_MS) {
+                server.postInput {
+                    pointerButton(button, true)
+                    onCommitOrAfter(hit.surface, CLICK_HOLD_MS) { server.postInput { pointerButton(button, false) } }
+                }
+            }
+        }
+    }
+
+    private fun onCommitOrAfter(
+        surface: Surface,
+        millis: Long,
+        then: () -> Unit,
+    ) {
+        val done = AtomicBoolean()
+        val once = { if (done.compareAndSet(false, true)) then() }
+        surface.nextCommit = once
+        main.postDelayed(once, millis)
     }
 
     fun scroll(
@@ -216,5 +234,5 @@ class WindowManager : WindowManagerHooks {
     }
 }
 
-private const val CLICK_SETTLE_MS = 40L
-private const val CLICK_HOLD_MS = 90L
+private const val CLICK_SETTLE_MS = 25L
+private const val CLICK_HOLD_MS = 35L

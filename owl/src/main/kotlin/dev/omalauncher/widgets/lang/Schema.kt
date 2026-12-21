@@ -137,7 +137,7 @@ internal val SINCE =
         listOf(STRIP_FILE, "android.strip", "Row.scroll").associateWith { 24 } +
         mapOf("volume(\"request\")" to 25) +
         mapOf("appAction(\"voice\")" to 26) +
-        listOf("landscape", "portrait", "autorotate", "fullscreen", "windowed").associate { "appAction(\"$it\")" to 36 } +
+        listOf("landscape", "portrait", "autorotate", "fullscreen", "windowed", "game", "normal").associate { "appAction(\"$it\")" to 36 } +
         mapOf("Input.font" to 29) +
         listOf("android.calls", "calls").associateWith { 29 } +
         mapOf("paste" to 29) +
@@ -343,7 +343,7 @@ internal val ACTION_WORDS =
         "haptic" to setOf("light", "medium", "strong").let { Words(it, "haptic takes ${it.joinToString()}, or nothing for medium") },
         // Android's panel (a sheet over home) where it has one, else its settings screen.
         "settings" to SETTINGS_PAGES.let { Words(it, "settings takes ${it.joinToString()}") },
-        "appAction" to setOf("pin", "info", "uninstall", "remove", "edit", "voice", "share", "landscape", "portrait", "autorotate", "fullscreen", "windowed").let { Words(it, "appAction takes ${it.joinToString()} and an app's key") },
+        "appAction" to setOf("pin", "info", "uninstall", "remove", "edit", "voice", "share", "landscape", "portrait", "autorotate", "fullscreen", "windowed", "game", "normal").let { Words(it, "appAction takes ${it.joinToString()} and an app's key") },
         "workApps" to setOf("pause", "resume", "toggle").let { Words(it, "workApps takes ${it.joinToString()}") },
         "speech" to setOf("start", "stop", "toggle", "cancel").let { Words(it, "speech takes ${it.joinToString()}; what's heard is in source x = android.speech") },
         "latch" to KeyNames.latches.toSet().let { Words(it, "latch takes ${it.joinToString()}, and optionally once, locked or off") },

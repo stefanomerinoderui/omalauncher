@@ -53,10 +53,12 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   prints their paths
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
-                                  orientation, fullscreen}. setting is landscape,
-                                  portrait, auto, fullscreen or windowed; it is
-                                  kept for the app and applies the next time it
-                                  opens. app is its name or desktop id
+                                  orientation, fullscreen, game}. setting is
+                                  landscape, portrait, auto, fullscreen, windowed,
+                                  game or normal; it is kept for the app and
+                                  applies the next time it opens. game keeps the
+                                  screen on and favors low latency over battery.
+                                  app is its name or desktop id
        omalauncher devices        the connected devices (other phones, Omarchy
                                   computers), both ways: [{id, name, follows,
                                   theme, background, widgets}]; follows is "this

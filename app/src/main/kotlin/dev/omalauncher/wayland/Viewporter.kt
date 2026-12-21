@@ -41,21 +41,32 @@ class ViewportResource(
     ) {
         when (opcode) {
             0 -> destroy()
-            1 -> {
-                args.int()
-                args.int()
-                surface.setSource(args.int() / FIXED_ONE, args.int() / FIXED_ONE)
-            }
+            1 -> setSource(args.int(), args.int(), args.int(), args.int())
             2 -> surface.setDestination(args.int(), args.int())
         }
     }
 
     override fun onDestroy() {
         surface.setDestination(-1, -1)
-        surface.setSource(-1f, -1f)
+        surface.setSource(null)
+    }
+
+    private fun setSource(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+    ) {
+        when {
+            x == UNSET && y == UNSET && width == UNSET && height == UNSET -> surface.setSource(null)
+            x < 0 || y < 0 || width <= 0 || height <= 0 -> client.postError(id, BAD_VALUE, "invalid source rectangle")
+            else -> surface.setSource(SourceRect(x / FIXED_ONE, y / FIXED_ONE, width / FIXED_ONE, height / FIXED_ONE))
+        }
     }
 
     private companion object {
         const val FIXED_ONE = 256f
+        const val UNSET = -256
+        const val BAD_VALUE = 0
     }
 }

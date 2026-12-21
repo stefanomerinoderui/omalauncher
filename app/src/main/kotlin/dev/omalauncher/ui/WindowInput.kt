@@ -19,7 +19,7 @@ import dev.omalauncher.wayland.SurfaceHit
 import dev.omalauncher.wayland.XdgToplevel
 import kotlin.math.roundToInt
 
-private const val WHEEL_STEP = 15f
+internal const val WHEEL_STEP = 15f
 
 fun Modifier.linuxWindowInput(
     wm: WindowManager,

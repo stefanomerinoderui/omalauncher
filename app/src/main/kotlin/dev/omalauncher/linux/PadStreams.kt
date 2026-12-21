@@ -53,10 +53,13 @@ class PadStreams(
         }
     }
 
-    fun send(records: ByteArray) {
-        if (records.isEmpty()) return
+    fun send(
+        records: ByteArray,
+        length: Int,
+    ) {
+        if (length == 0) return
         synchronized(streams) {
-            val gone = streams.filter { !write(it, records) }
+            val gone = streams.filter { !write(it, records, length) }
             gone.forEach(::drop)
         }
     }
@@ -64,9 +67,10 @@ class PadStreams(
     private fun write(
         stream: Stream,
         records: ByteArray,
+        length: Int,
     ): Boolean =
         try {
-            Os.write(stream.fd, records, 0, records.size)
+            Os.write(stream.fd, records, 0, length)
             stream.full = 0
             true
         } catch (e: ErrnoException) {

@@ -62,8 +62,13 @@ class PixelStore(
     val height: Int,
     val opaque: Boolean,
 ) {
-    var ptr = Native.storeAlloc(width, height)
+    var ptr = 0L
         private set
+
+    @Synchronized
+    fun ensureAllocated() {
+        if (ptr == 0L) ptr = Native.storeAlloc(width, height)
+    }
 
     private var damage: IntArray? = null
 
@@ -105,11 +110,11 @@ class Surface(
     private var pendingInputSet = false
     private var pendingDestination: Pair<Int, Int>? = null
     private var pendingDestinationSet = false
-    private var pendingSource: Pair<Float, Float>? = null
+    private var pendingSource: SourceRect? = null
     private var pendingSourceSet = false
 
     @Volatile
-    var sourceSize: Pair<Float, Float>? = null
+    var source: SourceRect? = null
         private set
 
     @Volatile
@@ -128,6 +133,23 @@ class Surface(
     var store: PixelStore? = null
         private set
 
+    @Volatile
+    var wsi: WsiContent? = null
+        private set
+
+    fun presented(frame: WsiFrame) {
+        val content = wsi ?: WsiContent().also { wsi = it }
+        if (store != null) replaceStore(null)
+        bufferWidth = frame.swapchain.width
+        bufferHeight = frame.swapchain.height
+        content.add(frame)
+    }
+
+    private fun closeWsi() {
+        wsi?.close()
+        wsi = null
+    }
+
     var bufferScale = 1
         private set
 
@@ -136,8 +158,13 @@ class Surface(
     var bufferHeight = 0
         private set
 
-    val width get() = destination?.first ?: (bufferWidth / bufferScale)
-    val height get() = destination?.second ?: (bufferHeight / bufferScale)
+    val contentWidth get() = source?.width ?: (bufferWidth.toFloat() / bufferScale)
+    val contentHeight get() = source?.height ?: (bufferHeight.toFloat() / bufferScale)
+
+    val width get() = destination?.first ?: contentWidth.toInt()
+    val height get() = destination?.second ?: contentHeight.toInt()
+
+    val bufferSource: SourceRect? get() = source?.scaled(bufferScale)?.within(bufferWidth, bufferHeight)
 
     fun setDestination(
         width: Int,
@@ -147,11 +174,8 @@ class Surface(
         pendingDestinationSet = true
     }
 
-    fun setSource(
-        width: Float,
-        height: Float,
-    ) {
-        pendingSource = if (width > 0f && height > 0f) width to height else null
+    fun setSource(source: SourceRect?) {
+        pendingSource = source
         pendingSourceSet = true
     }
 
@@ -206,7 +230,7 @@ class Surface(
         var scale: Int,
         var destination: Pair<Int, Int>?,
         var destinationSet: Boolean,
-        var source: Pair<Float, Float>?,
+        var source: SourceRect?,
         var sourceSet: Boolean,
         var input: List<IntArray>?,
         var inputSet: Boolean,
@@ -264,7 +288,13 @@ class Surface(
             pendingFrames.clear()
         }
 
+    var nextCommit: (() -> Unit)? = null
+
     private fun commit() {
+        nextCommit?.let {
+            nextCommit = null
+            it()
+        }
         val latched = latch()
         if ((role as? Subsurface)?.effectiveSync == true) {
             cached?.merge(latched) ?: run { cached = latched }
@@ -288,9 +318,10 @@ class Surface(
         val scaleChanged = latched.scale != bufferScale
         bufferScale = latched.scale
         if (latched.destinationSet) destination = latched.destination
-        if (latched.sourceSet) sourceSize = latched.source
+        if (latched.sourceSet) source = latched.source
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
+            closeWsi()
             val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
             if (buffer == null) {
                 bufferWidth = 0
@@ -320,46 +351,40 @@ class Surface(
         full: Boolean,
         latched: Latched,
     ) {
-        val opaque = buffer.format == 1
+        val opaque = buffer.format == SHM_XRGB8888 || buffer.format == SHM_XBGR8888
         val current = store
         val fresh = current == null || current.width != buffer.width || current.height != buffer.height || current.opaque != opaque
-        val target = if (fresh) PixelStore(buffer.width, buffer.height, opaque) else current!!
-        val rects = if (fresh || full) listOf(intArrayOf(0, 0, buffer.width, buffer.height)) else damageRects(buffer, latched)
+        val target = if (fresh) PixelStore(buffer.width, buffer.height, opaque) else current
+        val rects =
+            if (fresh || full) {
+                listOf(intArrayOf(0, 0, buffer.width, buffer.height))
+            } else {
+                damageInBuffer(latched.damage, latched.bufferDamage, buffer.width, buffer.height, bufferScale, source, destination)
+            }
         buffer.pool.ref()
         client.defer {
-            if (rects.isNotEmpty()) {
-                val flat = IntArray(rects.size * 4)
-                rects.forEachIndexed { i, r -> r.copyInto(flat, i * 4) }
-                synchronized(target) {
-                    if (target.ptr != 0L && buffer.copyTo(target, flat, rects.size)) {
-                        for (r in rects) target.addDamage(r[0], r[1], r[2], r[3])
+            var published = false
+            try {
+                target.ensureAllocated()
+                if (rects.isNotEmpty()) {
+                    val flat = IntArray(rects.size * 4)
+                    rects.forEachIndexed { i, r -> r.copyInto(flat, i * 4) }
+                    synchronized(target) {
+                        if (target.ptr != 0L && buffer.copyTo(target, flat, rects.size)) {
+                            for (r in rects) target.addDamage(r[0], r[1], r[2], r[3])
+                        }
                     }
                 }
+                if (fresh && !destroyed && bufferWidth == target.width && bufferHeight == target.height) {
+                    replaceStore(target)
+                    published = true
+                }
+                client.contentChangedAfterBatch(this)
+            } finally {
+                if (fresh && !published) target.free()
+                buffer.pool.unref()
+                buffer.release()
             }
-            buffer.pool.unref()
-            buffer.release()
-            if (fresh) {
-                if (!destroyed && bufferWidth == target.width && bufferHeight == target.height) replaceStore(target) else target.free()
-            }
-            client.server.contentChanged(this)
-        }
-    }
-
-    private fun damageRects(
-        buffer: ShmBuffer,
-        latched: Latched,
-    ): List<IntArray> {
-        val s = bufferScale
-        // Clients damage "everything" with INT32_MAX sizes.
-        val all =
-            latched.bufferDamage.map { r -> LongArray(4) { r[it].toLong() } } +
-                latched.damage.map { r -> LongArray(4) { r[it].toLong() * s } }
-        return all.mapNotNull { r ->
-            val x = r[0].coerceIn(0, buffer.width.toLong())
-            val y = r[1].coerceIn(0, buffer.height.toLong())
-            val right = (r[0] + r[2]).coerceIn(x, buffer.width.toLong())
-            val bottom = (r[1] + r[3]).coerceIn(y, buffer.height.toLong())
-            if (right > x && bottom > y) intArrayOf(x.toInt(), y.toInt(), (right - x).toInt(), (bottom - y).toInt()) else null
         }
     }
 
@@ -388,12 +413,19 @@ class Surface(
         cached = null
         children.toList().forEach { it.parentDestroyed() }
         replaceStore(null)
+        closeWsi()
         bufferWidth = 0
         role = null
         client.server.surfaceDestroyed(this)
         renderer?.requestFrame()
     }
 }
+
+private const val SHM_ARGB8888 = 0
+private const val SHM_XRGB8888 = 1
+private const val SHM_ABGR8888 = 0x34324241
+private const val SHM_XBGR8888 = 0x34324258
+private val SHM_FORMATS = intArrayOf(SHM_ARGB8888, SHM_XRGB8888, SHM_ABGR8888, SHM_XBGR8888)
 
 class ShmResource(
     client: Client,
@@ -403,8 +435,7 @@ class ShmResource(
     override val iface = "wl_shm"
 
     init {
-        send(event(0).uint(0)) // argb8888
-        send(event(0).uint(1)) // xrgb8888
+        SHM_FORMATS.forEach { send(event(0).uint(it)) }
     }
 
     override fun request(
@@ -466,7 +497,7 @@ class ShmPool(
                 val height = args.int()
                 val stride = args.int()
                 val format = args.uint()
-                if (format != 0 && format != 1) return client.postError(id, ShmResource.INVALID_FORMAT, "unsupported format $format")
+                if (format !in SHM_FORMATS) return client.postError(id, ShmResource.INVALID_FORMAT, "unsupported format $format")
                 if (width <= 0 || height <= 0 || stride < width.toLong() * 4 || offset < 0 || offset.toLong() + stride.toLong() * height > size) {
                     return client.postError(id, ShmResource.INVALID_STRIDE, "invalid buffer ${width}x$height stride $stride offset $offset")
                 }

@@ -5,7 +5,14 @@ import kotlin.math.abs
 internal class FramePacer(
     rate: Int = 60,
 ) {
-    private val interval = 1_000_000_000L / rate
+    var interval = 1_000_000_000L / rate
+        private set
+
+    var rate = rate
+        set(value) {
+            field = value
+            interval = 1_000_000_000L / value
+        }
     private var due = Long.MIN_VALUE / 2
 
     fun draws(

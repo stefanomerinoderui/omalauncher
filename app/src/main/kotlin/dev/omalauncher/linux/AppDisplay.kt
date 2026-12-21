@@ -8,6 +8,7 @@ import java.io.File
 data class AppDisplay(
     val orientation: AppOrientation?,
     val fullscreen: Boolean,
+    val game: Boolean = false,
 ) {
     fun with(setting: String): AppDisplay? =
         when (setting) {
@@ -16,13 +17,15 @@ data class AppDisplay(
             AUTO, AUTOROTATE -> copy(orientation = null)
             FULLSCREEN -> copy(fullscreen = true)
             WINDOWED -> copy(fullscreen = false)
+            GAME -> copy(game = true)
+            NORMAL -> copy(game = false)
             else -> null
         }
 
     val orientationWord: String get() = orientation?.name?.lowercase() ?: AUTO
 
     fun offers(): List<String> =
-        listOf(LANDSCAPE, PORTRAIT, AUTOROTATE).filter { with(it) != this } + if (fullscreen) WINDOWED else FULLSCREEN
+        listOf(LANDSCAPE, PORTRAIT, AUTOROTATE).filter { with(it) != this } + listOf(if (fullscreen) WINDOWED else FULLSCREEN, if (game) NORMAL else GAME)
 
     companion object {
         const val LANDSCAPE = "landscape"
@@ -31,8 +34,10 @@ data class AppDisplay(
         const val AUTOROTATE = "autorotate"
         const val FULLSCREEN = "fullscreen"
         const val WINDOWED = "windowed"
-        val WORDS = listOf(LANDSCAPE, PORTRAIT, AUTOROTATE, FULLSCREEN, WINDOWED)
-        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED)
+        const val GAME = "game"
+        const val NORMAL = "normal"
+        val WORDS = listOf(LANDSCAPE, PORTRAIT, AUTOROTATE, FULLSCREEN, WINDOWED, GAME, NORMAL)
+        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL)
     }
 }
 
@@ -41,12 +46,12 @@ class AppDisplayStore(
 ) {
     fun read(): Map<String, AppDisplay> =
         Versioned.readFile(file, VERSION)?.mapEntries { _, o ->
-            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"))
+            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"))
         } ?: emptyMap()
 
     fun write(all: Map<String, AppDisplay>) {
         val data = JSONObject()
-        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen))
+        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game))
         Versioned.writeFile(file, VERSION, data)
     }
 

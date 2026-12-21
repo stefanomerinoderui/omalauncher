@@ -9,8 +9,10 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.PerformanceHintManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
@@ -48,6 +50,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import dev.omalauncher.linux.AppOrientation
 import dev.omalauncher.linux.matches
 import dev.omalauncher.ui.ExtraKeys
@@ -56,6 +59,7 @@ import dev.omalauncher.ui.KeyboardSink
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.LeftToRight
+import dev.omalauncher.ui.WHEEL_STEP
 import dev.omalauncher.ui.WidgetAsks
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.theme.Palette
@@ -65,8 +69,16 @@ import dev.omalauncher.ui.terminal.LaunchSplash
 import dev.omalauncher.ui.terminal.NativeTerminalView
 import dev.omalauncher.ui.terminal.TerminalColors
 import dev.omalauncher.ui.terminal.TerminalWindows
+import dev.omalauncher.wayland.AXIS_SOURCE_WHEEL
+import dev.omalauncher.wayland.BTN_EXTRA
+import dev.omalauncher.wayland.BTN_LEFT
+import dev.omalauncher.wayland.BTN_MIDDLE
+import dev.omalauncher.wayland.BTN_RIGHT
+import dev.omalauncher.wayland.BTN_SIDE
 import dev.omalauncher.wayland.WindowRenderer
 import dev.omalauncher.wayland.XdgToplevel
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 class LinuxWindowActivity : LauncherActivity() {
@@ -90,7 +102,7 @@ class LinuxWindowActivity : LauncherActivity() {
         }
         this.window = window
         setInstantContent {
-            LeftToRight { AppWindow(runtime, window) }
+            LeftToRight { AppWindow(runtime, window, game) }
             BackHandler { backInstantly() }
             LaunchedEffect(window) {
                 snapshotFlow { window in runtime.wm.appWindows }.first { !it }
@@ -98,11 +110,17 @@ class LinuxWindowActivity : LauncherActivity() {
             }
             LaunchedEffect(window) { snapshotFlow { window.appId }.collect { applyAppDisplay(window) } }
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
-            LaunchedEffect(window) { snapshotFlow { runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
+            LaunchedEffect(window) { snapshotFlow { game || runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
             val label = runtime.displayName(window.appId, window.title)
             val appIcon = runtime.iconNamed(runtime.agentOf(window.appId, label)?.name ?: label)
             LaunchedEffect(label, appIcon, Palette.accent) { describeTask(label, appIcon?.asAndroidBitmap()) }
         }
+    }
+
+    private var game by mutableStateOf(false)
+
+    private fun applyGameMode(active: Boolean) {
+        runtime.audio.gameMode = active && game
     }
 
     private fun applyAppDisplay(window: XdgToplevel) {
@@ -116,6 +134,8 @@ class LinuxWindowActivity : LauncherActivity() {
                 null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         if (display.fullscreen) runtime.wm.setFullscreen(window, true)
+        game = display.game
+        applyGameMode(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
 
     private fun keepScreenOn(on: Boolean) {
@@ -252,6 +272,7 @@ class LinuxWindowActivity : LauncherActivity() {
     override fun onResume() {
         super.onResume()
         window?.let(runtime.wm::focus)
+        applyGameMode(true)
         if (terminal != null) takeKeyboard()
         runtime.keyboard.imagePicker = imagePicker
         asks.resumed(runtime)
@@ -299,6 +320,7 @@ class LinuxWindowActivity : LauncherActivity() {
     /** Android sends the lift of keys held as the window goes, like Super, elsewhere. */
     override fun onPause() {
         super.onPause()
+        applyGameMode(false)
         runtime.keyboard.releaseHeld()
         runtime.gamepad.release(SystemClock.uptimeMillis())
         if (runtime.keyboard.imagePicker === imagePicker) runtime.keyboard.imagePicker = null
@@ -314,6 +336,7 @@ class LinuxWindowActivity : LauncherActivity() {
 private fun AppWindow(
     runtime: Runtime,
     window: XdgToplevel,
+    game: Boolean,
 ) {
     var sink by remember { mutableStateOf<KeyboardSink?>(null) }
     var surfaceView by remember { mutableStateOf<WindowSurfaceView?>(null) }
@@ -333,7 +356,11 @@ private fun AppWindow(
         // A SurfaceView that changes size shows its last frame stretched until the next one.
         AndroidView(
             factory = { context -> WindowSurfaceView(context, runtime, window).also { surfaceView = it } },
-            update = { it.background = background },
+            update = {
+                it.background = background
+                it.capturesPointer = runtime.server.wantsPointerCapture(window)
+                it.game = game
+            },
             modifier = Modifier.fillMaxSize(),
         )
         val keyboardHeight = with(density) { keyboard.toDp() }
@@ -347,11 +374,41 @@ private fun AppWindow(
             ) {
                 // Over the SurfaceView, which Compose's pointer input doesn't reach.
                 Box(Modifier.fillMaxSize().linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() })
-                if (LauncherStyle.style[Style.KEYBOARD_BUTTON]) KeyboardButton(Modifier.align(Alignment.BottomEnd)) { sink?.toggle() }
+                if (LauncherStyle.style[Style.KEYBOARD_BUTTON]) {
+                    FadingKeyboardButton(window.fullscreen && keyboard == 0, Modifier.align(Alignment.BottomEnd)) { sink?.toggle() }
+                }
             }
             // Only over a docked keyboard: a hardware keyboard's toolbar takes no height.
             if (keyboard > 0) ExtraKeys(runtime, Modifier.background(Palette.background))
         }
+    }
+}
+
+private const val BUTTON_SHOWN_MS = 3000L
+
+@Composable
+private fun FadingKeyboardButton(
+    fades: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    var shown by remember(fades) { mutableStateOf(true) }
+    LaunchedEffect(fades, shown) {
+        if (fades && shown) {
+            delay(BUTTON_SHOWN_MS)
+            shown = false
+        }
+    }
+    if (shown) {
+        KeyboardButton(modifier, onClick)
+    } else {
+        Box(
+            modifier
+                .padding(12.dp)
+                .size(40.dp)
+                .focusProperties { canFocus = false }
+                .clickable(interactionSource = null, indication = null) { shown = true },
+        )
     }
 }
 
@@ -364,6 +421,22 @@ private class WindowSurfaceView(
     private val renderer = WindowRenderer(runtime.server, window, display = ::getDisplay)
 
     var background by renderer::background
+
+    var game = false
+        set(value) {
+            field = value
+            renderer.performanceHints =
+                if (value && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(PerformanceHintManager::class.java) else null
+        }
+
+    var capturesPointer = false
+        set(value) {
+            if (value == field) return
+            field = value
+            updatePointerCapture()
+        }
+
+    private var capturedButtons = 0
 
     private var surfaceWidth = 0
     private var surfaceHeight = 0
@@ -384,10 +457,66 @@ private class WindowSurfaceView(
 
     init {
         holder.addCallback(this)
+        isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
+    }
+
+    private fun updatePointerCapture() {
+        if (capturesPointer && hasWindowFocus()) {
+            requestFocus()
+            requestPointerCapture()
+        } else {
+            releasePointerCapture()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (capturesPointer) updatePointerCapture()
+    }
+
+    override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
+        capturedButtons = 0
+        runtime.server.postInput { setPointerCapture(window, hasCapture) }
+    }
+
+    override fun onCapturedPointerEvent(event: MotionEvent): Boolean {
+        val relative = event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
+        if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+            var dx = 0f
+            var dy = 0f
+            for (i in 0..event.historySize) {
+                val past = i < event.historySize
+                val axisX = if (relative) MotionEvent.AXIS_X else MotionEvent.AXIS_RELATIVE_X
+                val axisY = if (relative) MotionEvent.AXIS_Y else MotionEvent.AXIS_RELATIVE_Y
+                dx += if (past) event.getHistoricalAxisValue(axisX, i) else event.getAxisValue(axisX)
+                dy += if (past) event.getHistoricalAxisValue(axisY, i) else event.getAxisValue(axisY)
+            }
+            val scale = renderer.scene.firstOrNull { it.surface === window.surface }?.scale ?: 1f
+            if (dx != 0f || dy != 0f) runtime.server.postInput { capturedMotion(dx / scale, dy / scale) }
+        }
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            val h = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            val v = -event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            runtime.wm.scroll(h * WHEEL_STEP, v * WHEEL_STEP, AXIS_SOURCE_WHEEL, v.roundToInt())
+        }
+        sendButtons(event.buttonState)
+        return true
+    }
+
+    private fun sendButtons(buttons: Int) {
+        for ((bit, code) in CAPTURED_BUTTONS) {
+            if (buttons and bit != capturedButtons and bit) runtime.wm.pointerButton(code, buttons and bit != 0)
+        }
+        capturedButtons = buttons
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_JOYSTICK or InputDevice.SOURCE_CLASS_TRACKBALL)
+        }
         window.renderer = renderer
     }
 
@@ -407,9 +536,19 @@ private class WindowSurfaceView(
     ) {
         surfaceWidth = width
         surfaceHeight = height
+        renderer.uncappedRefresh = runtime.gpu.active
         renderer.attach(holder.surface, width, height)
         layoutWindow()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) = renderer.detach()
 }
+
+private val CAPTURED_BUTTONS =
+    listOf(
+        MotionEvent.BUTTON_PRIMARY to BTN_LEFT,
+        MotionEvent.BUTTON_SECONDARY to BTN_RIGHT,
+        MotionEvent.BUTTON_TERTIARY to BTN_MIDDLE,
+        MotionEvent.BUTTON_BACK to BTN_SIDE,
+        MotionEvent.BUTTON_FORWARD to BTN_EXTRA,
+    )
