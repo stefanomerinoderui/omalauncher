@@ -7,5 +7,6 @@
 #define FOREIGN_ELF_HEADER_SIZE 20
 
 bool foreign_elf(const unsigned char *header, size_t length);
+bool preload_replaceable(const char *variable, const char *library);
 
 #endif

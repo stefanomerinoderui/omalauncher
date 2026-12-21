@@ -262,7 +262,9 @@ installs the build tools, bootstraps an x86_64 Arch RootFS in `~/.fex-emu/RootFS
 host's pacman (`fexpacman`, no scriptlets or hooks), and builds the pinned FEX commit with
 the patches in `assets/fex/` and its thunks on the phone. Once `/usr/bin/FEX` exists,
 `Proot` sets `PROOT_FOREIGN_RUNNER`, and proot (`patches/proot/foreign`) runs every x86
-or x86_64 ELF through it, so those programs need no wrappers. `fexpacman`, `fexyay`
+or x86_64 ELF through it, so those programs need no wrappers. proot also gives every
+FEX process the fast lane library, however it was started, so a file lookup in Wine takes
+about 20 µs instead of 200-350. `fexpacman`, `fexyay`
 and `fexwebkit` land in `/usr/local/bin` only then.
 
 `fexwebkit <program>` starts an x86_64 WebKitGTK app with the guest's own aarch64 WebKit
