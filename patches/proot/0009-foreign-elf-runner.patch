@@ -2,7 +2,8 @@ Runs x86 and x86-64 programs through the program named in PROOT_FOREIGN_RUNNER (
 execve of such an ELF becomes execve(runner, { runner, path, argv[1]... }). The runner always gets the fast lane
 library in LD_PRELOAD, also when a program starts it directly or it re-executes itself, and
 PROOT_SCRUB_PRELOAD=1 tells the library to take both out again: it is aarch64, and the x86 loader
-would complain about it on every start.
+would complain about it on every start. A program that starts the runner with a preload of its own,
+such as Steam's overlay, keeps it: the library goes first and takes only itself out.
 The check and the rewrite are in patches/proot/foreign.
 
 diff --git a/src/GNUmakefile b/src/GNUmakefile
