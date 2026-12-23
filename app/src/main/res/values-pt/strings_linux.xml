@@ -270,4 +270,13 @@
     <string name="linux_fex_rebuild">recompilar</string>
     <string name="linux_fex_rootfs">preparando o sistema x86_64</string>
     <string name="linux_fex_building">compilando o FEX (cerca de uma hora)</string>
+    <string name="linux_alert_channel">Programas que falharam ou travaram</string>
+    <string name="linux_alert_stopped">%1$s parou inesperadamente</string>
+    <string name="linux_alert_not_started">%1$s não iniciou</string>
+    <string name="linux_alert_exit_code">código de saída %1$d</string>
+    <string name="linux_alert_windows_crash">Um programa do Windows falhou em %1$s</string>
+    <string name="linux_alert_hung">%1$s não está respondendo</string>
+    <string name="linux_alerts_title">alertas de falhas</string>
+    <string name="linux_alerts_on">ativados · uma notificação quando um programa Linux falha ou para de responder</string>
+    <string name="linux_alerts_off">desativados · sem notificação quando um programa Linux falha</string>
 </resources>

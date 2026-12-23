@@ -259,4 +259,13 @@
     <string name="linux_fex_rebuild">再ビルド</string>
     <string name="linux_fex_rootfs">x86_64 システムを準備中</string>
     <string name="linux_fex_building">FEX をビルド中 (約 1 時間)</string>
+    <string name="linux_alert_channel">クラッシュまたは応答しないプログラム</string>
+    <string name="linux_alert_stopped">%1$s が予期せず終了しました</string>
+    <string name="linux_alert_not_started">%1$s を起動できませんでした</string>
+    <string name="linux_alert_exit_code">終了コード %1$d</string>
+    <string name="linux_alert_windows_crash">%1$s で Windows プログラムがクラッシュしました</string>
+    <string name="linux_alert_hung">%1$s が応答していません</string>
+    <string name="linux_alerts_title">クラッシュ通知</string>
+    <string name="linux_alerts_on">オン · Linux プログラムがクラッシュまたは応答しなくなったら通知</string>
+    <string name="linux_alerts_off">オフ · Linux プログラムがクラッシュしても通知しない</string>
 </resources>

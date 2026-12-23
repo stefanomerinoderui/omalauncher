@@ -260,4 +260,13 @@
     <string name="linux_fex_rebuild">bangun ulang</string>
     <string name="linux_fex_rootfs">menyiapkan sistem x86_64</string>
     <string name="linux_fex_building">membangun FEX (sekitar satu jam)</string>
+    <string name="linux_alert_channel">Program yang macet atau berhenti</string>
+    <string name="linux_alert_stopped">%1$s berhenti tiba-tiba</string>
+    <string name="linux_alert_not_started">%1$s gagal dimulai</string>
+    <string name="linux_alert_exit_code">kode keluar %1$d</string>
+    <string name="linux_alert_windows_crash">Program Windows mengalami crash di %1$s</string>
+    <string name="linux_alert_hung">%1$s tidak merespons</string>
+    <string name="linux_alerts_title">peringatan crash</string>
+    <string name="linux_alerts_on">aktif · notifikasi saat program Linux crash atau tidak merespons</string>
+    <string name="linux_alerts_off">nonaktif · tanpa notifikasi saat program Linux crash</string>
 </resources>

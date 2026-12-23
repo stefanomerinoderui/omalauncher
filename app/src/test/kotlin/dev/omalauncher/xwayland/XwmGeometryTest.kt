@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,4 +57,17 @@ class XwmGeometryTest {
         assertFalse(hasFixedSize(sizeHints(0x20, 314 to 360, 314 to 360)))
         assertFalse(hasFixedSize(XProperty(41, 32, xBody(0x30))))
     }
+
+    @Test
+    fun aPongNamesTheWindowThatAnswered() {
+        val ping = 77
+        val pong = clientMessage(5, ping, 0, 0x600002)
+        assertEquals(0x600002, pongedWindow(pong, ping))
+        assertNull(pongedWindow(clientMessage(5, 78, 0, 0x600002), ping))
+    }
+
+    private fun clientMessage(
+        type: Int,
+        vararg data: Int,
+    ) = XEvent(xClientMessage(1, type, *data).copyOfRange(12, 44))
 }

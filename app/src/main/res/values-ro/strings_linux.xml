@@ -254,4 +254,13 @@
     <string name="linux_fex_rebuild">recompilează</string>
     <string name="linux_fex_rootfs">se pregătește sistemul x86_64</string>
     <string name="linux_fex_building">se compilează FEX (cam o oră)</string>
+    <string name="linux_alert_channel">Programe căzute sau blocate</string>
+    <string name="linux_alert_stopped">%1$s s-a oprit neașteptat</string>
+    <string name="linux_alert_not_started">%1$s nu a pornit</string>
+    <string name="linux_alert_exit_code">cod de ieșire %1$d</string>
+    <string name="linux_alert_windows_crash">Un program Windows s-a blocat în %1$s</string>
+    <string name="linux_alert_hung">%1$s nu răspunde</string>
+    <string name="linux_alerts_title">alerte de blocare</string>
+    <string name="linux_alerts_on">activate · o notificare când un program Linux se închide cu eroare sau nu mai răspunde</string>
+    <string name="linux_alerts_off">dezactivate · nicio notificare când un program Linux se închide cu eroare</string>
 </resources>

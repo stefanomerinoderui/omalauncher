@@ -278,4 +278,13 @@
     <string name="linux_fex_rebuild">biên dịch lại</string>
     <string name="linux_fex_rootfs">đang chuẩn bị hệ thống x86_64</string>
     <string name="linux_fex_building">đang biên dịch FEX (khoảng một giờ)</string>
+    <string name="linux_alert_channel">Chương trình bị sập hoặc bị treo</string>
+    <string name="linux_alert_stopped">%1$s đã dừng đột ngột</string>
+    <string name="linux_alert_not_started">%1$s không khởi động được</string>
+    <string name="linux_alert_exit_code">mã thoát %1$d</string>
+    <string name="linux_alert_windows_crash">Một chương trình Windows bị sập trong %1$s</string>
+    <string name="linux_alert_hung">%1$s không phản hồi</string>
+    <string name="linux_alerts_title">cảnh báo sự cố</string>
+    <string name="linux_alerts_on">bật · thông báo khi một chương trình Linux bị sập hoặc không phản hồi</string>
+    <string name="linux_alerts_off">tắt · không thông báo khi một chương trình Linux bị sập</string>
 </resources>

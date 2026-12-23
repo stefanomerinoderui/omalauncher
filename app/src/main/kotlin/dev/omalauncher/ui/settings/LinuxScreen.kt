@@ -5,6 +5,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.Runtime
 import dev.omalauncher.R
+import dev.omalauncher.linux.ProgramAlerts
 import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.LinuxState
@@ -138,6 +140,8 @@ private fun Installed(runtime: Runtime) {
     }
     Spacer(Modifier.height(8.dp))
     CpuPinningRow(runtime)
+    Spacer(Modifier.height(8.dp))
+    AlertsRow(runtime.programAlerts)
     Spacer(Modifier.height(16.dp))
     RemoveLinux(runtime::removeLinux)
 }
@@ -213,20 +217,34 @@ private fun FexRow(runtime: Runtime) {
 @Composable
 private fun CpuPinningRow(runtime: Runtime) {
     val proot = runtime.proot
-    val on = proot.cpuPinning
+    SwitchRow(R.string.linux_cpu_pinning_title, R.string.linux_cpu_pinning_on, R.string.linux_cpu_pinning_off, proot.cpuPinning, proot::changeCpuPinning)
+}
+
+@Composable
+private fun AlertsRow(alerts: ProgramAlerts) =
+    SwitchRow(R.string.linux_alerts_title, R.string.linux_alerts_on, R.string.linux_alerts_off, alerts.on, alerts::change)
+
+@Composable
+private fun SwitchRow(
+    @StringRes title: Int,
+    @StringRes onText: Int,
+    @StringRes offText: Int,
+    on: Boolean,
+    change: (Boolean) -> Unit,
+) {
     Row(Modifier.card(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            BasicText(stringResource(R.string.linux_cpu_pinning_title), style = Mono.copy(fontSize = TextSize.Item))
+            BasicText(stringResource(title), style = Mono.copy(fontSize = TextSize.Item))
             BasicText(
-                stringResource(if (on) R.string.linux_cpu_pinning_on else R.string.linux_cpu_pinning_off),
+                stringResource(if (on) onText else offText),
                 style = Mono.copy(color = if (on) Palette.green else Palette.muted, fontSize = TextSize.Small),
             )
         }
         val passed = Modifier.takesPassedKeys().passesKeys()
         if (on) {
-            BracketAction(stringResource(R.string.linux_gpu_turn_off), Palette.red, passed) { proot.changeCpuPinning(false) }
+            BracketAction(stringResource(R.string.linux_gpu_turn_off), Palette.red, passed) { change(false) }
         } else {
-            BracketAction(stringResource(R.string.linux_gpu_turn_on), Palette.accent, passed) { proot.changeCpuPinning(true) }
+            BracketAction(stringResource(R.string.linux_gpu_turn_on), Palette.accent, passed) { change(true) }
         }
     }
 }

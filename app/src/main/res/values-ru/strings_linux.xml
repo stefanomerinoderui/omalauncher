@@ -275,4 +275,13 @@
     <string name="linux_fex_rebuild">пересобрать</string>
     <string name="linux_fex_rootfs">настройка системы x86_64</string>
     <string name="linux_fex_building">сборка FEX (около часа)</string>
+    <string name="linux_alert_channel">Сбои и зависания программ</string>
+    <string name="linux_alert_stopped">%1$s: программа неожиданно закрылась</string>
+    <string name="linux_alert_not_started">%1$s: программа не запустилась</string>
+    <string name="linux_alert_exit_code">код выхода %1$d</string>
+    <string name="linux_alert_windows_crash">Сбой программы Windows: %1$s</string>
+    <string name="linux_alert_hung">%1$s не отвечает</string>
+    <string name="linux_alerts_title">уведомления о сбоях</string>
+    <string name="linux_alerts_on">вкл · уведомление, когда программа Linux падает или перестаёт отвечать</string>
+    <string name="linux_alerts_off">выкл · без уведомления, когда программа Linux падает</string>
 </resources>

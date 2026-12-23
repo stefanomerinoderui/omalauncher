@@ -330,4 +330,13 @@
     <string name="linux_fex_rebuild">przebuduj</string>
     <string name="linux_fex_rootfs">przygotowywanie systemu x86_64</string>
     <string name="linux_fex_building">kompilowanie FEX (około godziny)</string>
+    <string name="linux_alert_channel">Programy, które padły lub się zawiesiły</string>
+    <string name="linux_alert_stopped">%1$s: program nieoczekiwanie się zamknął</string>
+    <string name="linux_alert_not_started">%1$s: program się nie uruchomił</string>
+    <string name="linux_alert_exit_code">kod wyjścia %1$d</string>
+    <string name="linux_alert_windows_crash">Program Windows uległ awarii w: %1$s</string>
+    <string name="linux_alert_hung">%1$s nie odpowiada</string>
+    <string name="linux_alerts_title">alerty o awariach</string>
+    <string name="linux_alerts_on">wł. · powiadomienie, gdy program Linuksa ulegnie awarii lub przestanie odpowiadać</string>
+    <string name="linux_alerts_off">wył. · bez powiadomienia, gdy program Linuksa ulegnie awarii</string>
 </resources>

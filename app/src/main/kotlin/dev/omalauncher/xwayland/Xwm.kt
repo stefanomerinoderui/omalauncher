@@ -44,6 +44,7 @@ class Xwm(
         val serial: Int,
         val protocols: Int,
         val deleteWindow: Int,
+        val ping: Int,
         val netName: Int,
         val netState: Int,
         val netFullscreen: Int,
@@ -65,6 +66,7 @@ class Xwm(
         var title = ""
         var wmClass = ""
         var canDelete = false
+        var canPing = false
         var fixedSize = false
 
         override fun configure(
@@ -90,6 +92,12 @@ class Xwm(
                 if (canDelete) connection.send(xClientMessage(id, atoms.protocols, atoms.deleteWindow, 0)) else connection.send(xKillClient(id))
             }.onFailure { Log.w(TAG, "close $id failed", it) }
         }
+
+        override fun ping(): Boolean =
+            canPing &&
+                runCatching { connection.send(xClientMessage(id, atoms.protocols, atoms.ping, 0, id)) }
+                    .onFailure { Log.w(TAG, "ping $id failed", it) }
+                    .isSuccess
     }
 
     fun start() {
@@ -119,6 +127,7 @@ class Xwm(
             serial = connection.atom("WL_SURFACE_SERIAL"),
             protocols = connection.atom("WM_PROTOCOLS"),
             deleteWindow = connection.atom("WM_DELETE_WINDOW"),
+            ping = connection.atom("_NET_WM_PING"),
             netName = connection.atom("_NET_WM_NAME"),
             netState = connection.atom("_NET_WM_STATE"),
             netFullscreen = connection.atom("_NET_WM_STATE_FULLSCREEN"),
@@ -217,12 +226,18 @@ class Xwm(
     }
 
     private fun clientMessage(event: XEvent) {
+        if (event.u32(8) == atoms.protocols) return ponged(event)
         if (event.u32(8) != atoms.serial) return
         synchronized(server) {
             val window = windows.getOrPut(event.u32(4)) { XWindow(event.u32(4), false) }
             window.serial = (event.u32(12).toLong() and 0xffffffffL) or ((event.u32(16).toLong() and 0xffffffffL) shl 32)
             attach(window)
         }
+    }
+
+    private fun ponged(event: XEvent) {
+        val id = pongedWindow(event, atoms.ping) ?: return
+        synchronized(server) { windows[id]?.toplevel?.ponged() }
     }
 
     private fun refresh(window: XWindow) {
@@ -238,7 +253,8 @@ class Xwm(
             window.fixedSize = fixedSize
             window.title = title
             window.wmClass = wmClass
-            window.canDelete = protocols != null && (0 until protocols.count).any { protocols.u32(it) == atoms.deleteWindow }
+            window.canDelete = protocols?.contains(atoms.deleteWindow) == true
+            window.canPing = protocols?.contains(atoms.ping) == true
             window.toplevel?.describe(title, wmClass)
         }
     }
@@ -311,6 +327,13 @@ internal fun hasFixedSize(hints: XProperty): Boolean {
     val (minWidth, minHeight, maxWidth, maxHeight) = (5..8).map(hints::u32)
     return minWidth > 0 && minHeight > 0 && minWidth == maxWidth && minHeight == maxHeight
 }
+
+private fun XProperty.contains(atom: Int) = (0 until count).any { u32(it) == atom }
+
+internal fun pongedWindow(
+    event: XEvent,
+    ping: Int,
+): Int? = if (event.u32(12) == ping) event.u32(20) else null
 
 internal fun createdRect(event: XEvent) = Geometry(event.i16(12), event.i16(14), event.u16(16), event.u16(18))
 
