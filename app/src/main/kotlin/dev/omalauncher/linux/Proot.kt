@@ -40,6 +40,8 @@ class Proot(
     /** Stand-ins for /proc files Android hides from apps. */
     val procShim = ProcShim(File(filesDir, "proc"))
 
+    val routes = LinuxRoutes(context, File(filesDir, "proc-net"))
+
     @Volatile var graphicsEnv: List<String> = SOFTWARE_ENV
 
     @Volatile var foreignRunner: String? = null
@@ -205,7 +207,7 @@ class Proot(
                 "-b", "/proc",
                 "-b", "${sysDir.path}:/sys",
                 "-b", "/sys/devices/system/cpu",
-            ) + (if (cjkFont.isFile) listOf("-b", "${cjkFont.path}:$GUEST_CJK_FONT") else emptyList()) +
+            ) + routes.binds.flatMap { (guest, host) -> listOf("-b", "${host.path}:$guest") } + (if (cjkFont.isFile) listOf("-b", "${cjkFont.path}:$GUEST_CJK_FONT") else emptyList()) +
             binds.flatMap { (guest, host) -> listOf("-b", "${host.path}:$guest") } +
             listOf(
                 "-w", GUEST_HOME,

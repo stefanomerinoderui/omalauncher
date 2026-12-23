@@ -520,6 +520,7 @@ class Runtime(
                 openBridge.start()
                 phoneBridge.start()
                 dns.start()
+                proot.routes.start()
             }
         } else {
             terminalFont.write()
