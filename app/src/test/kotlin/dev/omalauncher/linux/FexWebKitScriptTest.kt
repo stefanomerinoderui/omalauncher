@@ -69,7 +69,7 @@ class FexWebKitScriptTest {
                     environment()["FEXWEBKIT_SYSTEM"] = system.path
                     environment()["GDK_GL"] = "disable"
                     environment()["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
-                    environment().remove("FEX_THUNKCONFIG")
+                    for (name in listOf("FEX_THUNKCONFIG", "FEXWEBKIT_GL", "VK_DRIVER_FILES", "VK_ICD_FILENAMES")) environment().remove(name)
                     environment().putAll(env)
                 }.redirectErrorStream(true)
                 .start()
@@ -104,6 +104,40 @@ class FexWebKitScriptTest {
         run("app")
         val p = ProcessBuilder(helper("WebKitNetworkProcess").path, "4", "58").apply { environment()["WEBKIT_NATIVE_GL"] = "llvmpipe" }.start()
         assertEquals("WebKitNetworkProcess 4 58 llvmpipe\n", p.inputStream.bufferedReader().readText())
+    }
+
+    @Test fun pagesAreDrawnOnTheGpuOnlyWithPanVk() {
+        installWebKit(rootfs, "2.54.5-1", "x86")
+        installWebKit(system, "2.54.5-1", "arm")
+        val panvk = GpuDrivers.of(GpuKind.MALI).icdPath
+
+        fun gl(vararg env: Pair<String, String>) = run("app", env = mapOf(*env)).env["WEBKIT_NATIVE_GL"]
+        assertEquals("gpu", gl("VK_DRIVER_FILES" to panvk))
+        assertEquals("gpu", gl("VK_ICD_FILENAMES" to panvk))
+        assertEquals("llvmpipe", gl("VK_DRIVER_FILES" to GpuDrivers.of(GpuKind.TURNIP).icdPath))
+        assertEquals("llvmpipe", gl("VK_DRIVER_FILES" to panvk, "FEXWEBKIT_GL" to "llvmpipe"))
+    }
+
+    @Test fun onlyTheNativeHelpersGetTheGpuDriversWorkaround() {
+        installWebKit(rootfs, "2.54.5-1", "x86")
+        installWebKit(system, "2.54.5-1", "arm")
+        for (name in HELPERS) executable(File(system, "usr/lib/webkit2gtk-4.1/$name"), "#!/bin/sh\necho \"\$GALLIUM_DRIVER \$PANVK_DEBUG\"\n")
+        val r = run("app", env = mapOf("FEXWEBKIT_GL" to "gpu"))
+        assertEquals("gpu", r.env["WEBKIT_NATIVE_GL"])
+        assertFalse("PANVK_DEBUG" in r.env)
+
+        fun panvkDebug(debug: String?) =
+            ProcessBuilder(helper("WebKitWebProcess").path)
+                .apply {
+                    environment()["WEBKIT_NATIVE_GL"] = "gpu"
+                    environment().remove("PANVK_DEBUG")
+                    if (debug != null) environment()["PANVK_DEBUG"] = debug
+                }.start()
+                .inputStream
+                .bufferedReader()
+                .readText()
+        assertEquals("zink force_simultaneous\n", panvkDebug(null))
+        assertEquals("zink startup,force_simultaneous\n", panvkDebug("startup"))
     }
 
     @Test fun theHookStartsTheX86HelperWithoutFexwebkit() {
