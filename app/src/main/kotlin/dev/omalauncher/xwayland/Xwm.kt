@@ -65,6 +65,7 @@ class Xwm(
         var title = ""
         var wmClass = ""
         var canDelete = false
+        var fixedSize = false
 
         override fun configure(
             width: Int,
@@ -74,7 +75,11 @@ class Xwm(
         ) {
             if (active) lastActive = this
             runCatching {
-                connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, width, height))
+                if (fixedSize && !fullscreen) {
+                    connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y, 0, 0))
+                } else {
+                    connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, width, height))
+                }
                 val state = if (fullscreen) byteArrayOf(atoms.netFullscreen.toByte(), (atoms.netFullscreen shr 8).toByte(), (atoms.netFullscreen shr 16).toByte(), (atoms.netFullscreen shr 24).toByte()) else ByteArray(0)
                 connection.send(xChangeProperty(id, atoms.netState, ATOM_ATOM, 32, state))
             }.onFailure { Log.w(TAG, "configure $id failed", it) }
@@ -227,8 +232,10 @@ class Xwm(
         val wmClass = connection.property(window.id, atoms.wmClass, PROPERTY_SIZE)?.text()?.split('\u0000')?.filter { it.isNotEmpty() }?.lastOrNull().orEmpty()
         val protocols = connection.property(window.id, atoms.protocols, PROPERTY_SIZE)
         val transientFor = connection.property(window.id, ATOM_WM_TRANSIENT_FOR)?.takeIf { it.count > 0 }?.u32(0) ?: 0
+        val fixedSize = connection.property(window.id, ATOM_WM_NORMAL_HINTS)?.let(::hasFixedSize) ?: false
         synchronized(server) {
             window.transientFor = transientFor
+            window.fixedSize = fixedSize
             window.title = title
             window.wmClass = wmClass
             window.canDelete = protocols != null && (0 until protocols.count).any { protocols.u32(it) == atoms.deleteWindow }
@@ -289,8 +296,20 @@ class Xwm(
 
     private companion object {
         const val ATOM_WM_NAME = 39
+        const val ATOM_WM_NORMAL_HINTS = 40
         const val ATOM_WM_TRANSIENT_FOR = 68
     }
+}
+
+private const val HINT_MIN_SIZE = 0x10
+private const val HINT_MAX_SIZE = 0x20
+
+internal fun hasFixedSize(hints: XProperty): Boolean {
+    if (hints.format != 32 || hints.count < 9) return false
+    val limits = HINT_MIN_SIZE or HINT_MAX_SIZE
+    if (hints.u32(0) and limits != limits) return false
+    val (minWidth, minHeight, maxWidth, maxHeight) = (5..8).map(hints::u32)
+    return minWidth > 0 && minHeight > 0 && minWidth == maxWidth && minHeight == maxHeight
 }
 
 internal fun createdRect(event: XEvent) = Geometry(event.i16(12), event.i16(14), event.u16(16), event.u16(18))
