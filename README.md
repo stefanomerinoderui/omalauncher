@@ -1,5 +1,9 @@
 # Omalauncher
 
+> [!IMPORTANT]
+> This is an experimental branch. It will not be merged directly: all of its
+> changes will be split by feature into separate branches.
+
 An Android home screen with the look of [Omarchy](https://omarchy.org), and an
 optional Arch Linux ARM system next to your phone apps. Omalauncher runs the
 system under proot, without root, and is its Wayland compositor: every Linux
