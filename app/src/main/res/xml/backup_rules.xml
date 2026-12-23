@@ -13,6 +13,7 @@
     <exclude domain="file" path="xdg" />
     <exclude domain="file" path="sys" />
     <exclude domain="file" path="proc" />
+    <exclude domain="file" path="proc-net" />
     <exclude domain="file" path="keymap.xkb" />
     <exclude domain="file" path="bwrap-shim" />
     <exclude domain="file" path="rootfs-steps.json" />

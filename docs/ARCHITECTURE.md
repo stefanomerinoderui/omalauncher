@@ -538,6 +538,9 @@ they cover, in `owl/src/test` or `app/src/test`.
   window gets its app id. The long-press menu words (`landscape`, `portrait`,
   `autorotate`, `fullscreen`, `windowed`) come from `AppHit.Linux.actionWords`, and the stock
   drawer and strip name them in `strings`.
+- **The network Linux sees**: `linux/LinuxDns.kt` writes `resolv.conf` and `linux/LinuxRoutes.kt`
+  the `/proc/net/route` and `ipv6_route` that Android hides from apps, both from the phone's
+  default network. Wine tells Windows programs there is no internet when it finds no gateway there.
 - **An `omalauncher` command** (the guest's way to the phone): the script
   `assets/omalauncher.sh` (its usage text and the argument check in its last
   `case`), the answer in `linux/PhoneCommands.kt`, or in
