@@ -277,8 +277,15 @@ compositing off. Frames reach the x86_64 UI process through shared memory
 (`WEBKIT_DMABUF_RENDERER_FORCE_SHM`). WebKit composites only when GTK gets a GL context, so
 the UI process has the RootFS's Mesa and no Wayland thunk; programs the app starts inherit
 that `FEX_THUNKCONFIG`, and a game that needs the thunk has to set its own. The native side
-composites with llvmpipe. `FEXWEBKIT_GL=gpu` uses zink, but PanVK faults on real pages
-(https://github.com/zenithblue-oss/panvk-kbase-android/issues/73).
+draws on the GPU with zink when the driver is PanVK, and with llvmpipe otherwise (Turnip is
+untested); `FEXWEBKIT_GL=gpu` or `llvmpipe` picks one.
+
+PanVK loses the GPU on real pages (`CSF group 0 fatal error`, exception 0xc1, then `DEVICE LOST`)
+and the window freezes: plain text or boxes with a border are enough
+(https://github.com/zenithblue-oss/panvk-kbase-android/issues/73). `PANVK_DEBUG=force_simultaneous`
+avoids it, so the scripts set it, for the native processes only: games started by the app don't get
+it. ANGLE instead of zink hits the same fault. If a page freezes, look for those words in
+`adb logcat` and compare with `FEXWEBKIT_GL=llvmpipe`.
 
 `linux/Gpu.kt` only switches guest apps to the GPU (`Proot.graphicsEnv`)
 after a check passes (vulkaninfo finds PanVK or Turnip, eglinfo gets zink),

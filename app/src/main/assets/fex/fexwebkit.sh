@@ -37,6 +37,7 @@ case "\${WEBKIT_NATIVE_GL:-}" in
     unset LIBGL_ALWAYS_SOFTWARE
     export GALLIUM_DRIVER=zink MESA_LOADER_DRIVER_OVERRIDE=zink WEBKIT_USE_SKIA_FOR_COMPOSITION=1
     export __EGL_VENDOR_LIBRARY_FILENAMES="\$WEBKIT_NATIVE_EGL_VENDOR" LIBGL_DRIVERS_PATH="\$WEBKIT_NATIVE_GL_DRIVERS"
+    export PANVK_DEBUG="\${PANVK_DEBUG:+\$PANVK_DEBUG,}force_simultaneous"
     ;;
   *)
     exec "\$0.x86" "\$@"
@@ -44,6 +45,13 @@ case "\${WEBKIT_NATIVE_GL:-}" in
 esac
 exec "$NATIVE/\${0##*/}" "\$@"
 HOOK
+}
+
+default_gl() {
+  case "${VK_DRIVER_FILES:-${VK_ICD_FILENAMES:-}}" in
+    */panfrost_icd.*) echo gpu ;;
+    *) echo llvmpipe ;;
+  esac
 }
 
 use_native() {
@@ -69,7 +77,7 @@ fi
 unset LD_PRELOAD WEBKIT_NATIVE_GL WEBKIT_DISABLE_COMPOSITING_MODE WEBKIT_DISABLE_DMABUF_RENDERER GDK_GL
 if [ "$x86" = "$native" ]; then
   use_native
-  export WEBKIT_NATIVE_GL="${FEXWEBKIT_GL:-llvmpipe}" WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+  export WEBKIT_NATIVE_GL="${FEXWEBKIT_GL:-$(default_gl)}" WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
   export WEBKIT_NATIVE_EGL_VENDOR="${__EGL_VENDOR_LIBRARY_FILENAMES:-}" WEBKIT_NATIVE_GL_DRIVERS="${LIBGL_DRIVERS_PATH:-}"
 else
   echo "fexwebkit: slower without the same $PACKAGE on both sides: x86_64 has $x86, this system has ${native:-none} (pacman -S $PACKAGE)" >&2

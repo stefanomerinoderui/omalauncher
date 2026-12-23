@@ -72,8 +72,8 @@ This is the handoff for whoever continues. Where this file and the code disagree
   animated page against 4. `GDK_GL=disable`, `WEBKIT_DISABLE_DMABUF_RENDERER=1` or FEX's Wayland thunk in the UI
   process each turn compositing off without an error. `WEBKIT_EXEC_PATH` is ignored.
 - `FEXWEBKIT_GL=gpu` (zink on panvk) ran the test page at 60 fps but faults on Epic's pages (`CSF group 0 fatal
-  error`, exception 0xc1) and freezes the UI: https://github.com/zenithblue-oss/panvk-kbase-android/issues/73. No
-  panvk or zink setting tried avoids it.
+  error`, exception 0xc1) and freezes the UI: https://github.com/zenithblue-oss/panvk-kbase-android/issues/73. `PANVK_DEBUG=force_simultaneous`
+  avoids it (2026-12-23), and `fexwebkit` sets it and uses the GPU by default on PanVK. ANGLE instead of zink hits the same fault.
 - FEX's EGL thunk is a stub (no `eglGetPlatformDisplay`, no `eglGetProcAddress`, no entry in `ThunksDB.json`).
 - `dev.sh exec` with a multi-line command runs it but reports "it didn't start": pass one line. One of several KB never
   runs: `adb push` a script and copy it to `files/tmp` with `run-as`.
