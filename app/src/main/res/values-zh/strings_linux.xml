@@ -242,6 +242,15 @@
     <string name="linux_fex_rebuild">重新编译</string>
     <string name="linux_fex_rootfs">正在设置 x86_64 系统</string>
     <string name="linux_fex_building">正在编译 FEX（约一小时）</string>
+    <string name="linux_alert_channel">崩溃和无响应的程序</string>
+    <string name="linux_alert_stopped">%1$s 意外停止</string>
+    <string name="linux_alert_not_started">%1$s 未能启动</string>
+    <string name="linux_alert_exit_code">退出代码 %1$d</string>
+    <string name="linux_alert_windows_crash">%1$s 中有 Windows 程序崩溃</string>
+    <string name="linux_alert_hung">%1$s 没有响应</string>
+    <string name="linux_alerts_title">崩溃提醒</string>
+    <string name="linux_alerts_on">已开启 · Linux 程序崩溃或无响应时发送通知</string>
+    <string name="linux_alerts_off">已关闭 · Linux 程序崩溃时不通知</string>
 
     <string name="settings_system_updating">正在更新系统：%1$s…</string>
     <string name="settings_system_update_failed">系统更新没有完成</string>

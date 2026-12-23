@@ -268,5 +268,14 @@
     <string name="linux_fex_rebuild">neu bauen</string>
     <string name="linux_fex_rootfs">richte das x86_64-system ein</string>
     <string name="linux_fex_building">baue FEX (etwa eine stunde)</string>
+    <string name="linux_alert_channel">Abgestürzte und hängende Programme</string>
+    <string name="linux_alert_stopped">%1$s wurde unerwartet beendet</string>
+    <string name="linux_alert_not_started">%1$s ist nicht gestartet</string>
+    <string name="linux_alert_exit_code">exit-code %1$d</string>
+    <string name="linux_alert_windows_crash">Ein Windows-Programm in %1$s ist abgestürzt</string>
+    <string name="linux_alert_hung">%1$s reagiert nicht</string>
+    <string name="linux_alerts_title">absturzmeldungen</string>
+    <string name="linux_alerts_on">an · eine benachrichtigung, wenn ein Linux-programm abstürzt oder nicht mehr reagiert</string>
+    <string name="linux_alerts_off">aus · keine benachrichtigung, wenn ein Linux-programm abstürzt</string>
     <string name="linux_error_not_verified">kann nicht bestätigen, dass der download von Arch Linux ARM kommt, darum wurde er nicht entpackt</string>
 </resources>

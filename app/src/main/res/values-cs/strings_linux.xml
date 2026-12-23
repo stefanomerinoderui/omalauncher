@@ -259,5 +259,14 @@
     <string name="linux_fex_rebuild">znovu sestavit</string>
     <string name="linux_fex_rootfs">příprava systému x86_64</string>
     <string name="linux_fex_building">sestavování FEX (asi hodinu)</string>
+    <string name="linux_alert_channel">Spadlé a zamrzlé programy</string>
+    <string name="linux_alert_stopped">%1$s neočekávaně skončil</string>
+    <string name="linux_alert_not_started">%1$s se nespustil</string>
+    <string name="linux_alert_exit_code">návratový kód %1$d</string>
+    <string name="linux_alert_windows_crash">V %1$s spadl program pro Windows</string>
+    <string name="linux_alert_hung">%1$s neodpovídá</string>
+    <string name="linux_alerts_title">upozornění na pády</string>
+    <string name="linux_alerts_on">zapnuto · oznámení, když linuxový program spadne nebo přestane odpovídat</string>
+    <string name="linux_alerts_off">vypnuto · žádné oznámení, když linuxový program spadne</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

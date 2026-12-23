@@ -340,5 +340,14 @@
     <string name="linux_fex_rebuild">إعادة البناء</string>
     <string name="linux_fex_rootfs">إعداد نظام x86_64</string>
     <string name="linux_fex_building">بناء FEX (نحو ساعة)</string>
+    <string name="linux_alert_channel">البرامج المتعطلة والمتوقفة عن الاستجابة</string>
+    <string name="linux_alert_stopped">توقف %1$s بشكل غير متوقع</string>
+    <string name="linux_alert_not_started">لم يبدأ %1$s</string>
+    <string name="linux_alert_exit_code">رمز الخروج %1$d</string>
+    <string name="linux_alert_windows_crash">تعطل أحد برامج Windows في %1$s</string>
+    <string name="linux_alert_hung">%1$s لا يستجيب</string>
+    <string name="linux_alerts_title">تنبيهات الأعطال</string>
+    <string name="linux_alerts_on">مفعّل · إشعار عند تعطل برنامج Linux أو توقفه عن الاستجابة</string>
+    <string name="linux_alerts_off">غير مفعّل · بلا إشعار عند تعطل برنامج Linux</string>
     <string name="linux_error_not_verified">تعذر التأكد من أن التنزيل صادر عن ⁨Arch Linux ARM⁩، لذلك لم يُفك ضغطه</string>
 </resources>

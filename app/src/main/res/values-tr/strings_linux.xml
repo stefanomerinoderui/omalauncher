@@ -264,5 +264,14 @@
     <string name="linux_fex_rebuild">yeniden derle</string>
     <string name="linux_fex_rootfs">x86_64 sistemi hazırlanıyor</string>
     <string name="linux_fex_building">FEX derleniyor (yaklaşık bir saat)</string>
+    <string name="linux_alert_channel">Çöken ve donan programlar</string>
+    <string name="linux_alert_stopped">%1$s beklenmedik şekilde kapandı</string>
+    <string name="linux_alert_not_started">%1$s başlamadı</string>
+    <string name="linux_alert_exit_code">çıkış kodu %1$d</string>
+    <string name="linux_alert_windows_crash">%1$s içinde bir Windows programı çöktü</string>
+    <string name="linux_alert_hung">%1$s yanıt vermiyor</string>
+    <string name="linux_alerts_title">çökme uyarıları</string>
+    <string name="linux_alerts_on">açık · bir Linux programı çöktüğünde veya yanıt vermediğinde bildirim</string>
+    <string name="linux_alerts_off">kapalı · bir Linux programı çöktüğünde bildirim yok</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

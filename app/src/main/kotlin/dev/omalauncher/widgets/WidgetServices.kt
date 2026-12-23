@@ -805,7 +805,7 @@ class WidgetServices(
         title: String,
         text: String?,
     ) {
-        if (!context.postNotification(NOTIFY_CHANNEL, context.getString(R.string.widgets_notify_channel), title, text)) {
+        if (context.postNotification(NOTIFY_CHANNEL, context.getString(R.string.widgets_notify_channel), title, text) == null) {
             Log.w("widgets", "notify: notifications are off for the launcher")
         }
     }

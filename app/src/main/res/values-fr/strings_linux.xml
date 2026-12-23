@@ -269,5 +269,14 @@
     <string name="linux_fex_rebuild">recompiler</string>
     <string name="linux_fex_rootfs">préparation du système x86_64</string>
     <string name="linux_fex_building">compilation de FEX (environ une heure)</string>
+    <string name="linux_alert_channel">Programmes plantés ou bloqués</string>
+    <string name="linux_alert_stopped">%1$s s\'est arrêté de façon inattendue</string>
+    <string name="linux_alert_not_started">%1$s n\'a pas démarré</string>
+    <string name="linux_alert_exit_code">code de sortie %1$d</string>
+    <string name="linux_alert_windows_crash">Un programme Windows a planté dans %1$s</string>
+    <string name="linux_alert_hung">%1$s ne répond pas</string>
+    <string name="linux_alerts_title">alertes de plantage</string>
+    <string name="linux_alerts_on">activées · une notification quand un programme Linux plante ou ne répond plus</string>
+    <string name="linux_alerts_off">désactivées · aucune notification quand un programme Linux plante</string>
     <string name="linux_error_not_verified">impossible de confirmer que le téléchargement vient d’Arch Linux ARM, il n’a donc pas été décompressé</string>
 </resources>

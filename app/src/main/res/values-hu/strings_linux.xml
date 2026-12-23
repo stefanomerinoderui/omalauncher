@@ -249,5 +249,14 @@
     <string name="linux_fex_rebuild">újrafordítás</string>
     <string name="linux_fex_rootfs">az x86_64 rendszer előkészítése</string>
     <string name="linux_fex_building">a FEX fordítása (nagyjából egy óra)</string>
+    <string name="linux_alert_channel">Összeomlott és lefagyott programok</string>
+    <string name="linux_alert_stopped">%1$s váratlanul leállt</string>
+    <string name="linux_alert_not_started">%1$s nem indult el</string>
+    <string name="linux_alert_exit_code">kilépési kód: %1$d</string>
+    <string name="linux_alert_windows_crash">Összeomlott egy Windows-program itt: %1$s</string>
+    <string name="linux_alert_hung">%1$s nem válaszol</string>
+    <string name="linux_alerts_title">összeomlási értesítések</string>
+    <string name="linux_alerts_on">be · értesítés, ha egy Linux-program összeomlik vagy nem válaszol</string>
+    <string name="linux_alerts_off">ki · nincs értesítés, ha egy Linux-program összeomlik</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

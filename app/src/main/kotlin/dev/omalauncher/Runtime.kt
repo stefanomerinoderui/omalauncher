@@ -74,6 +74,7 @@ import dev.omalauncher.ui.home.TerminalTiles
 import dev.omalauncher.ui.terminal.FontFilesCache
 import dev.omalauncher.ui.terminal.TerminalWindows
 import dev.omalauncher.terminal.TerminalLibrary
+import dev.omalauncher.wayland.HungWindows
 import dev.omalauncher.ui.WindowManager
 import dev.omalauncher.ui.ShortcutLooks
 import dev.omalauncher.upgrade.Provisioner
@@ -120,6 +121,8 @@ import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.Fex
 import dev.omalauncher.linux.GamepadBridge
+import dev.omalauncher.linux.ProgramAlerts
+import dev.omalauncher.linux.ProgramProblem
 import dev.omalauncher.xwayland.XwaylandSession
 import dev.omalauncher.theme.LauncherStyle
 
@@ -219,6 +222,7 @@ class Runtime(
     val gitHubStars = dev.omalauncher.net.GitHubStars(context)
     val hallOfFame = dev.omalauncher.ui.settings.HallOfFamePosts(context)
     val gpu = Gpu(context, proot, pacman)
+    val programAlerts = ProgramAlerts(context)
     val fex = Fex(context, proot, pacman, onInstalled = { provisioner.sync() })
 
     private val dns = LinuxDns(context, proot.rootfs)
@@ -733,15 +737,27 @@ class Runtime(
             delay(LaunchTracker.OPENING_MS)
             launchTracker.expire(app.id, stamp)
         }
-        start(app.exec, keepChildren = true, env = if (linuxApps.displayOf(app).game) GAME_ENV else emptyList()) {}
+        start(app.exec, keepChildren = true, env = if (linuxApps.displayOf(app).game) GAME_ENV else emptyList(), watch = LaunchWatch(app.name) { !launchTracker.opening(app.id, hasWindow = false) })
     }
 
     val launchTracker = LaunchTracker()
+
+    private val hungWindows = HungWindows<XdgToplevel>({ programAlerts.hung(it, displayName(it.appId, it.title)) }, programAlerts::recovered)
+
+    private suspend fun watchForHungWindows() =
+        snapshotFlow { programAlerts.on && wm.appWindows.isNotEmpty() }.collectLatest { watching ->
+            while (watching) {
+                hungWindows.check(wm.appWindows) { it.renderer?.showing == true }
+                delay(HungWindows.CHECK_EVERY_MS)
+            }
+            hungWindows.check(emptyList()) { false }
+        }
 
     init {
         scope.launch {
             snapshotFlow { linuxApps.apps.filter { windowOf(it) != null }.map { it.id } }.collect { ids -> ids.forEach(launchTracker::windowSeen) }
         }
+        scope.launch { watchForHungWindows() }
     }
 
     fun windowOf(app: LinuxApp) = wm.appWindows.firstOrNull { (it.appId.isNotEmpty() && app.matches(it.appId)) || it.title.equals(app.name, ignoreCase = true) }
@@ -836,13 +852,37 @@ class Runtime(
     ) = start(command, keepChildren = false, onExit = onExit)
 
     /** Some apps' commands only start the app and exit. */
-    fun launchApp(command: String) = start(command, keepChildren = true) {}
+    fun launchApp(command: String) {
+        val name = linuxApps.apps.firstOrNull { it.exec == command }?.name ?: LogText.command(command)
+        start(command, keepChildren = true, watch = LaunchWatch(name) { true })
+    }
+
+    private inner class LaunchWatch(
+        private val name: String,
+        private val windowSeen: () -> Boolean,
+    ) {
+        private var crashed = false
+
+        fun line(text: String) {
+            if (crashed) return
+            val problem = ProgramProblem.ofOutput(text) ?: return
+            crashed = true
+            report { problem }
+        }
+
+        fun ended(code: Int) = report { ProgramProblem.ofExit(code, windowSeen()) }
+
+        private fun report(problem: () -> ProgramProblem?) {
+            scope.launch { if (linux && !linuxStopped) problem()?.let { programAlerts.report(name, it) } }
+        }
+    }
 
     private fun start(
         command: String,
         keepChildren: Boolean,
         env: List<String> = emptyList(),
-        onExit: () -> Unit,
+        watch: LaunchWatch? = null,
+        onExit: () -> Unit = {},
     ) {
         if (!linux) {
             openSettings(SettingsPage.Linux)
@@ -857,10 +897,12 @@ class Runtime(
                 runCatching {
                     proot.run(env.joinToString("") { "export ${shellQuote(it)}; " } + "exec $command", keepChildren) {
                         lines++
+                        watch?.line(it)
                         if (BuildConfig.DEBUG) Log.i(TAG, "[${command.take(24)}] $it")
                     }
                 }.getOrElse { -1 }
             Log.i(TAG, "exited $code: $name, $lines lines of output")
+            watch?.ended(code)
             onExit()
         }
     }

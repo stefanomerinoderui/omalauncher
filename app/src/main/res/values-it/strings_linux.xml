@@ -251,6 +251,15 @@
     <string name="linux_fex_rebuild">ricompila</string>
     <string name="linux_fex_rootfs">preparazione del sistema x86_64</string>
     <string name="linux_fex_building">compilazione di FEX (circa un\'ora)</string>
+    <string name="linux_alert_channel">Programmi bloccati o chiusi per errore</string>
+    <string name="linux_alert_stopped">%1$s si è chiuso in modo imprevisto</string>
+    <string name="linux_alert_not_started">%1$s non si è avviato</string>
+    <string name="linux_alert_exit_code">codice di uscita %1$d</string>
+    <string name="linux_alert_windows_crash">Un programma Windows è andato in crash in %1$s</string>
+    <string name="linux_alert_hung">%1$s non risponde</string>
+    <string name="linux_alerts_title">avvisi di crash</string>
+    <string name="linux_alerts_on">attivi · una notifica quando un programma Linux va in crash o non risponde</string>
+    <string name="linux_alerts_off">disattivati · nessuna notifica quando un programma Linux va in crash</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

@@ -18,6 +18,14 @@ class XdgWmBase(
 ) : Resource(client, id, version) {
     override val iface = "xdg_wm_base"
 
+    private val pinged = HashMap<Int, XdgToplevel>()
+
+    fun ping(window: XdgToplevel) {
+        val serial = client.server.nextSerial()
+        pinged[serial] = window
+        send(event(0).uint(serial))
+    }
+
     override fun request(
         opcode: Int,
         args: Args,
@@ -28,9 +36,9 @@ class XdgWmBase(
             2 -> {
                 val newId = args.newId()
                 val surface = client.get<Surface>(args.obj()) ?: return
-                client.register(XdgSurface(client, newId, version, surface))
+                client.register(XdgSurface(client, newId, version, surface, this))
             }
-            3 -> Unit // pong
+            3 -> pinged.remove(args.uint())?.ponged()
         }
     }
 }
@@ -106,6 +114,7 @@ class XdgSurface(
     id: Int,
     version: Int,
     val surface: Surface,
+    val wmBase: XdgWmBase? = null,
 ) : Resource(client, id, version),
     SurfaceRole {
     override val iface = "xdg_surface"
@@ -183,6 +192,8 @@ interface ExternalToplevel {
     )
 
     fun close()
+
+    fun ping(): Boolean
 }
 
 class XdgToplevel(
@@ -190,8 +201,30 @@ class XdgToplevel(
     id: Int,
     version: Int,
     val xdg: XdgSurface,
-) : Resource(client, id, version) {
+) : Resource(client, id, version),
+    Pingable {
     override val iface = "xdg_toplevel"
+
+    @Volatile
+    override var awaitingPong = false
+        private set
+
+    override fun ping() {
+        synchronized(client.server) {
+            val external = external
+            if (external != null) {
+                awaitingPong = external.ping()
+            } else {
+                val wmBase = xdg.wmBase ?: return
+                awaitingPong = true
+                wmBase.ping(this)
+            }
+        }
+    }
+
+    fun ponged() {
+        awaitingPong = false
+    }
 
     var title by mutableStateOf("")
         private set

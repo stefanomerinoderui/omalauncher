@@ -274,5 +274,14 @@
     <string name="linux_fex_rebuild">перезібрати</string>
     <string name="linux_fex_rootfs">налаштування системи x86_64</string>
     <string name="linux_fex_building">збирання FEX (близько години)</string>
+    <string name="linux_alert_channel">Збої та зависання програм</string>
+    <string name="linux_alert_stopped">%1$s: програма неочікувано закрилася</string>
+    <string name="linux_alert_not_started">%1$s: програма не запустилася</string>
+    <string name="linux_alert_exit_code">код виходу %1$d</string>
+    <string name="linux_alert_windows_crash">Збій програми Windows: %1$s</string>
+    <string name="linux_alert_hung">%1$s не відповідає</string>
+    <string name="linux_alerts_title">сповіщення про збої</string>
+    <string name="linux_alerts_on">увімк · сповіщення, коли програма Linux падає або перестає відповідати</string>
+    <string name="linux_alerts_off">вимк · без сповіщення, коли програма Linux падає</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

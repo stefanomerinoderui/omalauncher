@@ -226,6 +226,15 @@
     <string name="linux_fex_rebuild">สร้างใหม่</string>
     <string name="linux_fex_rootfs">กำลังตั้งค่าระบบ x86_64</string>
     <string name="linux_fex_building">กำลังสร้าง FEX (ประมาณหนึ่งชั่วโมง)</string>
+    <string name="linux_alert_channel">โปรแกรมที่ขัดข้องหรือค้าง</string>
+    <string name="linux_alert_stopped">%1$s หยุดทำงานโดยไม่คาดคิด</string>
+    <string name="linux_alert_not_started">%1$s ไม่เริ่มทำงาน</string>
+    <string name="linux_alert_exit_code">รหัสออก %1$d</string>
+    <string name="linux_alert_windows_crash">โปรแกรม Windows ขัดข้องใน %1$s</string>
+    <string name="linux_alert_hung">%1$s ไม่ตอบสนอง</string>
+    <string name="linux_alerts_title">แจ้งเตือนโปรแกรมขัดข้อง</string>
+    <string name="linux_alerts_on">เปิด · แจ้งเตือนเมื่อโปรแกรม Linux ขัดข้องหรือไม่ตอบสนอง</string>
+    <string name="linux_alerts_off">ปิด · ไม่แจ้งเตือนเมื่อโปรแกรม Linux ขัดข้อง</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>

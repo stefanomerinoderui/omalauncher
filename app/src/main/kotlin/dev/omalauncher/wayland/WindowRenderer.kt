@@ -161,7 +161,11 @@ class WindowRenderer(
     private val frameRequested = AtomicBoolean(false)
 
     private val lock = ReentrantLock()
+
+    @Volatile
     private var native = 0L
+    val showing get() = native != 0L
+
     private var width = 0
     private var height = 0
     private var bufferWidth = 0

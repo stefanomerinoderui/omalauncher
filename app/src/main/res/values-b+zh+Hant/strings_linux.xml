@@ -259,5 +259,14 @@
     <string name="linux_fex_rebuild">重新編譯</string>
     <string name="linux_fex_rootfs">正在設定 x86_64 系統</string>
     <string name="linux_fex_building">正在編譯 FEX（約一小時）</string>
+    <string name="linux_alert_channel">當機和沒有回應的程式</string>
+    <string name="linux_alert_stopped">%1$s 意外停止</string>
+    <string name="linux_alert_not_started">%1$s 未能啟動</string>
+    <string name="linux_alert_exit_code">結束代碼 %1$d</string>
+    <string name="linux_alert_windows_crash">%1$s 中有 Windows 程式當機</string>
+    <string name="linux_alert_hung">%1$s 沒有回應</string>
+    <string name="linux_alerts_title">當機提醒</string>
+    <string name="linux_alerts_on">已開啟 · Linux 程式當機或沒有回應時傳送通知</string>
+    <string name="linux_alerts_off">已關閉 · Linux 程式當機時不通知</string>
     <string name="linux_error_not_verified">無法確認下載的檔案來自 Arch Linux ARM，因此沒有解壓縮</string>
 </resources>
