@@ -1,0 +1,82 @@
+Listing a directory checks its symbolic links without walking a path for each
+
+link2symlink reads every symbolic link of a listing, to tell the ones that stand
+for hard links, by its full path. A Wine prefix has directories with hundreds of
+links 15 levels deep: 13 ms for a listing of 529 links on a Mali-G720 phone, with
+every other program of that proot waiting. Steam lists each directory on the path
+of every file it installs, so this decided how fast it installs. The links are now read
+from the opened directory, and only the ones that name an intermediate get the
+full check.
+
+--- a/src/extension/link2symlink/link2symlink.c
++++ b/src/extension/link2symlink/link2symlink.c
+@@ -1888,6 +1888,26 @@
+ }
+ 
+ /**
++ * Tell whether the symbolic link @name in @dir_fd can't be a faked hard
++ * link: its content doesn't name an intermediate, c.f.
++ * read_faked_hard_link().  Unlike the latter, no path is walked.
++ */
++static bool is_plain_symlink(int dir_fd, const char *name)
++{
++	char target[PATH_MAX];
++	const char *target_name;
++	ssize_t size;
++
++	size = readlinkat(dir_fd, name, target, sizeof(target));
++	if (size < 0 || size >= (ssize_t) sizeof(target))
++		return false;
++	target[size] = '\0';
++
++	target_name = strrchr(target, '/');
++	return target_name == NULL || strncmp(target_name + 1, PREFIX, strlen(PREFIX)) != 0;
++}
++
++/**
+  * Rewrite the listing the getdents(2) or getdents64(2) @tracee has just
+  * performed:
+  *
+@@ -1930,6 +1950,7 @@
+ 	const char *name;
+ 	char *buffer;
+ 	word_t address;
++	int dir_fd = -1;
+ 	int status;
+ 	int fd;
+ 
+@@ -1998,7 +2019,8 @@
+ 
+ 		/* Only names of this extension, and symbolic links: most
+ 		 * entries are neither, and need no syscall at all.  */
+-		if (type == DT_LNK || strncmp(name, PREFIX, strlen(PREFIX)) == 0) {
++		const bool internal_name = strncmp(name, PREFIX, strlen(PREFIX)) == 0;
++		if (internal_name || type == DT_LNK) {
+ 			if (!directory_known) {
+ 				status = readlink_proc_pid_fd(tracee->pid, fd, directory);
+ 				if (status < 0 || directory[0] != '/')
+@@ -2006,9 +2028,13 @@
+ 				if (strcmp(directory, "/") == 0)
+ 					directory[0] = '\0';
+ 				directory_known = true;
++				dir_fd = open(directory[0] != '\0' ? directory : "/",
++					      O_PATH | O_DIRECTORY | O_CLOEXEC);
+ 			}
+ 
+-			status = snprintf(path, PATH_MAX, "%s/%s", directory, name);
++			status = !internal_name && dir_fd >= 0 && is_plain_symlink(dir_fd, name)
++				? -1
++				: snprintf(path, PATH_MAX, "%s/%s", directory, name);
+ 			if (status >= 0 && status < PATH_MAX) {
+ 				if (is_internal_file(path, type))
+ 					left_out = true;
+@@ -2041,6 +2067,9 @@
+ 		kept += reclen;
+ 	}
+ 
++	if (dir_fd >= 0)
++		close(dir_fd);
++
+ 	/* Whatever couldn't be parsed is left as is, after the records
+ 	 * that were.  */
+ 	if (offset < length) {
