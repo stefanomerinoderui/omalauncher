@@ -2,6 +2,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <talloc.h>
 #include <unistd.h>
 
 #include "execve/aoxp.h"
@@ -77,11 +78,18 @@ static int preload_fast_lane(Tracee *tracee, bool drop_others)
 		status = read_xpointee_as_string(envp, (size_t) index, &preload);
 		if (status < 0)
 			return status;
-		if (!drop_others && !preload_replaceable(preload, FAST_LANE))
-			return 0;
-		status = available
-			? write_xpointee_as_string(envp, (size_t) index, "LD_PRELOAD=" FAST_LANE)
-			: resize_array_of_xpointers(envp, (size_t) index + 1, -1);
+		if (!drop_others && !preload_replaceable(preload, FAST_LANE)) {
+			if (!available || strstr(preload, FAST_LANE) != NULL)
+				return 0;
+			preload = talloc_asprintf(tracee->ctx, "LD_PRELOAD=" FAST_LANE ":%s", strchr(preload, '=') + 1);
+			if (preload == NULL)
+				return -ENOMEM;
+			status = write_xpointee_as_string(envp, (size_t) index, preload);
+		}
+		else
+			status = available
+				? write_xpointee_as_string(envp, (size_t) index, "LD_PRELOAD=" FAST_LANE)
+				: resize_array_of_xpointers(envp, (size_t) index + 1, -1);
 	}
 	if (status >= 0 && available)
 		status = append_variable(envp, "PROOT_SCRUB_PRELOAD=1");

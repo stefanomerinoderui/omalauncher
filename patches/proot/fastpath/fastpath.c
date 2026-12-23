@@ -634,6 +634,14 @@ static int same_string(const char *a, const char *b) {
     return *a == *b;
 }
 
+static void keep_other_preloads(char *variable) {
+    const char ours[] = "LD_PRELOAD=/usr/local/lib/libfastpath.so:";
+    if (!same(variable, ours, sizeof ours - 1)) return;
+    char *to = variable + sizeof "LD_PRELOAD=" - 1;
+    const char *from = variable + sizeof ours - 1;
+    while ((*to++ = *from++)) {}
+}
+
 static void scrub_preload(void) {
     char ***environment = dlsym((void *)0L, "environ");
     if (!environment || !*environment) return;
@@ -643,6 +651,7 @@ static void scrub_preload(void) {
     char **to = *environment;
     for (from = *environment; *from; from++) {
         if (same_string(*from, "PROOT_SCRUB_PRELOAD=1") || same_string(*from, "LD_PRELOAD=/usr/local/lib/libfastpath.so")) continue;
+        keep_other_preloads(*from);
         *to++ = *from;
     }
     *to = (char *)0;
