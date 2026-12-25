@@ -298,4 +298,5 @@
     <string name="linux_alerts_on">вкл · уведомление, когда программа Linux падает или перестаёт отвечать</string>
     <string name="linux_alerts_off">выкл · без уведомления, когда программа Linux падает</string>
     <string name="linux_window_keyboard">клавиатура</string>
+    <string name="linux_window_pad">геймпад на экране</string>
 </resources>

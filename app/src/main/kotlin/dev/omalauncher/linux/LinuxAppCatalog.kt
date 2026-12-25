@@ -36,6 +36,8 @@ class LinuxAppCatalog(
 
     fun fexCacheOf(app: LinuxApp): Boolean = displayOf(app).fexCache ?: app.fexCache
 
+    fun padOf(app: LinuxApp): Boolean = displayOf(app).pad ?: app.pad
+
     fun setDisplay(
         app: LinuxApp,
         display: AppDisplay,

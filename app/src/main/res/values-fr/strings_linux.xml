@@ -292,4 +292,5 @@
     <string name="linux_alerts_on">activées · une notification quand un programme Linux plante ou ne répond plus</string>
     <string name="linux_alerts_off">désactivées · aucune notification quand un programme Linux plante</string>
     <string name="linux_window_keyboard">clavier</string>
+    <string name="linux_window_pad">manette à l\'écran</string>
 </resources>

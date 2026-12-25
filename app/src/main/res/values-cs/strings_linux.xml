@@ -282,4 +282,5 @@
     <string name="linux_alerts_on">zapnuto · oznámení, když linuxový program spadne nebo přestane odpovídat</string>
     <string name="linux_alerts_off">vypnuto · žádné oznámení, když linuxový program spadne</string>
     <string name="linux_window_keyboard">klávesnice</string>
+    <string name="linux_window_pad">ovladač na obrazovce</string>
 </resources>

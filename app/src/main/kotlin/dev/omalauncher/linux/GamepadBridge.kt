@@ -1,21 +1,30 @@
 package dev.omalauncher.linux
 
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 class GamepadBridge(
     private val streams: PadStreams,
     private val rumble: PadRumble,
 ) {
     private val encoder = PadEncoder()
-    private var lastDevice = 0
+    private var lastDevice: Int? = null
+    private var sticks = PadAxes()
+
+    var controllerUsed by mutableStateOf(false)
+        private set
 
     fun key(event: KeyEvent): Boolean {
         if (!streams.active || !isPad(event.source)) return false
         if (PadEncoder.buttonCode(event.keyCode) == null && event.keyCode !in DIGITAL_KEYS) return false
         if (event.repeatCount > 0) return true
         follow(event.deviceId, event.eventTime)
+        controllerUsed = true
         send(encoder.button(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.eventTime))
         return true
     }
@@ -23,14 +32,53 @@ class GamepadBridge(
     fun motion(event: MotionEvent): Boolean {
         if (!streams.active || !isPad(event.source) || event.action != MotionEvent.ACTION_MOVE) return false
         follow(event.deviceId, event.eventTime)
-        send(encoder.motion(axes(event), event.eventTime))
+        val moved = encoder.motion(axes(event), event.eventTime)
+        if (moved > 0) controllerUsed = true
+        send(moved)
         return true
     }
 
-    fun release(millis: Long) = send(encoder.neutral(millis))
+    fun screenTouched() {
+        controllerUsed = false
+    }
+
+    fun screenButton(
+        keyCode: Int,
+        down: Boolean,
+    ) {
+        val millis = SystemClock.uptimeMillis()
+        follow(null, millis)
+        send(encoder.button(keyCode, down, millis))
+    }
+
+    fun leftStick(
+        x: Float,
+        y: Float,
+    ) = moveSticks { copy(x = x, y = y) }
+
+    fun rightStick(
+        x: Float,
+        y: Float,
+    ) = moveSticks { copy(rx = x, ry = y) }
+
+    private fun moveSticks(change: PadAxes.() -> PadAxes) {
+        val millis = SystemClock.uptimeMillis()
+        follow(null, millis)
+        sticks = sticks.change()
+        send(encoder.motion(sticks, millis))
+    }
+
+    fun releaseScreen() {
+        if (lastDevice == null) release(SystemClock.uptimeMillis())
+    }
+
+    fun release(millis: Long) {
+        sticks = PadAxes()
+        send(encoder.neutral(millis))
+    }
 
     private fun follow(
-        deviceId: Int,
+        deviceId: Int?,
         millis: Long,
     ) {
         if (deviceId == lastDevice) return

@@ -272,4 +272,5 @@
     <string name="linux_alerts_on">be · értesítés, ha egy Linux-program összeomlik vagy nem válaszol</string>
     <string name="linux_alerts_off">ki · nincs értesítés, ha egy Linux-program összeomlik</string>
     <string name="linux_window_keyboard">billentyűzet</string>
+    <string name="linux_window_pad">képernyős kontroller</string>
 </resources>

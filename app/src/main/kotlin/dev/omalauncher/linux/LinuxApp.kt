@@ -12,6 +12,7 @@ data class LinuxApp(
     val fullscreen: Boolean = false,
     val game: Boolean = false,
     val fexCache: Boolean = false,
+    val pad: Boolean = false,
     val x86: Boolean = false,
     val own: Boolean = false,
 )

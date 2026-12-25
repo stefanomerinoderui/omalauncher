@@ -557,6 +557,9 @@ they cover, in `owl/src/test` or `app/src/test`.
   (`Runtime.runAutostart`, once per app process; `Hidden=true` and
   `X-GNOME-Autostart-enabled=false` skip it). `X-Omalauncher-FexCache=true` in an
   app's `.desktop` file gives its launch `FEX_DISKCACHE=1` when FEX is installed.
+- **The controller on the screen**: `ui/ScreenPad.kt` draws it when the app's `X-Omalauncher-Pad=true`
+  or its switch says so, and feeds the same `GamepadBridge` as real controllers, so programs see one pad.
+  It hides once a real controller is used, until the screen is touched.
 - **FEX's code cache for an app**: the switch in a window's settings gear (or
   `omalauncher display <app> fexcache`) goes with `AppDisplay` and sets `FEX_DISKCACHE` for the
   next launch, over what `~/.fex-emu` says. Programs that share a cache file slow each other down, so

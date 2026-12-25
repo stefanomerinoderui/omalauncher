@@ -277,4 +277,5 @@
     <string name="linux_alerts_on">activate · o notificare când un program Linux se închide cu eroare sau nu mai răspunde</string>
     <string name="linux_alerts_off">dezactivate · nicio notificare când un program Linux se închide cu eroare</string>
     <string name="linux_window_keyboard">tastatură</string>
+    <string name="linux_window_pad">controler pe ecran</string>
 </resources>

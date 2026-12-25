@@ -353,4 +353,5 @@
     <string name="linux_alerts_on">wł. · powiadomienie, gdy program Linuksa ulegnie awarii lub przestanie odpowiadać</string>
     <string name="linux_alerts_off">wył. · bez powiadomienia, gdy program Linuksa ulegnie awarii</string>
     <string name="linux_window_keyboard">klawiatura</string>
+    <string name="linux_window_pad">kontroler na ekranie</string>
 </resources>

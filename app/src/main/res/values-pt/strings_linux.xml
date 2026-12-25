@@ -293,4 +293,5 @@
     <string name="linux_alerts_on">ativados · uma notificação quando um programa Linux falha ou para de responder</string>
     <string name="linux_alerts_off">desativados · sem notificação quando um programa Linux falha</string>
     <string name="linux_window_keyboard">teclado</string>
+    <string name="linux_window_pad">controle na tela</string>
 </resources>

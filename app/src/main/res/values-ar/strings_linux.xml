@@ -363,4 +363,5 @@
     <string name="linux_alerts_on">مفعّل · إشعار عند تعطل برنامج Linux أو توقفه عن الاستجابة</string>
     <string name="linux_alerts_off">غير مفعّل · بلا إشعار عند تعطل برنامج Linux</string>
     <string name="linux_window_keyboard">لوحة المفاتيح</string>
+    <string name="linux_window_pad">وحدة تحكم على الشاشة</string>
 </resources>
