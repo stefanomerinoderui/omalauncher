@@ -83,7 +83,13 @@ class PointerResource(
         opcode: Int,
         args: Args,
     ) {
-        if (opcode == 1) destroy() // set_cursor is ignored: Android draws its own
+        when (opcode) {
+            0 -> {
+                args.uint()
+                client.setCursor(client.get<Surface>(args.obj()), args.int(), args.int())
+            }
+            1 -> destroy()
+        }
     }
 
     fun frame() {

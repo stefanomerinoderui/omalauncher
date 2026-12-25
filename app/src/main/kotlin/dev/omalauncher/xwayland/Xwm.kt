@@ -18,6 +18,7 @@ import kotlin.concurrent.thread
 private const val TAG = "xwm"
 
 private const val DPI_BASE = 96
+private const val ARROW_GLYPH = 68
 
 private const val ATOM_STRING = 31
 private const val ATOM_ATOM = 4
@@ -144,8 +145,17 @@ class Xwm(
         val checkId = byteArrayOf(check.toByte(), (check shr 8).toByte(), (check shr 16).toByte(), (check shr 24).toByte())
         connection.send(xChangeProperty(root, atoms.check, ATOM_WINDOW, 32, checkId))
         connection.send(xChangeProperty(check, atoms.check, ATOM_WINDOW, 32, checkId))
+        showArrow(root)
         val dpi = DPI_BASE * server.output.scale
         connection.send(xChangeProperty(root, atoms.resourceManager, ATOM_STRING, 8, "Xft.dpi: $dpi\n".toByteArray()))
+    }
+
+    private fun showArrow(root: Int) {
+        val font = connection.newId()
+        val cursor = connection.newId()
+        connection.send(xOpenFont(font, "cursor"))
+        connection.send(xCreateGlyphCursor(cursor, font, ARROW_GLYPH))
+        connection.send(xSetCursor(root, cursor))
     }
 
     private fun handle(event: XEvent) {
