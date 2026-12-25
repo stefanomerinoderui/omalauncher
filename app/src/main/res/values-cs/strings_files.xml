@@ -104,4 +104,7 @@
     <string name="files_replace">nahradit %1$s?</string>
     <string name="files_replace_message">Soubor s tímto názvem tu už je. Jeho obsah se ztratí.</string>
     <string name="files_replace_confirm">nahradit</string>
+    <string name="files_install_proton_title">nainstalovat Proton?</string>
+    <string name="files_install_proton_body">%1$s je program pro Windows. Stáhnout GE-Proton (asi 600 MB) pro jeho spuštění?</string>
+    <string name="files_install_proton_action">instalovat</string>
 </resources>

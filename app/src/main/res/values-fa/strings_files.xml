@@ -133,4 +133,7 @@
     <string name="files_replace">%1$s جایگزین شود؟</string>
     <string name="files_replace_message">پرونده‌ای با این نام همین‌جا هست. محتوایش از بین می‌رود.</string>
     <string name="files_replace_confirm">جایگزینی</string>
+    <string name="files_install_proton_title">نصب Proton؟</string>
+    <string name="files_install_proton_body">%1$s یک برنامه ویندوز است. GE-Proton (حدود ۶۰۰ مگابایت) برای اجرای آن دانلود شود؟</string>
+    <string name="files_install_proton_action">نصب</string>
 </resources>

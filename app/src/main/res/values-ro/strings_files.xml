@@ -102,4 +102,7 @@
     <string name="files_replace">înlocuiești %1$s?</string>
     <string name="files_replace_message">Există deja aici un fișier cu acest nume. Conținutul lui se va pierde.</string>
     <string name="files_replace_confirm">înlocuiește</string>
+    <string name="files_install_proton_title">instalezi Proton?</string>
+    <string name="files_install_proton_body">%1$s este un program Windows. Descarci GE-Proton (aprox. 600 MB) pentru a-l rula?</string>
+    <string name="files_install_proton_action">instalează</string>
 </resources>

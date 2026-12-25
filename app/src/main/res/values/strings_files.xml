@@ -144,4 +144,9 @@
     <string name="files_replace_message">A file with this name is already here. Its content will be lost.</string>
     <!-- The button under files_replace. -->
     <string name="files_replace_confirm">replace</string>
+    <!-- Dialog title when tapping a Windows .exe in Files before Proton is installed. -->
+    <string name="files_install_proton_title">install Proton?</string>
+    <!-- %1$s: the Windows .exe file name. -->
+    <string name="files_install_proton_body">%1$s is a Windows program. Download GE-Proton (about 600 MB) to run it?</string>
+    <string name="files_install_proton_action">install</string>
 </resources>

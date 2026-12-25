@@ -1,0 +1,597 @@
+#!/bin/sh
+set -eu
+
+PROTON_VERSION="${FEXPROTON_VERSION:-GE-Proton11-14}"
+PROTON_URL="${FEXPROTON_URL:-https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$PROTON_VERSION/$PROTON_VERSION-x86_64.tar.gz}"
+PROTON_SHA256="${FEXPROTON_SHA256:-26bcea3324b68dee68bf6b9b005f4425cdb9c29872e126d790df5abfebe332a8}"
+FEX_HOME="$HOME/.fex-emu"
+PROTON_BASE="${FEXPROTON_DIR:-$HOME/.local/share/omalauncher/proton}"
+PREFIXES="${FEXPROTON_PREFIXES:-$PROTON_BASE/prefixes}"
+AUTOSTART_DIR="${FEXPROTON_AUTOSTART_DIR:-$HOME/.config/autostart}"
+EPIC_PARENT_SRC="${FEXPROTON_EPIC_PARENT_SRC:-/usr/local/share/omalauncher/fex/epic-parent.c}"
+EPIC_PARENT_EXE="$FEX_HOME/epic-parent/EpicGamesLauncher.exe"
+TMPDIR_PROTON="${FEXPROTON_TMPDIR:-/tmp}"
+DESKTOP_TIMEOUT="${FEXPROTON_DESKTOP_TIMEOUT:-150}"
+DESKTOP_CALM_WAIT="${FEXPROTON_DESKTOP_CALM_WAIT:-2}"
+RETRY_COUNT="${FEXPROTON_RETRIES:-3}"
+RETRY_WAIT="${FEXPROTON_RETRY_WAIT:-15}"
+CLOSE_EPIC_DELAY="${FEXPROTON_CLOSE_EPIC_DELAY:-5}"
+
+usage() {
+  cat >&2 <<EOF
+usage: fexproton <command> [options]
+
+  install [tarball]                        download and set up $PROTON_VERSION (verified by SHA-256)
+  run [--prefix P] [--wayland] [--close-epic] <exe> [args...]
+                                           run a Windows program in prefix P on Xwayland (:0) or Wayland
+  desktop [--prefix P] [--wayland] [--autostart [on|off]]
+                                           start and keep the prefix's Wine desktop (or toggle autostart)
+  clean [--prefix P] [--wait-for PAT] [-- <cmd...>]
+                                           end stale Proton processes and locks, then optionally run and retry <cmd>
+  rockstar [--prefix P]                    set ServicesPipeTimeout (REG_SZ 180000) and build EpicGamesLauncher.exe
+  close-epic                               stop the Epic Games launcher and its WebKit helpers to free memory
+  wrap <proton-dir>                        install the fexproton desktop/parent wrapper on a Proton directory
+EOF
+  exit "${1:-2}"
+}
+
+rootfs_path() {
+  name=$(sed -n 's/.*"RootFS"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$FEX_HOME/Config.json" 2>/dev/null | head -n 1)
+  echo "$FEX_HOME/RootFS/${name:-Arch}"
+}
+
+find_proton() {
+  if [ -f "$PROTON_BASE/current/proton" ]; then
+    readlink -f "$PROTON_BASE/current" 2>/dev/null || echo "$PROTON_BASE/current"
+    return 0
+  fi
+  for dir in "$HOME"/.local/share/com.epicgames.eglv2/compat/runtime/GE-Proton* "$PROTON_BASE"/GE-Proton*; do
+    if [ -f "$dir/proton" ]; then
+      echo "$dir"
+      return 0
+    fi
+  done
+  return 1
+}
+
+resolve_prefix() {
+  case "$1" in
+    /*|./*|../*) echo "$1" ;;
+    *) echo "$PREFIXES/$1" ;;
+  esac
+}
+
+prefix_slug() {
+  printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'
+}
+
+setup_env() {
+  prefix=$1
+  wayland=$2
+  export STEAM_COMPAT_DATA_PATH="$prefix"
+  export STEAM_COMPAT_CLIENT_INSTALL_PATH="${STEAM_COMPAT_CLIENT_INSTALL_PATH:-$PROTON_BASE}"
+  export WINEPREFIX="$prefix/pfx"
+  mkdir -p "$prefix"
+  export DISPLAY="${DISPLAY:-:0}"
+  export WINEFSYNC="${WINEFSYNC:-1}"
+  export PULSE_LATENCY_MSEC="${PULSE_LATENCY_MSEC:-60}"
+  if [ -d "$FEX_HOME/udev-shim" ]; then
+    export LD_LIBRARY_PATH="$FEX_HOME/udev-shim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+  if [ "$wayland" = 1 ]; then
+    export PROTON_ENABLE_WAYLAND=1
+    export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+  else
+    unset PROTON_ENABLE_WAYLAND
+  fi
+  if [ -f "$FEX_HOME/wine-env.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$FEX_HOME/wine-env.sh"
+  fi
+}
+
+patch_services_pipe_timeout() {
+  reg="$1/system.reg"
+  [ -f "$reg" ] || return 0
+  python3 -I - "$reg" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8", errors="surrogateescape")
+header = re.compile(r"^\[System\\\\CurrentControlSet\\\\Control\](?:\s+\d+)?\s*$", re.MULTILINE)
+entry = re.compile(r'^"ServicesPipeTimeout"=.*$', re.MULTILINE)
+desired = '"ServicesPipeTimeout"="180000"'
+m = header.search(text)
+if not m:
+    out = text.rstrip("\n") + "\n\n[System\\\\CurrentControlSet\\\\Control]\n" + desired + "\n"
+else:
+    start = m.end()
+    nxt = re.search(r"^\[", text[start:], re.MULTILINE)
+    end = start + nxt.start() if nxt else len(text)
+    body = text[start:end]
+    if entry.search(body):
+        new_body = entry.sub(desired, body, count=1)
+    else:
+        new_body = "\n" + desired + ("\n" if not body.startswith("\n") else "") + body
+    out = text[:start] + new_body + text[end:]
+if out != text:
+    tmp = p.with_suffix(".reg.tmp")
+    tmp.write_text(out, encoding="utf-8", errors="surrogateescape")
+    tmp.replace(p)
+PY
+}
+
+build_epic_parent() {
+  [ -f "$EPIC_PARENT_SRC" ] || { echo "fexproton: missing $EPIC_PARENT_SRC" >&2; return 1; }
+  mkdir -p "$(dirname "$EPIC_PARENT_EXE")"
+  tmp="$EPIC_PARENT_EXE.$$"
+  rootfs=$(rootfs_path)
+  if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+    x86_64-w64-mingw32-gcc -O2 -municode -mwindows "$EPIC_PARENT_SRC" -o "$tmp"
+  elif [ -x "$rootfs/usr/bin/x86_64-w64-mingw32-gcc" ] && command -v FEX >/dev/null 2>&1; then
+    FEX /usr/bin/x86_64-w64-mingw32-gcc -O2 -municode -mwindows "$EPIC_PARENT_SRC" -o "$tmp"
+  else
+    echo "fexproton: mingw-w64-gcc isn't installed (fexpacman -S mingw-w64-gcc)" >&2
+    return 1
+  fi
+  mv -f "$tmp" "$EPIC_PARENT_EXE"
+}
+
+wrap_proton() {
+  dir=$1
+  [ -f "$dir/proton" ] || { echo "fexproton: no $dir/proton" >&2; exit 1; }
+  if [ ! -f "$dir/proton.real" ]; then
+    mv "$dir/proton" "$dir/proton.real"
+  fi
+  cat > "$dir/proton" <<'WRAP'
+#!/bin/sh
+D=$(cd "$(dirname "$0")" && pwd)
+exec fexproton _proton-hook "$D" "$@"
+WRAP
+  chmod 755 "$dir/proton"
+}
+
+explorer_pid() {
+  target_prefix=$1
+  for f in /proc/[0-9]*/cmdline; do
+    [ -r "$f" ] || continue
+    case "$(tr '\0' ' ' < "$f" 2>/dev/null || true)" in
+      *system32*explorer.exe*|*explorer.exe*/desktop*)
+        envfile="${f%cmdline}environ"
+        if tr '\0' '\n' < "$envfile" 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$target_prefix"; then
+          p=${f#/proc/}
+          echo "${p%/cmdline}"
+          return 0
+        fi
+        ;;
+    esac
+  done
+  return 1
+}
+
+cpu_ticks() {
+  awk '{print $14+$15}' "/proc/$1/stat" 2>/dev/null || echo 0
+}
+
+wait_desktop_ready() {
+  pid=$1
+  target_prefix=$2
+  log=$3
+  t=0
+  calm=0
+  last=$(cpu_ticks "$pid")
+  while [ "$t" -lt 60 ]; do
+    sleep "$DESKTOP_CALM_WAIT"
+    t=$((t + DESKTOP_CALM_WAIT))
+    now=$(cpu_ticks "$pid")
+    if [ ! -d "/proc/$pid" ]; then
+      pid=$(explorer_pid "$target_prefix") || return 1
+      calm=0
+      last=$(cpu_ticks "$pid")
+      continue
+    fi
+    if [ $((now - last)) -le 10 ] && [ "$t" -ge $((DESKTOP_CALM_WAIT * 2)) ]; then
+      calm=$((calm + 1))
+    else
+      calm=0
+    fi
+    last=$now
+    [ "$calm" -ge 2 ] && break
+  done
+  echo "[$(date +%T)] desktop ready ${t}s after its process appeared" >> "$log"
+}
+
+ensure_desktop() {
+  proton_dir=$1
+  mode_verb=$2
+  prefix="$STEAM_COMPAT_DATA_PATH"
+  slug=$(prefix_slug "$(basename "$prefix")")
+  log="$TMPDIR_PROTON/proton-wrapper-$slug.log"
+  lock="$TMPDIR_PROTON/.proton-desktop-$slug.lock"
+  modefile="$TMPDIR_PROTON/proton-mode-$slug"
+  if [ "${PROTON_ENABLE_WAYLAND:-0}" = 1 ]; then
+    mode=wayland
+  else
+    mode=x11
+  fi
+  i=0
+  while ! mkdir "$lock" 2>/dev/null; do
+    owner=$(cat "$lock/pid" 2>/dev/null || true)
+    if { [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; } || [ "$i" -ge 180 ]; then
+      rm -rf "$lock"
+      i=0
+      continue
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  echo $$ > "$lock/pid"
+  trap 'rm -rf "$lock"' EXIT
+
+  if explorer_pid "$prefix" >/dev/null && [ "$(cat "$modefile" 2>/dev/null || true)" != "$mode" ]; then
+    if [ "$mode_verb" != prewarm ]; then
+      if [ -x "$proton_dir/files/bin/wineserver" ]; then
+        WINEPREFIX="$prefix/pfx" "$proton_dir/files/bin/wineserver" -k >> "$log" 2>&1 || true
+      fi
+      j=0
+      while explorer_pid "$prefix" >/dev/null && [ "$j" -lt 30 ]; do
+        sleep 1
+        j=$((j + 1))
+      done
+    fi
+  fi
+  echo "$mode" > "$modefile"
+  if ! explorer_pid "$prefix" >/dev/null; then
+    setsid python3 "$proton_dir/proton.real" runinprefix explorer.exe /desktop </dev/null >> "$log" 2>&1 &
+    j=0
+    while ! explorer_pid "$prefix" >/dev/null && [ "$j" -lt "$DESKTOP_TIMEOUT" ]; do
+      sleep 1
+      j=$((j + 1))
+    done
+    if e=$(explorer_pid "$prefix"); then
+      keep="$TMPDIR_PROTON/.proton-keep-$slug.$$"
+      rm -f "$keep"
+      mkfifo "$keep"
+      setsid sh -c 'exec 3<>"$1"; rm -f "$1"; shift; exec "$@" <&3 3<&-' sh "$keep" \
+        python3 "$proton_dir/proton.real" runinprefix cmd.exe /c "set /p keep=" </dev/null >> "$log" 2>&1 &
+      wait_desktop_ready "$e" "$prefix" "$log" || true
+    fi
+  fi
+  rm -rf "$lock"
+  trap - EXIT
+}
+
+list_epic_pids() {
+  for f in /proc/[0-9]*/cmdline; do
+    [ -r "$f" ] || continue
+    pid=${f#/proc/}
+    pid=${pid%/cmdline}
+    [ "$pid" = "$$" ] && continue
+    cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+    case "$cmd" in
+      *proot*) continue ;;
+      *epic-games-launcher*|*EpicGamesLauncher*|*native/webkit/WebKit*)
+        case "$cmd" in
+          *EpicGamesLauncher.exe*) continue ;;
+          *) echo "$pid" ;;
+        esac
+        ;;
+    esac
+  done
+}
+
+close_epic() {
+  for sig in TERM KILL; do
+    pids=$(list_epic_pids)
+    [ -n "$pids" ] || return 0
+    # shellcheck disable=SC2086
+    kill -"$sig" $pids 2>/dev/null || true
+    i=0
+    while [ "$i" -lt 5 ]; do
+      [ -n "$(list_epic_pids)" ] || return 0
+      sleep 1
+      i=$((i + 1))
+    done
+  done
+}
+
+schedule_close_epic() {
+  (
+    sleep "$CLOSE_EPIC_DELAY"
+    close_epic
+  ) </dev/null >/dev/null 2>&1 &
+}
+
+proton_hook() {
+  proton_dir=$1
+  shift
+  verb=${1:-}
+  [ -n "$verb" ] || exit 2
+  prefix="${STEAM_COMPAT_DATA_PATH:-$PREFIXES/default}"
+  export STEAM_COMPAT_DATA_PATH="$prefix"
+  export WINEPREFIX="${WINEPREFIX:-$prefix/pfx}"
+  slug=$(prefix_slug "$(basename "$prefix")")
+  log="$TMPDIR_PROTON/proton-wrapper-$slug.log"
+
+  if [ "$verb" = waitforexitandrun ]; then
+    shift
+    set -- run "$@"
+    verb=run
+  fi
+
+  case "$*" in
+    *rocketleague/Binaries/Win64/Launcher.exe*)
+      case " $* " in
+        *" -noeac "*) ;;
+        *) set -- "$@" -noeac ;;
+      esac
+      ;;
+  esac
+
+  if [ "${PROTON_ENABLE_WAYLAND:-0}" = 1 ]; then
+    export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+  fi
+
+  if [ "$verb" = prewarm ]; then
+    ensure_desktop "$proton_dir" prewarm
+    exit 0
+  fi
+
+  if [ "$verb" = run ]; then
+    ensure_desktop "$proton_dir" run
+    patch_services_pipe_timeout "$WINEPREFIX"
+    case "${2:-}" in
+      */PlayGTAV.exe)
+        if [ -f "$EPIC_PARENT_EXE" ]; then
+          exe="Z:$(printf '%s' "$2" | tr / '\\')"
+          shift 2
+          set -- run "$EPIC_PARENT_EXE" "$exe" "$@"
+        fi
+        ;;
+    esac
+    if [ "${FEXPROTON_CLOSE_EPIC:-0}" = 1 ]; then
+      schedule_close_epic
+    fi
+  fi
+
+  python3 "$proton_dir/proton.real" "$@" >> "$log" 2>&1
+}
+
+cmd_install() {
+  mkdir -p "$PROTON_BASE"
+  tarball=${1:-}
+  cleanup=0
+  if [ -z "$tarball" ]; then
+    tarball="$PROTON_BASE/$PROTON_VERSION-x86_64.tar.gz.part"
+    cleanup=1
+    curl -fL --retry 3 -o "$tarball" "$PROTON_URL"
+    if [ -n "$PROTON_SHA256" ]; then
+      echo "$PROTON_SHA256  $tarball" | sha256sum -c --status || {
+        rm -f "$tarball"
+        echo "fexproton: SHA-256 mismatch for $PROTON_VERSION" >&2
+        exit 1
+      }
+    fi
+  fi
+  stage="$PROTON_BASE/.unpack.$$"
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  tar -xzf "$tarball" -C "$stage"
+  [ "$cleanup" = 0 ] || rm -f "$tarball"
+  unpacked=
+  for candidate in "$stage"/*; do
+    if [ -f "$candidate/proton" ]; then
+      unpacked=$candidate
+      break
+    fi
+  done
+  if [ -z "$unpacked" ]; then
+    rm -rf "$stage"
+    echo "fexproton: archive has no proton script" >&2
+    exit 1
+  fi
+  name=$(basename "$unpacked")
+  dest="$PROTON_BASE/$name"
+  rm -rf "$dest"
+  mv "$unpacked" "$dest"
+  rm -rf "$stage"
+  wrap_proton "$dest"
+  ln -sfn "$dest" "$PROTON_BASE/current"
+  if [ -f "$EPIC_PARENT_SRC" ]; then
+    build_epic_parent 2>/dev/null || true
+  fi
+  echo "$dest"
+}
+
+cmd_run() {
+  prefix_arg=default
+  wayland=0
+  close_epic_flag=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prefix) prefix_arg=$2; shift 2 ;;
+      --wayland) wayland=1; shift ;;
+      --close-epic) close_epic_flag=1; shift ;;
+      --) shift; break ;;
+      -*) echo "fexproton run: unknown option $1" >&2; exit 2 ;;
+      *) break ;;
+    esac
+  done
+  [ $# -ge 1 ] || usage 2
+  proton_dir=$(find_proton) || { echo "fexproton: Proton isn't installed: fexproton install" >&2; exit 1; }
+  wrap_proton "$proton_dir"
+  prefix=$(resolve_prefix "$prefix_arg")
+  setup_env "$prefix" "$wayland"
+  if [ "$close_epic_flag" = 1 ]; then
+    export FEXPROTON_CLOSE_EPIC=1
+  fi
+  if [ -f "$1" ]; then
+    exe=$(readlink -f "$1" 2>/dev/null || echo "$1")
+    shift
+    cd "$(dirname "$exe")"
+    set -- "$exe" "$@"
+  fi
+  exec "$proton_dir/proton" run "$@"
+}
+
+cmd_desktop() {
+  prefix_arg=default
+  wayland=0
+  autostart=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prefix) prefix_arg=$2; shift 2 ;;
+      --wayland) wayland=1; shift ;;
+      --autostart)
+        if [ "${2:-}" = on ] || [ "${2:-}" = off ]; then
+          autostart=$2
+          shift 2
+        else
+          autostart=on
+          shift
+        fi
+        ;;
+      *) echo "fexproton desktop: unknown option $1" >&2; exit 2 ;;
+    esac
+  done
+  slug=$(prefix_slug "$prefix_arg")
+  entry="$AUTOSTART_DIR/fexproton-desktop-$slug.desktop"
+  if [ "$autostart" = off ]; then
+    rm -f "$entry"
+    return 0
+  fi
+  if [ "$autostart" = on ]; then
+    mkdir -p "$AUTOSTART_DIR"
+    flag=""
+    [ "$wayland" = 1 ] && flag=" --wayland"
+    cat > "$entry" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Proton desktop ($prefix_arg)
+Exec=fexproton desktop --prefix $prefix_arg$flag
+Hidden=false
+DESKTOP
+    return 0
+  fi
+  proton_dir=$(find_proton) || { echo "fexproton: Proton isn't installed: fexproton install" >&2; exit 1; }
+  wrap_proton "$proton_dir"
+  prefix=$(resolve_prefix "$prefix_arg")
+  setup_env "$prefix" "$wayland"
+  exec "$proton_dir/proton" prewarm
+}
+
+clean_stale_locks() {
+  for lock in "$TMPDIR_PROTON"/.proton-desktop-*.lock; do
+    [ -d "$lock" ] || continue
+    owner=$(cat "$lock/pid" 2>/dev/null || true)
+    if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then
+      rm -rf "$lock"
+    fi
+  done
+}
+
+stale_proton_pids() {
+  filter_prefix=$1
+  for f in /proc/[0-9]*/cmdline; do
+    [ -r "$f" ] || continue
+    pid=${f#/proc/}
+    pid=${pid%/cmdline}
+    [ "$pid" = "$$" ] && continue
+    cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+    case "$cmd" in
+      *proot*) continue ;;
+      *proton*waitforexitandrun*)
+        if [ -n "$filter_prefix" ]; then
+          tr '\0' '\n' < "${f%cmdline}environ" 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$filter_prefix" || continue
+        fi
+        echo "$pid"
+        ;;
+    esac
+  done
+}
+
+has_matching_process() {
+  pat=$1
+  for f in /proc/[0-9]*/cmdline; do
+    [ -r "$f" ] || continue
+    pid=${f#/proc/}
+    pid=${pid%/cmdline}
+    [ "$pid" = "$$" ] && continue
+    cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+    case "$cmd" in
+      *fexproton*) continue ;;
+    esac
+    printf '%s\n' "$cmd" | grep -Eq "$pat" && return 0
+  done
+  return 1
+}
+
+cmd_clean() {
+  filter_prefix=
+  wait_pat=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prefix) filter_prefix=$(resolve_prefix "$2"); shift 2 ;;
+      --wait-for) wait_pat=$2; shift 2 ;;
+      --) shift; break ;;
+      -*) echo "fexproton clean: unknown option $1" >&2; exit 2 ;;
+      *) break ;;
+    esac
+  done
+  clean_stale_locks
+  for sig in TERM KILL; do
+    pids=$(stale_proton_pids "$filter_prefix")
+    [ -n "$pids" ] || break
+    # shellcheck disable=SC2086
+    kill -"$sig" $pids 2>/dev/null || true
+    sleep 1
+  done
+  [ $# -gt 0 ] || return 0
+  attempt=0
+  while [ "$attempt" -lt "$RETRY_COUNT" ]; do
+    attempt=$((attempt + 1))
+    "$@" || true
+    [ -n "$wait_pat" ] || return 0
+    waited=0
+    while [ "$waited" -lt "$RETRY_WAIT" ]; do
+      if has_matching_process "$wait_pat"; then
+        return 0
+      fi
+      sleep 1
+      waited=$((waited + 1))
+    done
+    clean_stale_locks
+  done
+  echo "fexproton clean: $wait_pat didn't appear after $RETRY_COUNT attempts" >&2
+  return 1
+}
+
+cmd_rockstar() {
+  prefix_arg=default
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prefix) prefix_arg=$2; shift 2 ;;
+      *) echo "fexproton rockstar: unknown option $1" >&2; exit 2 ;;
+    esac
+  done
+  prefix=$(resolve_prefix "$prefix_arg")
+  mkdir -p "$prefix/pfx"
+  [ -f "$prefix/pfx/system.reg" ] || : > "$prefix/pfx/system.reg"
+  patch_services_pipe_timeout "$prefix/pfx"
+  build_epic_parent
+}
+
+[ $# -ge 1 ] || usage 2
+cmd=$1
+shift
+case "$cmd" in
+  -h|--help|help) usage 0 ;;
+  install) cmd_install "$@" ;;
+  run) cmd_run "$@" ;;
+  desktop) cmd_desktop "$@" ;;
+  clean) cmd_clean "$@" ;;
+  rockstar) cmd_rockstar "$@" ;;
+  close-epic) close_epic ;;
+  wrap) [ $# -eq 1 ] || usage 2; wrap_proton "$1" ;;
+  _proton-hook) proton_hook "$@" ;;
+  *) usage 2 ;;
+esac

@@ -100,4 +100,7 @@
     <string name="files_replace">lecseréled ezt: %1$s?</string>
     <string name="files_replace_message">Már van itt ilyen nevű fájl. A tartalma elvész.</string>
     <string name="files_replace_confirm">csere</string>
+    <string name="files_install_proton_title">telepíted a Protont?</string>
+    <string name="files_install_proton_body">A(z) %1$s egy Windows-program. Letöltöd a GE-Protont (kb. 600 MB) a futtatásához?</string>
+    <string name="files_install_proton_action">telepítés</string>
 </resources>

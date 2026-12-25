@@ -1,0 +1,190 @@
+package dev.omalauncher.linux
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+class FexProtonScriptTest {
+    @get:Rule val dir = TemporaryFolder()
+
+    private val script = File("src/main/assets/fex/fexproton.sh")
+    private val epicParentSrc = File("src/main/assets/fex/epic-parent.c")
+    private lateinit var home: File
+    private lateinit var tmp: File
+    private lateinit var bin: File
+    private lateinit var logFile: File
+
+    @Before fun setUp() {
+        home = File(dir.root, "home").apply { mkdirs() }
+        tmp = File(dir.root, "tmp").apply { mkdirs() }
+        bin = File(dir.root, "bin").apply { mkdirs() }
+        logFile = File(dir.root, "calls.log")
+        File(bin, "fexproton").apply {
+            writeText("#!/bin/sh\nexec sh '${script.absolutePath}' \"\$@\"\n")
+            setExecutable(true)
+        }
+    }
+
+    private fun run(
+        vararg args: String,
+        env: Map<String, String> = emptyMap(),
+    ): Pair<Int, String> {
+        val process =
+            ProcessBuilder(listOf("sh", script.absolutePath) + args)
+                .apply {
+                    environment()["HOME"] = home.path
+                    environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}"
+                    environment()["FEXPROTON_TMPDIR"] = tmp.path
+                    environment()["FEXPROTON_EPIC_PARENT_SRC"] = epicParentSrc.absolutePath
+                    environment()["FEXPROTON_DESKTOP_TIMEOUT"] = "2"
+                    environment()["FEXPROTON_DESKTOP_CALM_WAIT"] = "1"
+                    environment()["FEXPROTON_RETRY_WAIT"] = "1"
+                    environment()["FEXPROTON_RETRIES"] = "3"
+                    environment()["FEXPROTON_CLOSE_EPIC_DELAY"] = "0"
+                    environment().remove("DISPLAY")
+                    environment().remove("PROTON_ENABLE_WAYLAND")
+                    environment().putAll(env)
+                }.redirectErrorStream(true)
+                .start()
+        val out = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(20, TimeUnit.SECONDS))
+        return process.exitValue() to out
+    }
+
+    private fun makeFakeProtonTarball(): Pair<File, String> {
+        val src = File(dir.root, "tar-src/GE-Proton-Test").apply { mkdirs() }
+        File(src, "proton").apply {
+            writeText(
+                """
+                import os, sys
+                with open('${logFile.absolutePath}', 'a') as f:
+                    f.write(' '.join(sys.argv[1:]) + ' | DISPLAY=' + os.environ.get('DISPLAY', '') + ' WAYLAND=' + os.environ.get('PROTON_ENABLE_WAYLAND', '') + ' PREFIX=' + os.environ.get('STEAM_COMPAT_DATA_PATH', '') + '\n')
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true)
+        }
+        val tar = File(dir.root, "GE-Proton-Test.tar.gz")
+        val p = ProcessBuilder("tar", "-czf", tar.absolutePath, "-C", src.parentFile!!.absolutePath, src.name).start()
+        assertEquals(0, p.waitFor())
+        val sha = MessageDigest.getInstance("SHA-256").digest(tar.readBytes()).joinToString("") { "%02x".format(it) }
+        return tar to sha
+    }
+
+    @Test fun installVerifiesChecksumWrapsProtonAndRunsProgramsOnXwaylandOrWayland() {
+        val (tar, sha) = makeFakeProtonTarball()
+        val (badCode, badOut) = run("install", env = mapOf("FEXPROTON_URL" to "file://${tar.absolutePath}", "FEXPROTON_SHA256" to "0".repeat(64)))
+        assertEquals(badOut, 1, badCode)
+        assertTrue(badOut, "SHA-256 mismatch" in badOut)
+
+        val (okCode, okOut) = run("install", env = mapOf("FEXPROTON_URL" to "file://${tar.absolutePath}", "FEXPROTON_SHA256" to sha))
+        assertEquals(okOut, 0, okCode)
+        assertTrue(File(home, ".local/share/omalauncher/proton/current/proton.real").isFile)
+
+        val exe = File(dir.root, "Games/test.exe").apply {
+            parentFile!!.mkdirs()
+            writeText("MZ")
+        }
+        val (runCode, runOut) = run("run", "--prefix", "demo", exe.absolutePath, "--flag")
+        assertEquals(runOut, 0, runCode)
+        val calls = logFile.readLines()
+        assertTrue(calls.joinToString("\n"), calls.any { it.startsWith("run ${exe.absolutePath} --flag | DISPLAY=:0 WAYLAND= PREFIX=") })
+
+        logFile.writeText("")
+        val rl = File(dir.root, "rocketleague/Binaries/Win64/Launcher.exe").apply {
+            parentFile!!.mkdirs()
+            writeText("MZ")
+        }
+        val (wlCode, wlOut) = run("run", "--prefix", "demo", "--wayland", rl.absolutePath)
+        assertEquals(wlOut, 0, wlCode)
+        assertTrue(logFile.readText(), "-noeac" in logFile.readText())
+        assertTrue(logFile.readText(), "WAYLAND=1" in logFile.readText())
+    }
+
+    @Test fun desktopAutostartWritesAndRemovesItsEntry() {
+        val (onCode, onOut) = run("desktop", "--prefix", "Sugar", "--wayland", "--autostart", "on")
+        assertEquals(onOut, 0, onCode)
+        val entry = File(home, ".config/autostart/fexproton-desktop-Sugar.desktop")
+        assertTrue(entry.isFile)
+        assertEquals(listOf("fexproton desktop --prefix Sugar --wayland"), autostartCommands(entry.parentFile!!))
+
+        val (offCode, offOut) = run("desktop", "--prefix", "Sugar", "--autostart", "off")
+        assertEquals(offOut, 0, offCode)
+        assertFalse(entry.exists())
+    }
+
+    @Test fun rockstarSetsStringServicesPipeTimeoutAndCompilesEpicParent() {
+        val (tar, sha) = makeFakeProtonTarball()
+        assertEquals(0, run("install", env = mapOf("FEXPROTON_URL" to "file://${tar.absolutePath}", "FEXPROTON_SHA256" to sha)).first)
+
+        val pfx = File(home, ".local/share/omalauncher/proton/prefixes/gtav/pfx").apply { mkdirs() }
+        val reg = File(pfx, "system.reg").apply {
+            writeText("[System\\\\CurrentControlSet\\\\Control]\n\"ServicesPipeTimeout\"=dword:0002bf20\n")
+        }
+        val (code, out) = run("rockstar", "--prefix", "gtav")
+        assertEquals(out, 0, code)
+        assertTrue(reg.readText(), "\"ServicesPipeTimeout\"=\"180000\"" in reg.readText())
+        assertFalse(reg.readText(), "dword:0002bf20" in reg.readText())
+
+        val parentExe = File(home, ".fex-emu/epic-parent/EpicGamesLauncher.exe")
+        assertTrue("EpicGamesLauncher.exe compiled by mingw", isWindowsExe(parentExe))
+
+        logFile.writeText("")
+        val gta = File(dir.root, "GTAV/PlayGTAV.exe").apply {
+            parentFile!!.mkdirs()
+            writeText("MZ")
+        }
+        val (runCode, runOut) = run("run", "--prefix", "gtav", gta.absolutePath, "-nobattleye")
+        assertEquals(runOut, 0, runCode)
+        assertTrue(logFile.readText(), "run ${parentExe.absolutePath} Z:${gta.absolutePath.replace('/', '\\')} -nobattleye" in logFile.readText())
+    }
+
+    @Test fun cleanRemovesStaleLocksAndRetriesUntilGameAppears() {
+        val stale = File(tmp, ".proton-desktop-old.lock").apply { mkdirs() }
+        File(stale, "pid").writeText("999999")
+
+        val counter = File(dir.root, "attempts")
+        val retryScript =
+            File(dir.root, "retry-launch.sh").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    n=$(($(cat '${counter.absolutePath}' 2>/dev/null || echo 0) + 1))
+                    echo "${'$'}n" > '${counter.absolutePath}'
+                    if [ "${'$'}n" -ge 2 ]; then
+                      bash -c 'exec -a FakeGameForCleanTest sleep 5' </dev/null >/dev/null 2>&1 &
+                    fi
+                    """.trimIndent() + "\n",
+                )
+                setExecutable(true)
+            }
+        val (code, out) = run("clean", "--wait-for", "FakeGameForCleanTest", "--", retryScript.absolutePath)
+        assertEquals(out, 0, code)
+        assertFalse(stale.exists())
+        assertEquals("2", counter.readText().trim())
+    }
+
+    @Test fun closeEpicStopsEpicAndWebkitHelpersWithoutTouchingOtherProcesses() {
+        val epic = ProcessBuilder("bash", "-c", "exec -a epic-games-launcher sleep 30").start()
+        val webkit = ProcessBuilder("bash", "-c", "exec -a /root/.fex-emu/native/webkit/WebKitWebProcess sleep 30").start()
+        val game = ProcessBuilder("bash", "-c", "exec -a RocketLeague.exe sleep 30").start()
+        try {
+            Thread.sleep(200)
+            val (code, out) = run("close-epic")
+            assertEquals(out, 0, code)
+            assertTrue(epic.waitFor(5, TimeUnit.SECONDS))
+            assertTrue(webkit.waitFor(5, TimeUnit.SECONDS))
+            assertTrue(game.isAlive)
+        } finally {
+            epic.destroyForcibly()
+            webkit.destroyForcibly()
+            game.destroyForcibly()
+        }
+    }
+}

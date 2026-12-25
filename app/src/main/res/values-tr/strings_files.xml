@@ -103,4 +103,7 @@
     <string name="files_replace">%1$s değiştirilsin mi?</string>
     <string name="files_replace_message">Bu adda bir dosya zaten var. İçeriği kaybolacak.</string>
     <string name="files_replace_confirm">değiştir</string>
+    <string name="files_install_proton_title">Proton kurulsun mu?</string>
+    <string name="files_install_proton_body">%1$s bir Windows programı. Çalıştırmak için GE-Proton (yaklaşık 600 MB) indirilsin mi?</string>
+    <string name="files_install_proton_action">kur</string>
 </resources>

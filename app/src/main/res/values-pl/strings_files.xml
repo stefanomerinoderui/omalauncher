@@ -136,4 +136,7 @@
     <string name="files_replace">zastąpić %1$s?</string>
     <string name="files_replace_message">Plik o tej nazwie już tu jest. Jego zawartość zostanie utracona.</string>
     <string name="files_replace_confirm">zastąp</string>
+    <string name="files_install_proton_title">zainstalować Proton?</string>
+    <string name="files_install_proton_body">%1$s to program Windows. Pobrać GE-Proton (ok. 600 MB), żeby go uruchomić?</string>
+    <string name="files_install_proton_action">zainstaluj</string>
 </resources>

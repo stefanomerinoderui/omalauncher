@@ -107,4 +107,7 @@
     <string name="files_replace">thay thế %1$s?</string>
     <string name="files_replace_message">Đã có tệp trùng tên ở đây. Nội dung của tệp đó sẽ mất.</string>
     <string name="files_replace_confirm">thay thế</string>
+    <string name="files_install_proton_title">cài đặt Proton?</string>
+    <string name="files_install_proton_body">%1$s là chương trình Windows. Tải GE-Proton (khoảng 600 MB) để chạy chứ?</string>
+    <string name="files_install_proton_action">cài đặt</string>
 </resources>
