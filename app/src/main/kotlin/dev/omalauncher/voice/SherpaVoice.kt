@@ -35,6 +35,7 @@ internal class SherpaVoice(
         val voice: Int,
         val generation: Int,
         val last: Boolean,
+        val unload: Boolean = false,
     )
 
     private val queue = LinkedBlockingQueue<Job>()
@@ -52,6 +53,11 @@ internal class SherpaVoice(
     fun warmUp() {
         queue += Job("", "", 1f, 0, generation, last = false)
         ensure()
+    }
+
+    @Synchronized
+    fun unloadNow() {
+        if (thread != null) queue += Job("", "", 1f, 0, generation, last = false, unload = true)
     }
 
     fun say(
@@ -92,6 +98,10 @@ internal class SherpaVoice(
             val job = queue.poll(IDLE_MIN, TimeUnit.MINUTES)
             if (job == null || !SupertonicModel.files.downloaded(context)) letGo()
             if (job == null) continue
+            if (job.unload) {
+                if (queue.isEmpty() && playing != generation) letGo()
+                continue
+            }
             var rate = 0
             try {
                 if (job.generation == generation) rate = read(job)

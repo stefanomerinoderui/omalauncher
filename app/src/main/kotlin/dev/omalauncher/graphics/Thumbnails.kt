@@ -27,6 +27,8 @@ object Thumbnails {
         width: Int,
     ) = "$width:$name"
 
+    fun clear() = cache.evictAll()
+
     fun cached(
         name: String,
         width: Int,

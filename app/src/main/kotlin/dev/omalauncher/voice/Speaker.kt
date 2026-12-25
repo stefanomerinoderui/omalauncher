@@ -72,6 +72,10 @@ class Speaker(
         start()
     }
 
+    fun unloadLocalVoice() {
+        if (!speaking) supertonic.unloadNow()
+    }
+
     private var startedWith: String? = null
 
     private var starts = 0

@@ -80,6 +80,8 @@ import dev.omalauncher.theme.WallpaperFile
 import dev.omalauncher.theme.wallpaperProblems
 import dev.omalauncher.ui.home.Gestures
 import dev.omalauncher.ui.KeyboardBridge
+import dev.omalauncher.graphics.Thumbnails
+import dev.omalauncher.voice.Parakeet
 import dev.omalauncher.voice.Speaker
 import dev.omalauncher.voice.VoiceSession
 import dev.omalauncher.ui.home.TerminalTiles
@@ -790,6 +792,12 @@ class Runtime(
         shortcut.androidShortcut?.let { androidApps.open(it, shortcut.profile) }
         shortcut.owl?.let(::openOwlApp)
         if (shortcut.isStore) openAppStore()
+    }
+
+    fun trimMemoryForGame() {
+        Thumbnails.clear()
+        Parakeet.unloadNow()
+        speaker.unloadLocalVoice()
     }
 
     fun launch(app: LinuxApp) {
