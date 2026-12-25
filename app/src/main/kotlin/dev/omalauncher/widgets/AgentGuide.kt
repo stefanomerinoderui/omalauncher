@@ -32,16 +32,25 @@ internal object AgentGuide {
         open, and nothing starts it again: run it in the foreground there. An agent's own scheduler is such a program:
         Hermes's cron jobs and messaging bots only run while a window with Hermes is open.
 
-        Install packages with pacman or yay, command-line tools with mise. A Chromium that a tool downloads
+        Install packages with pacman or yay, command-line tools with mise, or `omalauncher install <package>` when
+        you want the launcher to pick between native Arch, the AUR, x86 and x86 AUR by exact package name.
+        `/usr/local/bin/lsof` answers `lsof -i` TCP queries without `/proc/net/tcp`. The launcher answers
+        `org.freedesktop.portal.Desktop` on the session bus (theme, links and files, file chooser, notifications,
+        keeping the screen on) unless a portal backend is installed in Linux. A Chromium that a tool downloads
         (Playwright, an agent's browser) needs --no-sandbox, as you are root, and its libraries from pacman: nss
         at-spi2-core libcups libxcomposite libxdamage libxrandr mesa cairo pango.
 
         When the user installed x86_64 apps (FEX) in settings › linux, x86 and x86_64 programs run by name like
-        native ones, and a native program of the same name wins. Their packages go into FEX's own x86_64 system: fexpacman takes pacman's arguments (for example
-        fexpacman -S xorg-xeyes), and fexyay -S installs prebuilt -bin packages from the AUR. X11 apps open as
-        windows of their own: DISPLAY is set. Start an x86_64 app that shows web pages with WebKitGTK (Tauri apps,
-        the Epic Games launcher) with fexwebkit <program>: it is far faster, and needs webkit2gtk-4.1 from pacman in
-        the version fexpacman installed.
+        native ones, and a native program of the same name wins. Their packages go into FEX's own x86_64 system:
+        fexpacman takes pacman's arguments (for example fexpacman -S xorg-xeyes), and fexyay -S installs prebuilt
+        -bin packages from the AUR. X11 apps open as windows of their own: DISPLAY is set. Start an x86_64 app that
+        shows web pages with WebKitGTK (Tauri apps, the Epic Games launcher) with fexwebkit <program>: it is far
+        faster, and needs webkit2gtk-4.1 from pacman in the version fexpacman installed. `fexsteam install` sets up
+        Steam's container stand-in and `fexsteam` starts Steam (`steam` and `steam-runtime` route through it).
+        `fexproton install` installs pinned GE-Proton, `fexproton run [--wayland] [--close-epic] <exe>` runs
+        Windows `.exe` programs (Files opens `.exe` files and AppImages directly too), `fexproton desktop --prefix
+        <dir> [--wayland] --autostart on` prewarms a Wine desktop, `fexproton clean` clears stale Proton waits, and
+        `fexproton rockstar` configures Rockstar's launcher.
 
         ## Files and apps
 
@@ -100,7 +109,7 @@ internal object AgentGuide {
         `omalauncher notify <title> [text]` puts a notification on the phone, to tell the user something they should
         know while away, such as a long task being done; `omalauncher share <file>...` opens Android's share sheet for files, to send them on
         with an app the user picks. `omalauncher open <app>` opens a Linux app
-        (its name, desktop id or .desktop file) as tapping it in the drawer does. `omalauncher install <package>` installs a program by its exact package name from the first place that has it (native, the AUR, x86 with FEX, x86 from the AUR) and waits until it is done. `omalauncher display <app> [landscape|portrait|auto|fullscreen|windowed|game|normal|fexcache|nofexcache|pad|nopad|float|nofloat|stats|nostats|fastx87|nofastx87|fastmemory|nofastmemory]` shows, or sets for the next start, how a Linux app's window is shown (orientation lock, fullscreen), and whether FEX keeps an x86 app's translated code (fexcache), and whether a game controller is drawn over it (pad), and whether it opens as a floating window (float), and whether a game shows its frame rate, shader compiles and, with the `mangohud` package, load, memory and heat (stats). `omalauncher version` prints the launcher's version and the commands it has.
+        (its name, desktop id or .desktop file) as tapping it in the drawer does. `omalauncher install <package>` installs a program by its exact package name from the first place that has it (native, the AUR, x86 with FEX, x86 from the AUR) and waits until it is done. `omalauncher display <app> [landscape|portrait|auto|fullscreen|windowed|game|normal|fexcache|nofexcache|pad|nopad|float|nofloat|stats|nostats|fastx87|nofastx87|fastmemory|nofastmemory]` shows, or sets for the next start, how a Linux app's window is shown (orientation lock, fullscreen, game mode for sustained performance and freeing idle voice/thumbnail RAM), whether FEX keeps an x86 app's translated code (fexcache) or uses faster, less compatible x87/TSO settings (fastx87, fastmemory), whether a game controller is drawn over it (pad), whether it opens as a floating window (float), and whether a game shows its frame rate, shader compiles and, with the `mangohud` package, load, memory and heat (stats). `omalauncher version` prints the launcher's version and the commands it has.
 
         ## Other devices
 

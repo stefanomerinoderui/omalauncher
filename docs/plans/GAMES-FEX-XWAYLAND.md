@@ -1,9 +1,11 @@
 # Games, FEX and X11 on the phone: where things stand
 
-Status: landed on branch `compositor-game-compatibility`, rebased onto upstream `main` at 2.1.0
-(`ea2a230b`) with a backup of the pre-rebase branch in `backup/compositor-game-compatibility-pre-rebase`.
-Goal: make Windows games (Rocket League through Epic, Proton/Wine, FEX, DXVK and panvk on a Mali-G720)
-playable, and make the compositor, the guest and the launcher good for that work.
+Status: landed on branch `todo-features` (on top of `experimental-compositor-game-compatibility` /
+`compositor-game-compatibility`, rebased onto upstream `main` at 2.1.0 `ea2a230b` with a backup of
+the pre-rebase branch in `backup/compositor-game-compatibility-pre-rebase`).
+Goal: make Windows games (Rocket League through Epic, GTA V through Rockstar, Steam, Proton/Wine,
+FEX, DXVK and panvk on a Mali-G720) playable, and make the compositor, the guest and the launcher
+good for that work.
 
 This is the handoff for whoever continues. Where this file and the code disagree, the code is right.
 
@@ -27,19 +29,36 @@ This is the handoff for whoever continues. Where this file and the code disagree
 ## What landed
 
 - **Compositor**: wp_viewporter, display modes in the screen's shape for clients that bind it, centered
-  windows, subsurfaces that wait for their parent, taps as delayed pointer clicks for Wine, idle inhibit,
-  fullscreen, landscape lock per app (`X-Omalauncher-Orientation`, long-press menu, `omalauncher display`),
+  windows, subsurfaces that wait for their parent, taps held across 2 frames (70-250 ms) for slow apps,
+  mouse wheel scrolling, hardware pointer cursor / cursor hiding / pointer confinement, idle inhibit,
+  fullscreen (including X11 fullscreen hiding system bars), floating freeform windows (`float`),
+  landscape lock per app (`X-Omalauncher-Orientation`, edge slider panel, `omalauncher display`),
+  hidden/suspended window state (`_NET_WM_STATE_HIDDEN` / `xdg_toplevel` suspended), Vulkan WSI layer
+  ordering + `VK_KHR_present_wait` + diagnostics, MangoHud phone heat bridge (`PhoneHeat`, `stats`),
   an opening/running indicator (owl 35).
 - **Input**: held keys stay down; a fake Xbox 360 pad through proot (`patches/proot/evdev`, `PadStreams`,
-  `PadSysfs`) and an x86 libudev stand-in (`assets/fex/udev-shim.c`) because Proton 11's winebus only finds
+  `PadSysfs`) with force-feedback rumble (`GamepadRumble`), an on-screen controller overlay (`ScreenPad`,
+  `pad`), and an x86 libudev stand-in (`assets/fex/udev-shim.c`) because Proton 11's winebus only finds
   pads through libudev.
-- **Audio**: `AudioBridge` pumps at audio priority with a 200 ms buffer.
-- **X11**: `xwayland/` runs the guest's rootless Xwayland (needs `Xwayland` and `python3`) with an in-app
-  window manager (`Xwm`, a small X11 client in `X11.kt`). Each X window becomes an Android window; menus and
-  tooltips become popups. See `docs/ARCHITECTURE.md`.
-- **FEX**: Settings › Linux builds FEX on the phone (`linux/Fex.kt`, `assets/fex/install.sh`), with three
-  patches (`assets/fex/*.patch`), the thunks and the udev shim, then adds `fexpacman`, `fexyay` and `fexwebkit`. proot
-  runs x86 and x86-64 ELFs through `PROOT_FOREIGN_RUNNER` (`patches/proot/foreign`), so they start by name.
+- **Audio**: `AudioBridge` runs bundled PulseAudio 17 (`libpulseaudio.so`) outside proot with Linux's
+  `pulseaudio` as fallback, pumping at audio priority with a 200 ms buffer.
+- **X11**: `xwayland/` runs the guest's rootless Xwayland (needs `Xwayland` and `python3`, MIT-SHM off
+  because proot uses memfd System V shm) with an in-app window manager (`Xwm`, a small X11 client in
+  `X11.kt`). Each X window becomes an Android window; menus and tooltips become popups; fixed-size and
+  minimum-size windows (Steam, Rockstar sign-in) keep their geometry and ICCCM configure replies. See
+  `docs/ARCHITECTURE.md`.
+- **Guest plumbing**: built-in XDG desktop portal (`linux/portal/`), DNS server ordering (`LinuxDns`),
+  proot fast-core spreading, `/usr/local/bin/lsof` socket shim (`lsof-shim.c`), `omalauncher install`,
+  native-vs-x86 switch in Packages, opening AppImages and Windows `.exe` files in Files, game-mode
+  release of idle voice models and thumbnails (`Runtime.trimMemoryForGame`).
+- **FEX**: Settings › Linux builds FEX on the phone or installs a cross-built arm64 prebuilt tarball
+  (`scripts/fex/build-aarch64.sh`, `.sha256` checked, outdated-build warning), with patches 0001-0007
+  (including x64 `robust_list`, `TracerPid: 0`, thunk relink, `/sys/devices/system/cpu/online` newline),
+  the thunks, the udev shim, and 64/32-bit `libpeshare.so` (`assets/fex/peshare.c`), then adds
+  `fexpacman`, `fexyay`, `fexwebkit`, `fexsteam` and `fexproton`. proot runs x86 and x86-64 ELFs through
+  `PROOT_FOREIGN_RUNNER` (`patches/proot/foreign`), so they start by name. Per-app `fexcache` (with
+  separate-folder presets including `steam` and `webkit`), `fastx87` and `fastmemory` switches live in
+  the edge panel and `omalauncher display`.
 
 ## Facts that cost time to find
 
@@ -89,8 +108,9 @@ rocket-league-wayland}`, and a `.desktop` entry for Rocket League (landscape loc
 ## Open work
 
 See `TODO.md` in the checkout (untracked, the user's own list; add obvious optimizations there as
-`- [ ]` lines, keep the trailing empty `- [ ]` last, never commit it). In short: FEX install from prebuilt
-binaries and a remove button; mouse hover; game-session memory (stop Epic and WebKit once the game is
-up, a game mode that limits Android processes); startup time; a robust `rocket-league-wayland`;
-the compositor's double copy and CPU scaling; XDG portals; an overlay for per-app settings; Discord
-presence; a mouse grab protocol; Epic's UI glitches.
+`- [ ]` lines, keep the trailing empty `- [ ]` last, never commit it). Still open for phone testing
+or later decisions: phone verification of the `todo-features` items (marked `[~]` in `TODO.md`);
+Discord presence (needs decision on closed-source SDK / Play vs FOSS / Discord app); FEX prebuilt
+hosting URL; mouse hover (`uuffff` relative pointer thunk); GTA V story-load queue wedge and
+Rockstar sign-in waits; startup time breakdown; compositor double-copy / zero-copy analysis;
+Epic UI scroll glitches.
