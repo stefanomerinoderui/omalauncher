@@ -40,6 +40,7 @@ import dev.omalauncher.linux.OMATERMINAL_COMMAND
 import dev.omalauncher.linux.TERMINAL_COMMAND
 import dev.omalauncher.linux.VOICE_COMMAND
 import dev.omalauncher.linux.Gpu
+import dev.omalauncher.linux.InstallCommand
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.linux.LinuxAppList
 import dev.omalauncher.linux.LinuxDns
@@ -207,7 +208,7 @@ class Runtime(
         })
     }
 
-    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps), OpenCommand(linuxApps::find, { app -> launch(app) })) { screenCommands } }
+    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps), OpenCommand(linuxApps::find, { app -> launch(app) }), InstallCommand(pacman.sources)) { screenCommands } }
 
     private val launcherCommands by lazy { LauncherCommands(steps, { widgets.airpods }, { widgets.surroundings }, { computerLink }, { deviceSync }) }
 

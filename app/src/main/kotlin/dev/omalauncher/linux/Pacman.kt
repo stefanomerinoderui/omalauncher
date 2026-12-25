@@ -102,10 +102,10 @@ class Pacman(
         coroutineScope {
             val q = query.trim()
             val aur = async { Aur.search(q) }
-            val x86Root = withContext(Dispatchers.IO) { x86Rootfs(proot.rootfs) }
+            val x86Root = x86Root()
             val x86 = async { if (x86Root == null) emptyList() else searchRepos("fexpacman", q) }
             val native = searchRepos("pacman", q)
-            val x86Local = withContext(Dispatchers.IO) { x86Root?.let { namesIn(File(it, "var/lib/pacman/local")) }.orEmpty() }
+            val x86Local = x86Names(x86Root)
             mergeSearch(q, native, x86.await(), aur.await(), localNames(), x86Local).take(MAX_RESULTS)
         }
 
@@ -144,10 +144,15 @@ class Pacman(
         return names.distinct().filter { it !in local }
     }
 
-    suspend fun inRepos(names: Collection<String>): Set<String>? {
+    suspend fun inRepos(names: Collection<String>): Set<String>? = inRepos("pacman", names)
+
+    private suspend fun inRepos(
+        command: String,
+        names: Collection<String>,
+    ): Set<String>? {
         if (names.isEmpty()) return emptySet()
         val patterns = names.joinToString(" ") { "-e ${shellQuote(it)}" }
-        val lines = output("all=\$(pacman -Slq) && [ -n \"\$all\" ] && echo $LISTED && printf '%s\\n' \"\$all\" | grep -Fx $patterns || true").lines().map { it.trim() }
+        val lines = output("all=\$($command -Slq) && [ -n \"\$all\" ] && echo $LISTED && printf '%s\\n' \"\$all\" | grep -Fx $patterns || true").lines().map { it.trim() }
         return if (LISTED in lines) lines.toSet() - LISTED else null
     }
 
@@ -166,8 +171,33 @@ class Pacman(
             else -> run(pkg.key, R.string.linux_job_installing, pacmanInstall(listOf(pkg.name)))
         }
 
+    val sources: PackageSources =
+        object : PackageSources {
+            override suspend fun runsX86() = x86Root() != null
+
+            override suspend fun nativeInstalled() = localNames()
+
+            override suspend fun native(name: String) = inRepos(listOf(name))?.contains(name)
+
+            override suspend fun aurSrcinfo(name: String) = Aur.srcinfo(name)
+
+            override suspend fun x86Installed() = x86Names(x86Root())
+
+            override suspend fun x86(name: String) = inRepos("fexpacman", listOf(name))?.contains(name)
+
+            override suspend fun failureOfInstalling(pkg: Package): List<String>? {
+                if (install(pkg)) return null
+                return (states[pkg.key] as? JobState.Failed)?.log.orEmpty()
+            }
+        }
+
+    private suspend fun x86Root(): File? = withContext(Dispatchers.IO) { x86Rootfs(proot.rootfs) }
+
+    private suspend fun x86Names(root: File?): Set<String> =
+        withContext(Dispatchers.IO) { root?.let { namesIn(File(it, "var/lib/pacman/local")) }.orEmpty() }
+
     private suspend fun isX86OnlyAur(name: String): Boolean {
-        if (!name.endsWith("-bin") || withContext(Dispatchers.IO) { x86Rootfs(proot.rootfs) } == null) return false
+        if (!name.endsWith("-bin") || x86Root() == null) return false
         return Aur.srcinfo(name)?.let(::onlyForX86) == true
     }
 

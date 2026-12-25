@@ -54,6 +54,14 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher open <app>     opens a Linux app as tapping it in the drawer does,
                                   with its display settings: {app, name}. app is
                                   its name, desktop id or .desktop file
+       omalauncher install <package>
+                                  installs a Linux program by its exact package
+                                  name from the first place that has it: Arch's
+                                  ARM packages, the AUR, then with FEX x86
+                                  packages and x86 ones from the AUR. Waits until
+                                  it's done, for an AUR build that can be long:
+                                  {package, from, wasInstalled}. from is native,
+                                  aur, x86 or x86 aur
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
                                   orientation, fullscreen, game, fexCache, pad,
@@ -204,7 +212,7 @@ case $1 in
   ls) [ $# -le 2 ] || usage ;;
   calendar) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;
-  open) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
+  open | install) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
   display) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
   notify) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
   share)
@@ -267,6 +275,8 @@ printf '%s\0' "$@" >"$inbox/$id.req"
 # can take a while to link up).
 acked=
 ms=0
+limit=120000
+[ "$1" != install ] || limit=7200000
 while :; do
   if [ -f "$inbox/$id.done" ]; then
     reply=
@@ -291,9 +301,13 @@ while :; do
     echo "omalauncher: the launcher didn't take the request; is it running?" >&2
     exit 4
   fi
-  if [ -n "$acked" ] && ((ms - acked >= 120000)); then
+  if [ -n "$acked" ] && [ ! -f "$inbox/$id.ack" ]; then
+    echo "omalauncher: the launcher restarted before it answered" >&2
+    exit 4
+  fi
+  if [ -n "$acked" ] && ((ms - acked >= limit)); then
     rm -f "$inbox/$id.ack"
-    echo "omalauncher: the launcher took the request but didn't answer in 2 minutes" >&2
+    echo "omalauncher: the launcher took the request but didn't answer in $((limit / 60000)) minutes" >&2
     exit 4
   fi
   if [ -n "$fast" ] && ((ms < 500)); then

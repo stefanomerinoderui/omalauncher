@@ -76,6 +76,7 @@ omalauncher calendar 7        # the events of the next 7 days (14 if not given)
 omalauncher battery           # level, charging, temperature, health...
 omalauncher environment       # air pressure, altitude, light, temperature, humidity, where the phone has the sensor
 omalauncher steps             # the steps walked today
+omalauncher install btop      # a Linux program, from the first place that has it: native, the AUR, x86, x86 from the AUR
 omalauncher display rocket-league-wayland landscape   # how a Linux app's window is shown: landscape, portrait, auto, fullscreen, windowed
 omalauncher airpods anc       # the connected AirPods: read them, or change a mode or setting
 omalauncher notify "build done" "all tests passed"

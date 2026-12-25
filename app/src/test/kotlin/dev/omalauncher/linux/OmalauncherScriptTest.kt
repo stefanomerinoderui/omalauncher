@@ -124,6 +124,24 @@ class OmalauncherScriptTest {
         assertEquals(null, received)
     }
 
+    @Test fun installTakesOnePackage() {
+        assertEquals(0, run("install", "btop").code)
+        assertEquals(listOf("install", "btop"), received)
+        for (args in listOf(arrayOf("install"), arrayOf("install", "a", "b"))) assertEquals(2, run(*args).code)
+    }
+
+    @Test fun aLauncherThatRestartsEndsTheWait() {
+        answer = {
+            Thread.sleep(1_000)
+            inbox.listFiles().orEmpty().forEach { it.delete() }
+            Thread.sleep(60_000)
+            "ok"
+        }
+        val r = run("install", "btop")
+        assertEquals(4, r.code)
+        assertTrue(r.err, "restarted" in r.err)
+    }
+
     @Test fun textSpansLines() {
         assertEquals(0, run("notify", "build", "line one\nline two").code)
         assertEquals(listOf("notify", "build", "line one\nline two"), received)
