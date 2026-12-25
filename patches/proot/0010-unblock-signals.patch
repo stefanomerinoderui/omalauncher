@@ -1,0 +1,15 @@
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -121,6 +121,12 @@
+ 		 * system, like container runtimes do.  */
+ 		signal(SIGPIPE, SIG_DFL);
+ 
++		/* Android starts apps with SIGUSR1, SIGQUIT and SIGPIPE
++		 * blocked, and a blocked signal survives execve(2). */
++		sigset_t none;
++		sigemptyset(&none);
++		sigprocmask(SIG_SETMASK, &none, NULL);
++
+ 		/* Declare myself as ptraceable before executing the
+ 		 * requested program. */
+ 		status = ptrace(PTRACE_TRACEME, 0, NULL, NULL);
