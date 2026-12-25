@@ -12,6 +12,7 @@ EPIC_PARENT_SRC="${FEXPROTON_EPIC_PARENT_SRC:-/usr/local/share/omalauncher/fex/e
 EPIC_PARENT_EXE="$FEX_HOME/epic-parent/EpicGamesLauncher.exe"
 PESHARE_SRC="${FEXPROTON_PESHARE_SRC:-/usr/local/share/omalauncher/fex/peshare.c}"
 PESHARE_DIR_BASE="$FEX_HOME/peshare"
+PROC="${FEXPROTON_PROC:-/proc}"
 TMPDIR_PROTON="${FEXPROTON_TMPDIR:-/tmp}"
 DESKTOP_TIMEOUT="${FEXPROTON_DESKTOP_TIMEOUT:-150}"
 DESKTOP_CALM_WAIT="${FEXPROTON_DESKTOP_CALM_WAIT:-2}"
@@ -183,13 +184,13 @@ WRAP
 
 explorer_pid() {
   target_prefix=$1
-  for f in /proc/[0-9]*/cmdline; do
+  for f in "$PROC"/[0-9]*/cmdline; do
     [ -r "$f" ] || continue
     case "$(tr '\0' ' ' < "$f" 2>/dev/null || true)" in
       *system32*explorer.exe*|*explorer.exe*/desktop*)
         envfile="${f%cmdline}environ"
         if tr '\0' '\n' < "$envfile" 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$target_prefix"; then
-          p=${f#/proc/}
+          p=${f#"$PROC"/}
           echo "${p%/cmdline}"
           return 0
         fi
@@ -200,7 +201,7 @@ explorer_pid() {
 }
 
 cpu_ticks() {
-  awk '{print $14+$15}' "/proc/$1/stat" 2>/dev/null || echo 0
+  awk '{print $14+$15}' "$PROC/$1/stat" 2>/dev/null || echo 0
 }
 
 wait_desktop_ready() {
@@ -214,7 +215,7 @@ wait_desktop_ready() {
     sleep "$DESKTOP_CALM_WAIT"
     t=$((t + DESKTOP_CALM_WAIT))
     now=$(cpu_ticks "$pid")
-    if [ ! -d "/proc/$pid" ]; then
+    if [ ! -d "$PROC/$pid" ]; then
       pid=$(explorer_pid "$target_prefix") || return 1
       calm=0
       last=$(cpu_ticks "$pid")
@@ -292,9 +293,9 @@ ensure_desktop() {
 }
 
 list_epic_pids() {
-  for f in /proc/[0-9]*/cmdline; do
+  for f in "$PROC"/[0-9]*/cmdline; do
     [ -r "$f" ] || continue
-    pid=${f#/proc/}
+    pid=${f#"$PROC"/}
     pid=${pid%/cmdline}
     [ "$pid" = "$$" ] && continue
     cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
@@ -522,9 +523,9 @@ clean_stale_locks() {
 
 stale_proton_pids() {
   filter_prefix=$1
-  for f in /proc/[0-9]*/cmdline; do
+  for f in "$PROC"/[0-9]*/cmdline; do
     [ -r "$f" ] || continue
-    pid=${f#/proc/}
+    pid=${f#"$PROC"/}
     pid=${pid%/cmdline}
     [ "$pid" = "$$" ] && continue
     cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
@@ -542,9 +543,9 @@ stale_proton_pids() {
 
 has_matching_process() {
   pat=$1
-  for f in /proc/[0-9]*/cmdline; do
+  for f in "$PROC"/[0-9]*/cmdline; do
     [ -r "$f" ] || continue
-    pid=${f#/proc/}
+    pid=${f#"$PROC"/}
     pid=${pid%/cmdline}
     [ "$pid" = "$$" ] && continue
     cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)

@@ -20,16 +20,29 @@ class FexProtonScriptTest {
     private lateinit var tmp: File
     private lateinit var bin: File
     private lateinit var logFile: File
+    private lateinit var proc: File
 
     @Before fun setUp() {
         home = File(dir.root, "home").apply { mkdirs() }
         tmp = File(dir.root, "tmp").apply { mkdirs() }
         bin = File(dir.root, "bin").apply { mkdirs() }
         logFile = File(dir.root, "calls.log")
+        proc = File(dir.root, "proc").apply { mkdirs() }
         File(bin, "fexproton").apply {
             writeText("#!/bin/sh\nexec sh '${script.absolutePath}' \"\$@\"\n")
             setExecutable(true)
         }
+    }
+
+    private fun start(
+        name: String,
+        vararg args: String,
+        env: Map<String, String> = emptyMap(),
+    ): Process {
+        val command = File(dir.root, "stand-in.sh").apply { writeText("while :; do sleep 1; done\n") }
+        val process = ProcessBuilder(listOf("bash", "-c", "ln -s /proc/\$\$ '${proc.path}/'\$\$; exec -a \"\$0\" sh \"\$@\"", name, command.path) + args).apply { environment().putAll(env) }.start()
+        Thread.sleep(200)
+        return process
     }
 
     private fun run(
@@ -42,6 +55,7 @@ class FexProtonScriptTest {
                     environment()["HOME"] = home.path
                     environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}"
                     environment()["FEXPROTON_TMPDIR"] = tmp.path
+                    environment()["FEXPROTON_PROC"] = proc.path
                     environment()["FEXPROTON_EPIC_PARENT_SRC"] = epicParentSrc.absolutePath
                     environment()["FEXPROTON_DESKTOP_TIMEOUT"] = "2"
                     environment()["FEXPROTON_DESKTOP_CALM_WAIT"] = "1"
@@ -159,6 +173,7 @@ class FexProtonScriptTest {
                     echo "${'$'}n" > '${counter.absolutePath}'
                     if [ "${'$'}n" -ge 2 ]; then
                       bash -c 'exec -a FakeGameForCleanTest sleep 5' </dev/null >/dev/null 2>&1 &
+                      ln -s "/proc/${'$'}!" "${proc.absolutePath}/${'$'}!"
                     fi
                     """.trimIndent() + "\n",
                 )
@@ -171,9 +186,10 @@ class FexProtonScriptTest {
     }
 
     @Test fun closeEpicStopsEpicAndWebkitHelpersWithoutTouchingOtherProcesses() {
-        val epic = ProcessBuilder("bash", "-c", "exec -a epic-games-launcher sleep 30").start()
-        val webkit = ProcessBuilder("bash", "-c", "exec -a /root/.fex-emu/native/webkit/WebKitWebProcess sleep 30").start()
-        val game = ProcessBuilder("bash", "-c", "exec -a RocketLeague.exe sleep 30").start()
+        val epic = start("epic-games-launcher")
+        val webkit = start("/root/.fex-emu/native/webkit/WebKitWebProcess")
+        val outside = ProcessBuilder("bash", "-c", "exec -a epic-games-launcher sleep 30").start()
+        val game = start("RocketLeague.exe")
         try {
             Thread.sleep(200)
             val (code, out) = run("close-epic")
@@ -181,10 +197,12 @@ class FexProtonScriptTest {
             assertTrue(epic.waitFor(5, TimeUnit.SECONDS))
             assertTrue(webkit.waitFor(5, TimeUnit.SECONDS))
             assertTrue(game.isAlive)
+            assertTrue("a process outside the test", outside.isAlive)
         } finally {
             epic.destroyForcibly()
             webkit.destroyForcibly()
             game.destroyForcibly()
+            outside.destroyForcibly()
         }
     }
 }
