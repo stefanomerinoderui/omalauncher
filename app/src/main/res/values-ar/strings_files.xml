@@ -133,4 +133,11 @@
     <string name="prompt_speech_network">التعرف على الكلام يتطلب اتصالا بالشبكة</string>
     <string name="files_needs_x86">%1$s برنامج x86: فعّل دعم x86 أولًا من الإعدادات › linux</string>
     <string name="files_starting">يتم تشغيل %1$s</string>
+    <string name="files_pick_title">اختر ملفًا</string>
+    <string name="files_pick_open">فتح</string>
+    <string name="files_pick_folder">اختر هذا المجلد</string>
+    <string name="files_pick_save">احفظ هنا</string>
+    <string name="files_replace">استبدال %1$s؟</string>
+    <string name="files_replace_message">يوجد ملف بهذا الاسم هنا. سيُفقد محتواه.</string>
+    <string name="files_replace_confirm">استبدال</string>
 </resources>

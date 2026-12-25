@@ -100,4 +100,11 @@
     <string name="prompt_speech_network">для распознавания речи нужен интернет</string>
     <string name="files_needs_x86">%1$s — программа для x86: сначала настройте поддержку x86 в настройки › linux</string>
     <string name="files_starting">запускается %1$s</string>
+    <string name="files_pick_title">выберите файл</string>
+    <string name="files_pick_open">открыть</string>
+    <string name="files_pick_folder">выбрать эту папку</string>
+    <string name="files_pick_save">сохранить здесь</string>
+    <string name="files_replace">заменить %1$s?</string>
+    <string name="files_replace_message">Файл с таким именем здесь уже есть. Его содержимое будет потеряно.</string>
+    <string name="files_replace_confirm">заменить</string>
 </resources>

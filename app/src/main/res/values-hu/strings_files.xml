@@ -93,4 +93,11 @@
     <string name="prompt_speech_network">a beszédfelismeréshez hálózati kapcsolat szükséges</string>
     <string name="files_needs_x86">%1$s x86-os program: előbb állítsd be az x86-támogatást a beállítások › linux alatt</string>
     <string name="files_starting">%1$s indítása</string>
+    <string name="files_pick_title">válassz egy fájlt</string>
+    <string name="files_pick_open">megnyitás</string>
+    <string name="files_pick_folder">ezt a mappát</string>
+    <string name="files_pick_save">mentés ide</string>
+    <string name="files_replace">lecseréled ezt: %1$s?</string>
+    <string name="files_replace_message">Már van itt ilyen nevű fájl. A tartalma elvész.</string>
+    <string name="files_replace_confirm">csere</string>
 </resources>

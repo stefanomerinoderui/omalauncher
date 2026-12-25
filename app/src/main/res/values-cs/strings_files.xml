@@ -97,4 +97,11 @@
     <string name="prompt_speech_network">rozpoznávání řeči vyžaduje připojení k síti</string>
     <string name="files_needs_x86">%1$s je program pro x86: nejdřív nastav podporu x86 v nastavení › linux</string>
     <string name="files_starting">spouští se %1$s</string>
+    <string name="files_pick_title">vyber soubor</string>
+    <string name="files_pick_open">otevřít</string>
+    <string name="files_pick_folder">vybrat tuto složku</string>
+    <string name="files_pick_save">uložit sem</string>
+    <string name="files_replace">nahradit %1$s?</string>
+    <string name="files_replace_message">Soubor s tímto názvem tu už je. Jeho obsah se ztratí.</string>
+    <string name="files_replace_confirm">nahradit</string>
 </resources>

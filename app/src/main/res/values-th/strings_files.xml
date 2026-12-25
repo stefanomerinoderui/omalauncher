@@ -91,4 +91,11 @@
     <string name="prompt_speech_network">การจดจำคำพูดต้องเชื่อมต่อเครือข่าย</string>
     <string name="files_needs_x86">%1$s เป็นโปรแกรม x86: ตั้งค่าการรองรับ x86 ในการตั้งค่า › linux ก่อน</string>
     <string name="files_starting">กำลังเริ่ม %1$s</string>
+    <string name="files_pick_title">เลือกไฟล์</string>
+    <string name="files_pick_open">เปิด</string>
+    <string name="files_pick_folder">เลือกโฟลเดอร์นี้</string>
+    <string name="files_pick_save">บันทึกที่นี่</string>
+    <string name="files_replace">แทนที่ %1$s หรือไม่</string>
+    <string name="files_replace_message">มีไฟล์ชื่อนี้อยู่แล้ว เนื้อหาเดิมจะหายไป</string>
+    <string name="files_replace_confirm">แทนที่</string>
 </resources>

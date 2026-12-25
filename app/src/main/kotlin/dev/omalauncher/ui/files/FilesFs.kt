@@ -24,6 +24,16 @@ internal class FilesFs(
 
     fun resolve(path: String) = if (isPhone(path)) normalize(path) else guest.resolve(path)
 
+    /** Linux programs can't open a phone folder's files, so they get copies in /tmp. */
+    fun reachable(paths: List<String>): List<String> {
+        val (phone, linux) = paths.partition(::isPhone)
+        if (phone.isEmpty()) return linux
+        val copies = "$COPIES/${System.nanoTime()}"
+        if (!guest.host(copies).mkdirs()) throw IOException("can't make $copies")
+        for (path in phone) paste(listOf(path), copies, move = false)
+        return linux + phone.map { "$copies/${it.substringAfterLast('/')}" }
+    }
+
     fun isDir(path: String) = if (isPhone(path)) inPhone(path).isEmpty() || doc(path).isDir else guest.isDir(path)
 
     fun uri(path: String): Uri? = if (isPhone(path) && inPhone(path).isNotEmpty()) doc(path).uri else null
@@ -157,6 +167,7 @@ internal class FilesFs(
 
     companion object {
         const val PHONE = "phone:"
+        private const val COPIES = "/tmp/picked"
         private const val NOT_THE_FOLDER = "a phone folder itself is added and removed in settings (permissions)"
         private const val NOT_HERE = "add phone folders in settings (permissions); files go in them"
 

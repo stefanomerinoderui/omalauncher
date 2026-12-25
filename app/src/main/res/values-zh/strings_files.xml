@@ -94,4 +94,11 @@
     <string name="prompt_speech_network">语音识别需要网络连接</string>
     <string name="files_needs_x86">%1$s 是 x86 程序：请先在设置 › linux 中设置 x86 支持</string>
     <string name="files_starting">正在启动 %1$s</string>
+    <string name="files_pick_title">选择文件</string>
+    <string name="files_pick_open">打开</string>
+    <string name="files_pick_folder">选择此文件夹</string>
+    <string name="files_pick_save">保存到此处</string>
+    <string name="files_replace">替换 %1$s？</string>
+    <string name="files_replace_message">这里已有同名文件，其内容将会丢失。</string>
+    <string name="files_replace_confirm">替换</string>
 </resources>

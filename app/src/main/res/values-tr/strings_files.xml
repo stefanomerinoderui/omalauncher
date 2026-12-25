@@ -96,4 +96,11 @@
     <string name="prompt_speech_network">konuşma tanıma için ağ bağlantısı gerekli</string>
     <string name="files_needs_x86">%1$s bir x86 programı: önce ayarlar › linux bölümünden x86 desteğini kur</string>
     <string name="files_starting">%1$s başlatılıyor</string>
+    <string name="files_pick_title">bir dosya seç</string>
+    <string name="files_pick_open">aç</string>
+    <string name="files_pick_folder">bu klasörü seç</string>
+    <string name="files_pick_save">buraya kaydet</string>
+    <string name="files_replace">%1$s değiştirilsin mi?</string>
+    <string name="files_replace_message">Bu adda bir dosya zaten var. İçeriği kaybolacak.</string>
+    <string name="files_replace_confirm">değiştir</string>
 </resources>

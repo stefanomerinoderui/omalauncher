@@ -98,4 +98,11 @@
     <string name="prompt_speech_network">il riconoscimento vocale ha bisogno di una connessione di rete</string>
     <string name="files_needs_x86">%1$s è un programma x86: configura prima il supporto x86 in impostazioni › linux</string>
     <string name="files_starting">avvio di %1$s</string>
+    <string name="files_pick_title">scegli un file</string>
+    <string name="files_pick_open">apri</string>
+    <string name="files_pick_folder">scegli questa cartella</string>
+    <string name="files_pick_save">salva qui</string>
+    <string name="files_replace">sostituire %1$s?</string>
+    <string name="files_replace_message">Qui c’è già un file con questo nome. Il suo contenuto andrà perso.</string>
+    <string name="files_replace_confirm">sostituisci</string>
 </resources>

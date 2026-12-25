@@ -96,4 +96,11 @@
     <string name="prompt_speech_network">spracherkennung braucht eine netzwerkverbindung</string>
     <string name="files_needs_x86">%1$s ist ein x86-programm: richte erst die x86-unterstützung in einstellungen › linux ein</string>
     <string name="files_starting">%1$s startet</string>
+    <string name="files_pick_title">datei wählen</string>
+    <string name="files_pick_open">öffnen</string>
+    <string name="files_pick_folder">diesen ordner wählen</string>
+    <string name="files_pick_save">hier speichern</string>
+    <string name="files_replace">%1$s ersetzen?</string>
+    <string name="files_replace_message">eine datei mit diesem namen gibt es hier schon. ihr inhalt geht verloren.</string>
+    <string name="files_replace_confirm">ersetzen</string>
 </resources>

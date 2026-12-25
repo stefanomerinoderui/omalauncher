@@ -95,4 +95,11 @@
     <string name="prompt_speech_network">recunoașterea vocală are nevoie de o conexiune la rețea</string>
     <string name="files_needs_x86">%1$s este un program x86: configurează întâi suportul x86 în setări › linux</string>
     <string name="files_starting">se pornește %1$s</string>
+    <string name="files_pick_title">alege un fișier</string>
+    <string name="files_pick_open">deschide</string>
+    <string name="files_pick_folder">alege acest dosar</string>
+    <string name="files_pick_save">salvează aici</string>
+    <string name="files_replace">înlocuiești %1$s?</string>
+    <string name="files_replace_message">Există deja aici un fișier cu acest nume. Conținutul lui se va pierde.</string>
+    <string name="files_replace_confirm">înlocuiește</string>
 </resources>

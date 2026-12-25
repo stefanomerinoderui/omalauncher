@@ -130,4 +130,18 @@
     <string name="files_needs_x86">%1$s is an x86 program: set up x86 support in settings › linux first</string>
     <!-- %1$s is a program file, shown while it starts. -->
     <string name="files_starting">starting %1$s</string>
+    <!-- The title of the file picker a Linux program opened without naming it. -->
+    <string name="files_pick_title">choose a file</string>
+    <!-- Hands the selected files to the program that asked. -->
+    <string name="files_pick_open">open</string>
+    <!-- Hands the folder on screen to the program that asked. -->
+    <string name="files_pick_folder">choose this folder</string>
+    <!-- Saves in the folder on screen, for a program; also the title of the dialog that asks for the name. -->
+    <string name="files_pick_save">save here</string>
+    <!-- %1$s is a file name. -->
+    <string name="files_replace">replace %1$s?</string>
+    <!-- Under files_replace. -->
+    <string name="files_replace_message">A file with this name is already here. Its content will be lost.</string>
+    <!-- The button under files_replace. -->
+    <string name="files_replace_confirm">replace</string>
 </resources>
