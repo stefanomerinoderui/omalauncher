@@ -174,6 +174,7 @@ import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.lang.Value
 import dev.omalauncher.widgets.lang.WNode
 import dev.omalauncher.widgets.lang.num
+import dev.omalauncher.widgets.lang.scrollInside
 import dev.omalauncher.widgets.lang.text
 import dev.omalauncher.widgets.runtime.WidgetInstance
 import kotlinx.coroutines.coroutineScope
@@ -1406,6 +1407,7 @@ private fun PopupNode(
     val above = p.observe("position")?.toString() == "above"
     val position = remember(above) { NextToAnchor(above) }
     val framed = p.has("background") || p.has("border")
+    val scroll = if (p.has("height") || remember(el) { scrollInside(el.children) }) Modifier else Modifier.scrolls(rememberScrollState())
     val opened = LocalMenuOpened.current
     LaunchedEffect(Unit) { opened() }
     Popup(
@@ -1424,7 +1426,7 @@ private fun PopupNode(
         OwnDirection(inst.program.rtl) {
             CompositionLocalProvider(LocalLongPress provides true) {
                 Column(
-                    (if (framed) mod else Modifier.frame(2.dp, Palette.themeAccent, Palette.background).then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp))).holdsKeys(),
+                    (if (framed) mod else Modifier.frame(2.dp, Palette.themeAccent, Palette.background).then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp))).holdsKeys().then(scroll),
                     verticalArrangement = Arrangement.spacedBy(gap),
                     horizontalAlignment = align,
                 ) { Nodes(el.children, env, inst, this) }
