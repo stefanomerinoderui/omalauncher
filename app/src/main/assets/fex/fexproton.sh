@@ -10,6 +10,8 @@ PREFIXES="${FEXPROTON_PREFIXES:-$PROTON_BASE/prefixes}"
 AUTOSTART_DIR="${FEXPROTON_AUTOSTART_DIR:-$HOME/.config/autostart}"
 EPIC_PARENT_SRC="${FEXPROTON_EPIC_PARENT_SRC:-/usr/local/share/omalauncher/fex/epic-parent.c}"
 EPIC_PARENT_EXE="$FEX_HOME/epic-parent/EpicGamesLauncher.exe"
+PESHARE_SRC="${FEXPROTON_PESHARE_SRC:-/usr/local/share/omalauncher/fex/peshare.c}"
+PESHARE_DIR_BASE="$FEX_HOME/peshare"
 TMPDIR_PROTON="${FEXPROTON_TMPDIR:-/tmp}"
 DESKTOP_TIMEOUT="${FEXPROTON_DESKTOP_TIMEOUT:-150}"
 DESKTOP_CALM_WAIT="${FEXPROTON_DESKTOP_CALM_WAIT:-2}"
@@ -65,6 +67,34 @@ prefix_slug() {
   printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'
 }
 
+ensure_peshare() {
+  [ "${PESHARE:-1}" != 0 ] || return 0
+  lib64="$PESHARE_DIR_BASE/lib/libpeshare.so"
+  lib32="$PESHARE_DIR_BASE/lib32/libpeshare.so"
+  if [ -f "$PESHARE_SRC" ] && command -v clang >/dev/null 2>&1; then
+    rootfs=$(rootfs_path)
+    if [ -d "$rootfs/usr/lib/gcc/x86_64-pc-linux-gnu" ]; then
+      for gcc_dir in "$rootfs"/usr/lib/gcc/x86_64-pc-linux-gnu/*; do :; done
+      if [ ! -f "$lib64" ] || [ "$PESHARE_SRC" -nt "$lib64" ]; then
+        mkdir -p "$PESHARE_DIR_BASE/lib"
+        clang -target x86_64-linux-gnu --sysroot="$rootfs" --gcc-install-dir="$gcc_dir" -fuse-ld=lld -shared -fPIC -O2 \
+          -o "$lib64.$$" "$PESHARE_SRC" 2>/dev/null && mv -f "$lib64.$$" "$lib64" || rm -f "$lib64.$$"
+      fi
+      if [ ! -f "$lib32" ] || [ "$PESHARE_SRC" -nt "$lib32" ]; then
+        mkdir -p "$PESHARE_DIR_BASE/lib32"
+        clang -target i686-linux-gnu -m32 --sysroot="$rootfs" --gcc-install-dir="$gcc_dir" -fuse-ld=lld -shared -fPIC -O2 \
+          -o "$lib32.$$" "$PESHARE_SRC" 2>/dev/null && mv -f "$lib32.$$" "$lib32" || rm -f "$lib32.$$"
+      fi
+    fi
+  fi
+  if [ -f "$lib64" ] && [ -f "$lib32" ]; then
+    mkdir -p "$PESHARE_DIR_BASE/copies"
+    find "$PESHARE_DIR_BASE/copies" -maxdepth 1 -type f -mtime +30 -delete 2>/dev/null || true
+    export PESHARE_DIR="$PESHARE_DIR_BASE/copies"
+    export LD_PRELOAD="$PESHARE_DIR_BASE/\$LIB/libpeshare.so${LD_PRELOAD:+:$LD_PRELOAD}"
+  fi
+}
+
 setup_env() {
   prefix=$1
   wayland=$2
@@ -78,6 +108,7 @@ setup_env() {
   if [ -d "$FEX_HOME/udev-shim" ]; then
     export LD_LIBRARY_PATH="$FEX_HOME/udev-shim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   fi
+  ensure_peshare
   if [ "$wayland" = 1 ]; then
     export PROTON_ENABLE_WAYLAND=1
     export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
