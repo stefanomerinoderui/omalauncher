@@ -48,7 +48,7 @@ class WaylandServer(
             Global("wl_output", 4, ::OutputResource),
             Global("wl_seat", 5, ::SeatResource),
             Global("wl_data_device_manager", 3, ::DataDeviceManager),
-            Global("xdg_wm_base", 3, ::XdgWmBase),
+            Global("xdg_wm_base", 6, ::XdgWmBase),
             Global("zxdg_decoration_manager_v1", 1, ::DecorationManager),
             Global("wp_viewporter", 1, ::ViewporterResource),
             Global("zwp_idle_inhibit_manager_v1", 1, ::IdleInhibitManagerResource),

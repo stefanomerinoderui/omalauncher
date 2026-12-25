@@ -16,6 +16,12 @@ class ToplevelStatesTest {
     }
 
     @Test
+    fun onlyNewClientsHearThatTheyAreSuspended() {
+        assertEquals(listOf(5, 6, 7, 8, 9), toplevelStates(active = false, version = 6, fullscreen = false, suspended = true))
+        assertEquals(listOf(2), toplevelStates(active = false, version = 5, fullscreen = true, suspended = true))
+    }
+
+    @Test
     fun versionOneIsMaximizedWhileWindowed() {
         assertEquals(listOf(1), toplevelStates(active = false, version = 1, fullscreen = false))
     }

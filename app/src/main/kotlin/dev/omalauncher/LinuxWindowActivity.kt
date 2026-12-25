@@ -285,6 +285,7 @@ class LinuxWindowActivity : LauncherActivity() {
     override fun onStart() {
         super.onStart()
         runtime.screenStarted()
+        window?.let { runtime.wm.setHidden(it, false) }
     }
 
     override fun onResume() {
@@ -299,6 +300,7 @@ class LinuxWindowActivity : LauncherActivity() {
     override fun onStop() {
         super.onStop()
         runtime.screenStopped()
+        window?.takeIf { it in runtime.wm.appWindows }?.let { runtime.wm.setHidden(it, true) }
     }
 
     override fun onDestroy() {

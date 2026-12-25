@@ -185,11 +185,14 @@ class XdgSurface(
 }
 
 interface ExternalToplevel {
+    val program: Any
+
     fun configure(
         width: Int,
         height: Int,
         active: Boolean,
         fullscreen: Boolean,
+        suspended: Boolean,
     )
 
     fun close()
@@ -236,6 +239,9 @@ class XdgToplevel(
     private var configuredHeight = -1
     private var configuredActive = false
     private var configuredFullscreen = false
+    private var configuredSuspended = false
+
+    private var suspended = false
 
     var fullscreen by mutableStateOf(false)
         private set
@@ -249,6 +255,8 @@ class XdgToplevel(
     var external: ExternalToplevel? = null
 
     val surface get() = xdg.surface
+
+    val program: Any get() = external?.program ?: client
 
     private var drewAt = Long.MIN_VALUE / 2
 
@@ -284,6 +292,15 @@ class XdgToplevel(
     fun requestFullscreen(value: Boolean) {
         if (fullscreen == value) return
         fullscreen = value
+        updateConfigure()
+    }
+
+    fun suspend(value: Boolean) {
+        suspended = value
+        updateConfigure()
+    }
+
+    private fun updateConfigure() {
         if (configuredWidth >= 0) configure(configuredWidth, configuredHeight, configuredActive)
     }
 
@@ -298,16 +315,17 @@ class XdgToplevel(
         force: Boolean = false,
     ) {
         val full = fullscreen
-        if (!force && width == configuredWidth && height == configuredHeight && active == configuredActive && full == configuredFullscreen) return
+        if (!force && width == configuredWidth && height == configuredHeight && active == configuredActive && full == configuredFullscreen && suspended == configuredSuspended) return
         configuredWidth = width
         configuredHeight = height
         configuredActive = active
         configuredFullscreen = full
+        configuredSuspended = suspended
         external?.let {
-            it.configure(width, height, active, full)
+            it.configure(width, height, active, full, suspended)
             return
         }
-        send(event(0).int(width).int(height).ints(toplevelStates(active, version, full).toIntArray()))
+        send(event(0).int(width).int(height).ints(toplevelStates(active, version, full, suspended).toIntArray()))
         xdg.sendConfigure()
     }
 
@@ -323,16 +341,20 @@ class XdgToplevel(
     }
 }
 
+private const val SUSPENDED_SINCE = 6
+
 internal fun toplevelStates(
     active: Boolean,
     version: Int,
     fullscreen: Boolean,
+    suspended: Boolean = false,
 ): List<Int> =
     buildList {
         if (active) add(4) // activated
         if (fullscreen) add(2)
         else if (version >= 2) addAll(listOf(5, 6, 7, 8)) // tiled on all edges
         else add(1) // maximized: best "don't draw shadows" hint for v1 clients
+        if (suspended && version >= SUSPENDED_SINCE) add(9)
     }
 
 class XdgPopup(

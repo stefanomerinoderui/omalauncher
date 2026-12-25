@@ -13,6 +13,8 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 private const val TAG = "xwm"
@@ -49,6 +51,7 @@ class Xwm(
         val netName: Int,
         val netState: Int,
         val netFullscreen: Int,
+        val netHidden: Int,
         val resourceManager: Int,
         val check: Int,
         val wmClass: Int,
@@ -70,18 +73,21 @@ class Xwm(
         var canPing = false
         var fixedSize: Size? = null
 
+        override val program: Any get() = connection.setup.owner(id)
+
         override fun configure(
             width: Int,
             height: Int,
             active: Boolean,
             fullscreen: Boolean,
+            suspended: Boolean,
         ) {
             if (active) lastActive = this
             runCatching {
                 val size = fixedSize.takeUnless { fullscreen } ?: Size(width, height)
                 connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, size.width, size.height))
-                val state = if (fullscreen) byteArrayOf(atoms.netFullscreen.toByte(), (atoms.netFullscreen shr 8).toByte(), (atoms.netFullscreen shr 16).toByte(), (atoms.netFullscreen shr 24).toByte()) else ByteArray(0)
-                connection.send(xChangeProperty(id, atoms.netState, ATOM_ATOM, 32, state))
+                val states = listOfNotNull(atoms.netFullscreen.takeIf { fullscreen }, atoms.netHidden.takeIf { suspended })
+                connection.send(xChangeProperty(id, atoms.netState, ATOM_ATOM, 32, littleEndian(states)))
             }.onFailure { Log.w(TAG, "configure $id failed", it) }
         }
 
@@ -129,6 +135,7 @@ class Xwm(
             netName = connection.atom("_NET_WM_NAME"),
             netState = connection.atom("_NET_WM_STATE"),
             netFullscreen = connection.atom("_NET_WM_STATE_FULLSCREEN"),
+            netHidden = connection.atom("_NET_WM_STATE_HIDDEN"),
             resourceManager = connection.atom("RESOURCE_MANAGER"),
             check = connection.atom("_NET_SUPPORTING_WM_CHECK"),
             wmClass = connection.atom("WM_CLASS"),
@@ -142,7 +149,7 @@ class Xwm(
         connection.send(xCompositeRedirectSubwindows(composite, root))
         val check = connection.newId()
         connection.send(xCreateWindow(check, root))
-        val checkId = byteArrayOf(check.toByte(), (check shr 8).toByte(), (check shr 16).toByte(), (check shr 24).toByte())
+        val checkId = littleEndian(listOf(check))
         connection.send(xChangeProperty(root, atoms.check, ATOM_WINDOW, 32, checkId))
         connection.send(xChangeProperty(check, atoms.check, ATOM_WINDOW, 32, checkId))
         showArrow(root)
@@ -341,6 +348,9 @@ internal fun fixedSizeOf(hints: XProperty): Size? {
     val (minWidth, minHeight, maxWidth, maxHeight) = (5..8).map(hints::u32)
     return Size(minWidth, minHeight).takeIf { minWidth > 0 && minHeight > 0 && minWidth == maxWidth && minHeight == maxHeight }
 }
+
+internal fun littleEndian(values: List<Int>): ByteArray =
+    ByteBuffer.allocate(values.size * Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).also { values.forEach(it::putInt) }.array()
 
 private fun XProperty.contains(atom: Int) = (0 until count).any { u32(it) == atom }
 

@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,6 +42,20 @@ class X11Test {
         assertEquals(0x2a3, connection.setup.root)
         assertEquals(1280, connection.setup.width)
         assertEquals(0x400000, connection.setup.idBase)
+    }
+
+    @Test
+    fun windowsOfOneProgramHaveOneOwner() {
+        val connection = X11Connection(ByteArrayInputStream(setupReply()), ByteArrayOutputStream())
+        connection.connect()
+        assertEquals(connection.setup.owner(0x600001), connection.setup.owner(0x600042))
+        assertNotEquals(connection.setup.owner(0x600001), connection.setup.owner(0x800001))
+    }
+
+    @Test
+    fun atomListsAreLittleEndianWords() {
+        assertArrayEquals(byteArrayOf(0x02, 0x01, 0, 0, 0x04, 0x03, 0, 0), littleEndian(listOf(0x102, 0x304)))
+        assertEquals(0, littleEndian(emptyList()).size)
     }
 
     @Test

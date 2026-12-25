@@ -29,6 +29,8 @@ class WindowManager : WindowManagerHooks {
 
     val appWindows = mutableStateListOf<XdgToplevel>()
 
+    private val hidden = HashSet<XdgToplevel>()
+
     private val sizes = HashMap<XdgToplevel, Pair<Int, Int>>()
 
     var openAppWindow: (handle: String) -> Unit = {}
@@ -80,6 +82,8 @@ class WindowManager : WindowManagerHooks {
             appWindows -= toplevel
             handles.values.remove(toplevel)
             sizes -= toplevel
+            hidden -= toplevel
+            suspendHidden()
             if (focused === toplevel) focus(null)
         }
     }
@@ -103,6 +107,20 @@ class WindowManager : WindowManagerHooks {
     ) {
         sizes[window] = width to height
         synchronized(server) { configure(window) }
+    }
+
+    @MainThread
+    fun setHidden(
+        window: XdgToplevel,
+        value: Boolean,
+    ) {
+        if (value) hidden += window else hidden -= window
+        suspendHidden()
+    }
+
+    private fun suspendHidden() {
+        val suspended = hiddenPrograms(appWindows + embedded, hidden, XdgToplevel::program)
+        synchronized(server) { for (window in appWindows) window.suspend(window.program in suspended) }
     }
 
     fun setFullscreen(
@@ -249,6 +267,12 @@ class WindowManager : WindowManagerHooks {
         return hit != null
     }
 }
+
+internal fun <W> hiddenPrograms(
+    windows: List<W>,
+    hidden: Set<W>,
+    programOf: (W) -> Any,
+): Set<Any> = windows.groupBy(programOf).filterValues { hidden.containsAll(it) }.keys
 
 private const val WHEEL_STEP = 10f
 private const val DRAWING_MS = 500L
