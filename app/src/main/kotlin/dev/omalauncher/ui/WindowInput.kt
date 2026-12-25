@@ -76,6 +76,7 @@ private suspend fun PointerInputScope.handlePointer(
             continue
         }
 
+        wm.fingerDown(window, hit)
         var scrolling = false
         var longPressed = false
         var last = start
@@ -88,7 +89,7 @@ private suspend fun PointerInputScope.handlePointer(
                 }
             if (next == null) {
                 longPressed = true
-                wm.click(hit, BTN_RIGHT)
+                wm.click(window, hit, BTN_RIGHT)
                 continue
             }
             val c = next.changes.firstOrNull { it.id == change.id } ?: break
@@ -101,14 +102,13 @@ private suspend fun PointerInputScope.handlePointer(
                 if (scrolling) {
                     wm.scrollStop()
                 } else if (!longPressed) {
-                    wm.click(hit, BTN_LEFT)
+                    wm.click(window, hit, BTN_LEFT)
                     if (wm.onTextCursorRow(hit)) onCursorTap()
                 }
                 break
             }
             if (!scrolling && !longPressed && (c.position - start).getDistance() > touchSlop) {
                 scrolling = true
-                wm.pointerMove(hit)
             }
             if (scrolling) {
                 val d = c.position - last

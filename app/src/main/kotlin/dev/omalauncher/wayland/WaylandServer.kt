@@ -31,6 +31,8 @@ interface WindowManagerHooks {
 
     fun toplevelDestroyed(toplevel: XdgToplevel)
 
+    fun toplevelDrew(toplevel: XdgToplevel)
+
     fun clientUnitsChanged(client: Client)
 }
 

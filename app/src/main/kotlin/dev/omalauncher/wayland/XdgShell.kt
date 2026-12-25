@@ -1,5 +1,6 @@
 package dev.omalauncher.wayland
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -248,6 +249,15 @@ class XdgToplevel(
     var external: ExternalToplevel? = null
 
     val surface get() = xdg.surface
+
+    private var drewAt = Long.MIN_VALUE / 2
+
+    fun drew() {
+        drewAt = SystemClock.uptimeMillis()
+        client.server.windowManager.toplevelDrew(this)
+    }
+
+    fun drewWithin(millis: Long) = SystemClock.uptimeMillis() - drewAt < millis
 
     fun describe(
         title: String,

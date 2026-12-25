@@ -147,7 +147,7 @@ class WsiServer(
             synchronized(server) {
                 if (surface.destroyed) return Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
                 surface.presented(frame)
-                server.toplevelOf(surface)?.renderer
+                server.toplevelOf(surface)?.also { it.drew() }?.renderer
             }
         if (renderer != null) {
             renderer.requestFrame()
