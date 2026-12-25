@@ -57,6 +57,8 @@ class Proot(
         prefs.edit { putBoolean(CPU_PINNING, on) }
     }
 
+    private val homeCpus by lazy { HomeCpus.ofThisPhone() }
+
     @Volatile var stopped = false
 
     private val fastLaneSource = File(nativeDir, "libfastpath.so")
@@ -287,7 +289,9 @@ class Proot(
                 put("LD_LIBRARY_PATH", nativeDir.path)
                 // The real path: proot compares it with the ones it resolved, and /data/user/0 is a symlink.
                 if (rootfs.isDirectory && (linkStore.isDirectory || linkStore.mkdirs())) put("PROOT_L2S_DIR", linkStore.canonicalPath)
-                if (!cpuPinning) {
+                if (cpuPinning) {
+                    homeCpus.next()?.let { put("PROOT_HOME_CPU", it.toString()) }
+                } else {
                     put("PROOT_HOME_CPU", "off")
                     put("PROOT_FASTPATH", "off")
                 }
