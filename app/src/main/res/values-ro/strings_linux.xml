@@ -282,4 +282,6 @@
     <string name="licenses_use_pulseaudio">redă sunetul programelor Linux</string>
     <string name="licenses_use_pulseaudio_part">parte din PulseAudio</string>
     <string name="linux_window_stats">afișaj de performanță</string>
+    <string name="packages_native">Există o versiune ARM. Rulează fără FEX, deci e mai rapidă.</string>
+    <string name="packages_native_switch">schimbă</string>
 </resources>

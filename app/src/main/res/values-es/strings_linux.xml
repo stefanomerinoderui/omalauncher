@@ -298,4 +298,6 @@
     <string name="licenses_use_pulseaudio">reproduce el sonido de los programas de Linux</string>
     <string name="licenses_use_pulseaudio_part">parte de PulseAudio</string>
     <string name="linux_window_stats">indicador de rendimiento</string>
+    <string name="packages_native">Hay una versión ARM. Funciona sin FEX, así que es más rápida.</string>
+    <string name="packages_native_switch">cambiar</string>
 </resources>

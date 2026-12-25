@@ -71,6 +71,7 @@ fun PackagesScreen(
         value = q to (if (q.isEmpty()) pacman.installed() else pacman.search(q))
     }
     val missing by produceState(emptyList<MissingApp>(), revision, runtime.missingApps.installing, runtime.widgets.missing.toMap()) { value = runtime.missingApps.find() }
+    val natives by produceState(emptyMap<String, String>(), loaded) { value = pacman.nativeVersions(loaded?.second.orEmpty().filter { it.installed }) }
     val searching = loaded?.first != query.trim()
     val showMissing = query.isBlank() && missing.isNotEmpty()
     val listState = rememberLazyListState()
@@ -122,6 +123,7 @@ fun PackagesScreen(
                     state = pacman.states[pkg.key] ?: JobState.Idle,
                     onInstall = { act { pacman.install(pkg) } },
                     onRemove = { act { pacman.remove(pkg) } },
+                    onSwitch = natives[pkg.name]?.takeIf { pkg.x86 && pkg.installed }?.let { native -> { act { pacman.switchToNative(pkg, native) } } },
                 )
             }
             if (!fexInstalled && query.isNotBlank() && !searching) {
@@ -187,6 +189,7 @@ private fun PackageRow(
     state: JobState,
     onInstall: () -> Unit,
     onRemove: () -> Unit,
+    onSwitch: (() -> Unit)?,
 ) {
     var confirming by remember(pkg.name, pkg.installed) { mutableStateOf(false) }
     Column(
@@ -217,6 +220,15 @@ private fun PackageRow(
                 else -> BracketAction(stringResource(R.string.packages_install), Palette.accent, Modifier.takesPassedKeys().passesKeys(), onInstall)
             }
         }
+        if (onSwitch != null && state !is JobState.Working) NativeOffer(onSwitch)
         JobLog(state)
+    }
+}
+
+@Composable
+private fun NativeOffer(onSwitch: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicText(stringResource(R.string.packages_native), Modifier.weight(1f), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+        BracketAction(stringResource(R.string.packages_native_switch), Palette.accent, onClick = onSwitch)
     }
 }

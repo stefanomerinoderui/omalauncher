@@ -288,4 +288,6 @@
     <string name="licenses_use_pulseaudio">memutar suara program Linux</string>
     <string name="licenses_use_pulseaudio_part">bagian dari PulseAudio</string>
     <string name="linux_window_stats">tampilan performa</string>
+    <string name="packages_native">Ada versi ARM. Berjalan tanpa FEX, jadi lebih cepat.</string>
+    <string name="packages_native_switch">ganti</string>
 </resources>

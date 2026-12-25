@@ -291,4 +291,6 @@
     <string name="licenses_use_pulseaudio">播放 Linux 程序的声音</string>
     <string name="licenses_use_pulseaudio_part">PulseAudio 的一部分</string>
     <string name="linux_window_stats">性能显示</string>
+    <string name="packages_native">有 ARM 版本，无需 FEX 即可运行，因此更快。</string>
+    <string name="packages_native_switch">切换</string>
 </resources>

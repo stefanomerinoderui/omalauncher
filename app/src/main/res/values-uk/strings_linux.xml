@@ -302,4 +302,6 @@
     <string name="licenses_use_pulseaudio">відтворює звук програм Linux</string>
     <string name="licenses_use_pulseaudio_part">частина PulseAudio</string>
     <string name="linux_window_stats">показники продуктивності</string>
+    <string name="packages_native">Є версія для ARM. Вона працює без FEX, тому швидша.</string>
+    <string name="packages_native_switch">перейти</string>
 </resources>

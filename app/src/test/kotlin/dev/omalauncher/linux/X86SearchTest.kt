@@ -3,9 +3,14 @@ package dev.omalauncher.linux
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class X86SearchTest {
+    @get:Rule val db = TemporaryFolder()
+
     private fun pkg(
         name: String,
         repo: String = "extra",
@@ -37,6 +42,23 @@ class X86SearchTest {
         assertFalse(onlyForX86("\tarch = x86_64\n\tarch = aarch64\n"))
         assertFalse(onlyForX86("\tarch = any\n"))
         assertFalse(onlyForX86(""))
+    }
+
+    @Test fun aNativeVersionHasTheSameNameOrTheOneWithoutBin() {
+        val native = nativeVersions(listOf("btop", "zed-bin", "steam", "yq-bin"), setOf("btop", "zed", "yq-bin", "yq"))
+        assertEquals(mapOf("btop" to "btop", "zed-bin" to "zed", "yq-bin" to "yq-bin"), native)
+    }
+
+    @Test fun onlyPackagesWithAProgramAreOfferedNatively() {
+        fun entry(
+            name: String,
+            files: String,
+        ) = Package(name, "1:2-1", "", null, installed = true, x86 = true).also {
+            File(db.root, "$name-1:2-1").apply { mkdirs() }.resolve("files").writeText("%FILES%\n$files\n")
+        }
+        assertTrue(hasProgram(db.root, entry("btop", "usr/\nusr/bin/\nusr/bin/btop")))
+        assertFalse(hasProgram(db.root, entry("zlib", "usr/\nusr/bin/\nusr/lib/libz.so")))
+        assertFalse(hasProgram(db.root, Package("gone", "1", "", null, installed = true, x86 = true)))
     }
 
     @Test fun x86UpdatesAreMarkedAndAFailedX86CheckKeepsTheNativeOnes() {

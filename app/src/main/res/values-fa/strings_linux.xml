@@ -348,4 +348,6 @@
     <string name="licenses_use_pulseaudio">صدای برنامه‌های لینوکس را پخش می‌کند</string>
     <string name="licenses_use_pulseaudio_part">بخشی از PulseAudio</string>
     <string name="linux_window_stats">نمایش کارایی</string>
+    <string name="packages_native">نسخهٔ ARM هم هست. بدون FEX اجرا می‌شود، پس سریع‌تر است.</string>
+    <string name="packages_native_switch">تعویض</string>
 </resources>
