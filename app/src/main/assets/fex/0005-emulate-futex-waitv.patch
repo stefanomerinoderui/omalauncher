@@ -1,0 +1,377 @@
+The seccomp filter of an Android app answers futex_waitv with ENOSYS, so Wine cannot use fsync. When the
+host hides it, FEX provides it: waiters sleep on one futex shared by all FEX processes, and every futex wake
+a guest makes is passed on to them. A host that has the syscall keeps passing it through.
+
+diff --git a/Source/Tools/LinuxEmulation/CMakeLists.txt b/Source/Tools/LinuxEmulation/CMakeLists.txt
+index 715a8f1..51e2e4f 100644
+--- a/Source/Tools/LinuxEmulation/CMakeLists.txt
++++ b/Source/Tools/LinuxEmulation/CMakeLists.txt
+@@ -52,6 +52,7 @@ add_library(LinuxEmulation STATIC
+   LinuxSyscalls/Syscalls/EPoll.cpp
+   LinuxSyscalls/Syscalls/FD.cpp
+   LinuxSyscalls/Syscalls/FS.cpp
++  LinuxSyscalls/FutexWaitv.cpp
+   LinuxSyscalls/Syscalls/Passthrough.cpp
+   LinuxSyscalls/Syscalls/Info.cpp
+   LinuxSyscalls/Syscalls/IO.cpp
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/FutexWaitv.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/FutexWaitv.cpp
+new file mode 100644
+index 0000000..476569d
+--- /dev/null
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/FutexWaitv.cpp
+@@ -0,0 +1,223 @@
++// SPDX-License-Identifier: MIT
++/*
++$info$
++tags: LinuxSyscalls|syscalls-shared
++desc: futex_waitv for hosts that hide it, built on futex wake-ups seen by every FEX process
++$end_info$
++*/
++
++#include "LinuxSyscalls/FutexWaitv.h"
++
++#include <FEXCore/Utils/AllocatorHooks.h>
++
++#include <atomic>
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/futex.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <time.h>
++#include <unistd.h>
++
++namespace FEX::HLE::FutexWaitv {
++namespace {
++struct Entry {
++  uint64_t Value;
++  uint64_t Address;
++  uint32_t Flags;
++  uint32_t Reserved;
++};
++
++// A futex shared between processes is mapped at different addresses, but always at the same offset in its page.
++constexpr uint32_t BUCKET_COUNT = 4096 / sizeof(uint32_t);
++
++struct Bucket {
++  std::atomic<uint32_t> Waiters;
++  std::atomic<uint32_t> Generation;
++};
++
++struct Table {
++  std::atomic<uint32_t> Epoch;
++  Bucket Buckets[BUCKET_COUNT];
++};
++
++constexpr uint32_t SIZE_32 = 2;
++constexpr uint32_t MAX_COUNT = 128;
++constexpr long NANOS = 1'000'000'000;
++constexpr long RECHECK_NS = 500'000'000;
++
++Table* Shared {};
++
++uint32_t Index(uint64_t Address) {
++  return (Address & 4095) / sizeof(uint32_t);
++}
++
++uint32_t Bit(uint32_t BucketIndex) {
++  return 1U << ((BucketIndex * 0x9E3779B1U) >> 27);
++}
++
++uint32_t Value(uint64_t Address) {
++  return reinterpret_cast<const std::atomic<uint32_t>*>(Address)->load();
++}
++
++bool Before(const timespec& A, const timespec& B) {
++  return A.tv_sec < B.tv_sec || (A.tv_sec == B.tv_sec && A.tv_nsec < B.tv_nsec);
++}
++
++long Futex(const void* Address, int Operation, uint32_t Val, const timespec* Timeout, uint32_t Mask) {
++  return ::syscall(SYS_futex, Address, Operation, Val, Timeout, nullptr, Mask);
++}
++
++uint64_t WaitOne(const Entry& Waiter, const timespec* Deadline, int ClockFlag) {
++  const int Operation = FUTEX_WAIT_BITSET | (Waiter.Flags & FUTEX_PRIVATE_FLAG) | ClockFlag;
++  const long Result = Futex(reinterpret_cast<void*>(Waiter.Address), Operation, Waiter.Value, Deadline, FUTEX_BITSET_MATCH_ANY);
++  return Result == -1 ? -errno : 0;
++}
++
++uint64_t WaitMany(const Entry* Waiters, uint32_t Count, const timespec* Deadline, clockid_t Clock, int ClockFlag) {
++  uint32_t Indexes[MAX_COUNT];
++  uint32_t Generations[MAX_COUNT];
++  uint32_t Mask = 0;
++  for (uint32_t i = 0; i < Count; ++i) {
++    Indexes[i] = Index(Waiters[i].Address);
++    Mask |= Bit(Indexes[i]);
++    Shared->Buckets[Indexes[i]].Waiters.fetch_add(1);
++    Generations[i] = Shared->Buckets[Indexes[i]].Generation.load();
++  }
++  std::atomic_thread_fence(std::memory_order_seq_cst);
++
++  uint64_t Result;
++  bool Slept = false;
++  bool Recheck = true;
++  for (;;) {
++    const uint32_t Epoch = Shared->Epoch.load();
++    int Woken = -1;
++    for (uint32_t i = 0; i < Count && Woken < 0; ++i) {
++      if (Shared->Buckets[Indexes[i]].Generation.load() != Generations[i] || (Recheck && Value(Waiters[i].Address) != Waiters[i].Value)) {
++        Woken = i;
++      }
++    }
++    if (Woken >= 0) {
++      Result = Slept ? Woken : -EAGAIN;
++      break;
++    }
++
++    timespec Until;
++    clock_gettime(Clock, &Until);
++    if (Deadline && !Before(Until, *Deadline)) {
++      Result = -ETIMEDOUT;
++      break;
++    }
++    Until.tv_nsec += RECHECK_NS;
++    if (Until.tv_nsec >= NANOS) {
++      Until.tv_nsec -= NANOS;
++      ++Until.tv_sec;
++    }
++    if (Deadline && Before(*Deadline, Until)) {
++      Until = *Deadline;
++    }
++
++    const long Status = Futex(&Shared->Epoch, FUTEX_WAIT_BITSET | ClockFlag, Epoch, &Until, Mask);
++    if (Status == -1 && errno == EINTR) {
++      Result = -EINTR;
++      break;
++    }
++    Recheck = Status == -1 && errno == ETIMEDOUT;
++    Slept = true;
++  }
++
++  for (uint32_t i = 0; i < Count; ++i) {
++    Shared->Buckets[Indexes[i]].Waiters.fetch_sub(1);
++  }
++  return Result;
++}
++
++void NotifyOne(uint64_t Address) {
++  const uint32_t BucketIndex = Index(Address);
++  auto& Target = Shared->Buckets[BucketIndex];
++  if (Target.Waiters.load() == 0) {
++    return;
++  }
++  Target.Generation.fetch_add(1);
++  Shared->Epoch.fetch_add(1);
++  Futex(&Shared->Epoch, FUTEX_WAKE_BITSET, INT32_MAX, nullptr, Bit(BucketIndex));
++}
++} // namespace
++
++bool Init() {
++  if (Shared) {
++    return true;
++  }
++  char Name[64];
++  snprintf(Name, sizeof(Name), "fex-%u-futex-waitv", ::getuid());
++  const int FD = shm_open(Name, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
++  if (FD == -1) {
++    return false;
++  }
++  void* Base = MAP_FAILED;
++  if (ftruncate(FD, sizeof(Table)) == 0) {
++    Base = FEXCore::Allocator::mmap(nullptr, sizeof(Table), PROT_READ | PROT_WRITE, MAP_SHARED, FD, 0);
++  }
++  close(FD);
++  if (Base == MAP_FAILED) {
++    return false;
++  }
++  Shared = static_cast<Table*>(Base);
++  return true;
++}
++
++uint64_t Wait(uint64_t WaitersAddress, uint64_t Count, uint64_t Flags, uint64_t Timeout, uint64_t Clock, bool Is64BitGuest) {
++  if (Flags != 0 || Count == 0 || Count > MAX_COUNT || WaitersAddress == 0) {
++    return -EINVAL;
++  }
++  if (Timeout != 0 && Clock != CLOCK_MONOTONIC && Clock != CLOCK_REALTIME) {
++    return -EINVAL;
++  }
++  const auto* Waiters = reinterpret_cast<const Entry*>(WaitersAddress);
++  for (uint32_t i = 0; i < Count; ++i) {
++    if ((Waiters[i].Flags & ~(FUTEX_PRIVATE_FLAG | SIZE_32)) != 0 || (Waiters[i].Flags & SIZE_32) == 0 || Waiters[i].Reserved != 0 ||
++        Waiters[i].Value > UINT32_MAX || (Waiters[i].Address & 3) != 0 || Waiters[i].Address == 0) {
++      return -EINVAL;
++    }
++  }
++  timespec Copy {};
++  const timespec* Deadline {};
++  if (Timeout != 0) {
++    Copy = *reinterpret_cast<const timespec*>(Timeout);
++    // Linux ignores the padding a 32-bit guest has above tv_nsec.
++    if (!Is64BitGuest) {
++      Copy.tv_nsec &= 0xFFFF'FFFFL;
++    }
++    if (Copy.tv_sec < 0 || Copy.tv_nsec < 0 || Copy.tv_nsec >= NANOS) {
++      return -EINVAL;
++    }
++    Deadline = &Copy;
++  }
++  const clockid_t ClockId = Deadline ? static_cast<clockid_t>(Clock) : CLOCK_MONOTONIC;
++  const int ClockFlag = ClockId == CLOCK_REALTIME ? FUTEX_CLOCK_REALTIME : 0;
++
++  if (Count == 1) {
++    return WaitOne(Waiters[0], Deadline, ClockFlag);
++  }
++  return WaitMany(Waiters, Count, Deadline, ClockId, ClockFlag);
++}
++
++void Notify(uint64_t Address, int Operation, uint64_t Address2) {
++  if (!Shared) {
++    return;
++  }
++  const int Command = Operation & FUTEX_CMD_MASK;
++  if (Command != FUTEX_WAKE && Command != FUTEX_WAKE_BITSET && Command != FUTEX_WAKE_OP && Command != FUTEX_REQUEUE &&
++      Command != FUTEX_CMP_REQUEUE) {
++    return;
++  }
++  std::atomic_thread_fence(std::memory_order_seq_cst);
++  NotifyOne(Address);
++  if (Command == FUTEX_WAKE_OP) {
++    NotifyOne(Address2);
++  }
++}
++} // namespace FEX::HLE::FutexWaitv
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/FutexWaitv.h b/Source/Tools/LinuxEmulation/LinuxSyscalls/FutexWaitv.h
+new file mode 100644
+index 0000000..bf77b34
+--- /dev/null
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/FutexWaitv.h
+@@ -0,0 +1,10 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++
++namespace FEX::HLE::FutexWaitv {
++bool Init();
++uint64_t Wait(uint64_t Waiters, uint64_t Count, uint64_t Flags, uint64_t Timeout, uint64_t Clock, bool Is64BitGuest);
++void Notify(uint64_t Address, int Operation, uint64_t Address2);
++} // namespace FEX::HLE::FutexWaitv
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
+index 11ff163..68db273 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
+@@ -6,12 +6,15 @@ tags: LinuxSyscalls|syscalls-shared
+ $end_info$
+ */
+ 
++#include "LinuxSyscalls/FutexWaitv.h"
+ #include "LinuxSyscalls/Syscalls.h"
+ #include "LinuxSyscalls/x64/Syscalls.h"
+ #include "LinuxSyscalls/x32/Syscalls.h"
+ 
++#include <errno.h>
+ #include <stdint.h>
+ #include <sys/epoll.h>
++#include <time.h>
+ 
+ namespace FEX::HLE {
+ #ifdef ARCHITECTURE_arm64
+@@ -209,6 +212,20 @@ uint64_t SyscallPassthrough7(FEXCore::Core::CpuStateFrame* Frame, uint64_t arg1,
+ }
+ #endif
+ 
++namespace {
++uint64_t FutexAndNotify(FEXCore::Core::CpuStateFrame* Frame, uint64_t Address, uint64_t Operation, uint64_t Value, uint64_t Timeout,
++                        uint64_t Address2, uint64_t Value3) {
++  const uint64_t Result = SyscallPassthrough6<SYSCALL_DEF(futex)>(Frame, Address, Operation, Value, Timeout, Address2, Value3);
++  FutexWaitv::Notify(Address, Operation, Address2);
++  return Result;
++}
++
++template<bool Is64BitGuest>
++uint64_t EmulatedFutexWaitv(FEXCore::Core::CpuStateFrame* Frame, uint64_t Waiters, uint64_t Count, uint64_t Flags, uint64_t Timeout, uint64_t Clock) {
++  return FutexWaitv::Wait(Waiters, Count, Flags, Timeout, Clock, Is64BitGuest);
++}
++} // namespace
++
+ static void RegisterCommon(FEX::HLE::SyscallHandler* Handler) {
+   REGISTER_SYSCALL_IMPL(read, SyscallPassthrough3<SYSCALL_DEF(read)>);
+   REGISTER_SYSCALL_IMPL(write, SyscallPassthrough3<SYSCALL_DEF(write)>);
+@@ -375,8 +392,13 @@ static void RegisterCommon(FEX::HLE::SyscallHandler* Handler) {
+   REGISTER_SYSCALL_IMPL(landlock_restrict_self, SyscallPassthrough2<SYSCALL_DEF(landlock_restrict_self)>);
+   REGISTER_SYSCALL_IMPL(memfd_secret, SyscallPassthrough1<SYSCALL_DEF(memfd_secret)>);
+   REGISTER_SYSCALL_IMPL(process_mrelease, SyscallPassthrough2<SYSCALL_DEF(process_mrelease)>);
+-  if (Handler->IsHostKernelVersionAtLeast(5, 16, 0)) {
++  const bool HasFutexWaitv = Handler->IsHostKernelVersionAtLeast(5, 16, 0) &&
++                             (::syscall(SYSCALL_DEF(futex_waitv), nullptr, 0, 0, nullptr, CLOCK_MONOTONIC) != -1 || errno != ENOSYS);
++  if (HasFutexWaitv) {
+     REGISTER_SYSCALL_IMPL(futex_waitv, SyscallPassthrough5<SYSCALL_DEF(futex_waitv)>);
++  } else if (FutexWaitv::Init()) {
++    REGISTER_SYSCALL_IMPL_X64(futex_waitv, EmulatedFutexWaitv<true>);
++    REGISTER_SYSCALL_IMPL_X32(futex_waitv, EmulatedFutexWaitv<false>);
+   } else {
+     REGISTER_SYSCALL_IMPL(futex_waitv, UnimplementedSyscallSafe);
+   }
+@@ -446,7 +468,7 @@ namespace x64 {
+     REGISTER_SYSCALL_IMPL_X64(setrlimit, SyscallPassthrough2<SYSCALL_DEF(setrlimit)>);
+     REGISTER_SYSCALL_IMPL_X64(settimeofday, SyscallPassthrough2<SYSCALL_DEF(settimeofday)>);
+     REGISTER_SYSCALL_IMPL_X64(readahead, SyscallPassthrough3<SYSCALL_DEF(readahead)>);
+-    REGISTER_SYSCALL_IMPL_X64(futex, SyscallPassthrough6<SYSCALL_DEF(futex)>);
++    REGISTER_SYSCALL_IMPL_X64(futex, FutexAndNotify);
+     REGISTER_SYSCALL_IMPL_X64(io_getevents, SyscallPassthrough5<SYSCALL_DEF(io_getevents)>);
+     REGISTER_SYSCALL_IMPL_X64(semtimedop, SyscallPassthrough4<SYSCALL_DEF(semtimedop)>);
+     REGISTER_SYSCALL_IMPL_X64(timer_create, SyscallPassthrough3<SYSCALL_DEF(timer_create)>);
+@@ -535,7 +557,7 @@ namespace x32 {
+     REGISTER_SYSCALL_IMPL_X32(mq_timedsend_time64, SyscallPassthrough5<SYSCALL_DEF(mq_timedsend)>);
+     REGISTER_SYSCALL_IMPL_X32(mq_timedreceive_time64, SyscallPassthrough5<SYSCALL_DEF(mq_timedreceive)>);
+     REGISTER_SYSCALL_IMPL_X32(semtimedop_time64, SyscallPassthrough4<SYSCALL_DEF(semtimedop)>);
+-    REGISTER_SYSCALL_IMPL_X32(futex_time64, SyscallPassthrough6<SYSCALL_DEF(futex)>);
++    REGISTER_SYSCALL_IMPL_X32(futex_time64, FutexAndNotify);
+     REGISTER_SYSCALL_IMPL_X32(sched_rr_get_interval_time64, SyscallPassthrough2<SYSCALL_DEF(sched_rr_get_interval)>);
+   }
+ } // namespace x32
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Thread.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Thread.cpp
+index 068fee2..0ba5334 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Thread.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Thread.cpp
+@@ -7,6 +7,7 @@ $end_info$
+ 
+ #include "CodeLoader.h"
+ 
++#include "LinuxSyscalls/FutexWaitv.h"
+ #include "LinuxSyscalls/SignalDelegator.h"
+ #include "LinuxSyscalls/Syscalls.h"
+ #include "LinuxSyscalls/Syscalls/Thread.h"
+@@ -402,6 +403,7 @@ uint64_t SyscallExit(FEXCore::Core::CpuStateFrame* Frame, int status) {
+     auto Addr = std::atomic_ref<int32_t>(*ThreadObject->ThreadInfo.clear_child_tid);
+     Addr.store(0);
+     syscall(SYSCALL_DEF(futex), ThreadObject->ThreadInfo.clear_child_tid, FUTEX_WAKE, ~0ULL, 0, 0, 0);
++    FutexWaitv::Notify(reinterpret_cast<uint64_t>(ThreadObject->ThreadInfo.clear_child_tid), FUTEX_WAKE, 0);
+   }
+ 
+   ThreadObject->StatusCode = status;
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/x32/Thread.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/x32/Thread.cpp
+index 096a623..1d22f0f 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/x32/Thread.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/x32/Thread.cpp
+@@ -6,6 +6,7 @@ $end_info$
+ */
+ 
+ #include "ArchHelpers/UContext.h"
++#include "LinuxSyscalls/FutexWaitv.h"
+ #include "LinuxSyscalls/SignalDelegator.h"
+ #include "LinuxSyscalls/Syscalls.h"
+ #include "LinuxSyscalls/x32/Syscalls.h"
+@@ -220,6 +221,9 @@ void RegisterThread(FEX::HLE::SyscallHandler* Handler) {
+       }
+ 
+       uint64_t Result = syscall(SYSCALL_DEF(futex), uaddr, futex_op, val, timeout_ptr, uaddr2, val3);
++      if (Result != -1) {
++        FutexWaitv::Notify(reinterpret_cast<uint64_t>(uaddr), futex_op, reinterpret_cast<uint64_t>(uaddr2));
++      }
+       SYSCALL_ERRNO();
+     });
+ 
