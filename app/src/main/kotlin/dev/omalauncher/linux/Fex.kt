@@ -78,6 +78,7 @@ class Fex(
                 Managed.asset(context, "fex/fexpacman.sh", proot.hostFile("/usr/local/bin/fexpacman"), Policy.Owned, executable = true),
                 Managed.asset(context, "fex/fexyay.sh", proot.hostFile("/usr/local/bin/fexyay"), Policy.Owned, executable = true),
                 Managed.asset(context, "fex/fexwebkit.sh", proot.hostFile("/usr/local/bin/fexwebkit"), Policy.Owned, executable = true),
+                Managed.asset(context, "fex/fexsteam.sh", proot.hostFile("/usr/local/bin/fexsteam"), Policy.Owned, executable = true),
                 Managed.asset(context, "fex/fexlinks.sh", proot.hostFile("$STAGE/fexlinks.sh"), Policy.Owned),
                 Managed.asset(context, "fex/rootfs-packages", proot.hostFile("$STAGE/rootfs-packages"), Policy.Owned),
             ) + fexCachePresets(proot.home)

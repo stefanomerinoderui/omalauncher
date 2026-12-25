@@ -76,6 +76,16 @@ class X86AppsTest {
         assertEquals("fexwebkit env env FOO=1 /usr/bin/web-app", apps().single().exec)
     }
 
+    @Test fun steamStartsThroughFexsteam() {
+        installFex()
+        entry(x86, "steam", exec = "/usr/bin/steam-runtime %U")
+        val link = File(rootfs, "usr/local/share/omalauncher/x86/bin/steam-runtime")
+        link.parentFile!!.mkdirs()
+        Files.createSymbolicLink(link.toPath(), File("../run-steam").toPath())
+
+        assertEquals("fexsteam", apps().single().exec)
+    }
+
     @Test fun anX86PackageCanBeUninstalledButNotTheSystemsOwn() {
         installFex()
         write(rootfs, "usr/local/share/omalauncher/fex/rootfs-packages", "mesa\n")

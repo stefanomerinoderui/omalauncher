@@ -49,14 +49,17 @@ class FexLinksScriptTest {
     @Test fun linksTheProgramsOfPackagesTheUserInstalled() {
         pkg("xorg-xeyes", "usr/bin/xeyes", "usr/share/doc/xeyes")
         pkg("tauri-app", "usr/bin/tauri-app", depends = "gtk3\nwebkit2gtk-4.1>=2.40")
+        pkg("steam", "usr/bin/steam", "usr/bin/steam-runtime")
         pkg("libfoo", "usr/bin/foo-config", dependency = true)
         pkg("gcc", "usr/bin/gcc")
 
         link()
 
-        assertEquals(listOf("tauri-app", "xeyes"), linked())
+        assertEquals(listOf("steam", "steam-runtime", "tauri-app", "xeyes"), linked())
         assertEquals("../run", runner("xeyes"))
         assertEquals("../run-webkit", runner("tauri-app"))
+        assertEquals("../run-steam", runner("steam"))
+        assertEquals("../run-steam", runner("steam-runtime"))
         assertTrue(File(out, "run").canExecute())
     }
 

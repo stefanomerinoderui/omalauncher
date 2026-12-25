@@ -196,8 +196,11 @@ class Proot(
      * fails. glycin and Codex look for bwrap on PATH, where /usr/local/bin precedes the package's /usr/bin.
      */
     fun managed(): List<Managed> =
-        listOf(Managed.asset(context, "bwrap-shim.sh", File(rootfs, "usr/local/bin/bwrap"), Policy.Owned, executable = true)) +
-            if (fastLaneSource.isFile) listOf(Managed(fastLane, Policy.Owned) { fastLaneSource.readBytes() }) else emptyList()
+        listOf(
+            Managed.asset(context, "bwrap-shim.sh", File(rootfs, "usr/local/bin/bwrap"), Policy.Owned, executable = true),
+            Managed.asset(context, "lsof-shim.sh", File(rootfs, "usr/local/bin/lsof"), Policy.Owned, executable = true),
+            Managed.asset(context, "lsof-shim.c", File(rootfs, "usr/local/share/omalauncher/lsof-shim.c"), Policy.Owned),
+        ) + if (fastLaneSource.isFile) listOf(Managed(fastLane, Policy.Owned) { fastLaneSource.readBytes() }) else emptyList()
 
     private fun command(
         script: String,
