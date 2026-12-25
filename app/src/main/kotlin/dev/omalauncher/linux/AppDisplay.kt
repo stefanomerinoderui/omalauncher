@@ -12,6 +12,7 @@ data class AppDisplay(
     val stretch: Boolean = false,
     val fexCache: Boolean? = null,
     val pad: Boolean? = null,
+    val floating: Boolean? = null,
 ) {
     fun with(setting: String): AppDisplay? =
         when (setting) {
@@ -26,6 +27,8 @@ data class AppDisplay(
             NO_FEX_CACHE -> copy(fexCache = false)
             PAD -> copy(pad = true)
             NO_PAD -> copy(pad = false)
+            FLOAT -> copy(floating = true)
+            NO_FLOAT -> copy(floating = false)
             else -> null
         }
 
@@ -47,8 +50,10 @@ data class AppDisplay(
         const val NO_FEX_CACHE = "nofexcache"
         const val PAD = "pad"
         const val NO_PAD = "nopad"
+        const val FLOAT = "float"
+        const val NO_FLOAT = "nofloat"
         val WORDS = listOf(LANDSCAPE, PORTRAIT, AUTOROTATE, FULLSCREEN, WINDOWED, GAME, NORMAL)
-        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL, FEX_CACHE, NO_FEX_CACHE, PAD, NO_PAD)
+        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL, FEX_CACHE, NO_FEX_CACHE, PAD, NO_PAD, FLOAT, NO_FLOAT)
     }
 }
 
@@ -57,14 +62,14 @@ class AppDisplayStore(
 ) {
     fun read(): Map<String, AppDisplay> =
         Versioned.readFile(file, VERSION)?.mapEntries { _, o ->
-            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"))
+            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"))
         } ?: emptyMap()
 
     private fun JSONObject.switch(name: String): Boolean? = if (has(name)) optBoolean(name) else null
 
     fun write(all: Map<String, AppDisplay>) {
         val data = JSONObject()
-        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad))
+        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating))
         Versioned.writeFile(file, VERSION, data)
     }
 

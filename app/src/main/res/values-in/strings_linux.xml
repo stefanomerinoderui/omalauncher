@@ -284,4 +284,5 @@
     <string name="linux_alerts_off">nonaktif · tanpa notifikasi saat program Linux crash</string>
     <string name="linux_window_keyboard">keyboard</string>
     <string name="linux_window_pad">kontroler di layar</string>
+    <string name="linux_window_float">jendela mengambang</string>
 </resources>

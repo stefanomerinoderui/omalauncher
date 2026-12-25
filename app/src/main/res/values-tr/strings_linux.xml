@@ -288,4 +288,5 @@
     <string name="linux_alerts_off">kapalı · bir Linux programı çöktüğünde bildirim yok</string>
     <string name="linux_window_keyboard">klavye</string>
     <string name="linux_window_pad">ekran kumandası</string>
+    <string name="linux_window_float">kayan pencere</string>
 </resources>

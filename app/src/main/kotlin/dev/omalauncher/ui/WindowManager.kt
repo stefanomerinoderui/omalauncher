@@ -35,7 +35,11 @@ class WindowManager : WindowManagerHooks {
 
     private val sizes = HashMap<XdgToplevel, Pair<Int, Int>>()
 
-    var openAppWindow: (handle: String) -> Unit = {}
+    var openAppWindow: (handle: String, floating: Size?) -> Unit = { _, _ -> }
+
+    var floats: (XdgToplevel) -> Boolean = { false }
+
+    private val choosingSize = HashSet<XdgToplevel>()
 
     var claim: (XdgToplevel) -> Boolean = { false }
 
@@ -74,7 +78,27 @@ class WindowManager : WindowManagerHooks {
             appWindows += toplevel
             val handle = "$session-${nextHandle++}"
             handles[handle] = toplevel
-            openAppWindow(handle)
+            val external = toplevel.external
+            when {
+                toplevel.fullscreen || !floats(toplevel) -> openAppWindow(handle, null)
+                external != null -> openAppWindow(handle, external.ownSize)
+                else -> letChooseSize(toplevel)
+            }
+        }
+    }
+
+    private fun letChooseSize(window: XdgToplevel) {
+        choosingSize += window
+        synchronized(server) { window.configureOwnSize() }
+    }
+
+    override fun toplevelMapped(toplevel: XdgToplevel) {
+        main.post {
+            if (!choosingSize.remove(toplevel)) return@post
+            val handle = handleOf(toplevel) ?: return@post
+            val size = synchronized(server) { toplevel.xdg.effectiveGeometry }
+            val unit = if (toplevel.client.pixelUnits) 1 else scale
+            openAppWindow(handle, Size(size.width * unit, size.height * unit))
         }
     }
 
@@ -85,6 +109,7 @@ class WindowManager : WindowManagerHooks {
             handles.values.remove(toplevel)
             sizes -= toplevel
             hidden -= toplevel
+            choosingSize -= toplevel
             suspendHidden()
             if (focused === toplevel) focus(null)
             if (focused?.client !== toplevel.client) synchronized(server) { toplevel.client.makeRoom(null) }

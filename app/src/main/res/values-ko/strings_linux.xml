@@ -339,4 +339,5 @@
     <string name="linux_alerts_off">사용 안함 · Linux 프로그램이 비정상 종료되어도 알리지 않음</string>
     <string name="linux_window_keyboard">키보드</string>
     <string name="linux_window_pad">화면 컨트롤러</string>
+    <string name="linux_window_float">플로팅 창</string>
 </resources>

@@ -344,4 +344,5 @@
     <string name="linux_alerts_off">خاموش · بدون اعلان هنگام ازکارافتادن برنامه‌های Linux</string>
     <string name="linux_window_keyboard">صفحه‌کلید</string>
     <string name="linux_window_pad">دستهٔ روی صفحه</string>
+    <string name="linux_window_float">پنجرهٔ شناور</string>
 </resources>

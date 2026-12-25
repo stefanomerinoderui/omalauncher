@@ -293,4 +293,5 @@
     <string name="linux_alerts_off">désactivées · aucune notification quand un programme Linux plante</string>
     <string name="linux_window_keyboard">clavier</string>
     <string name="linux_window_pad">manette à l\'écran</string>
+    <string name="linux_window_float">fenêtre flottante</string>
 </resources>

@@ -38,6 +38,8 @@ class LinuxAppCatalog(
 
     fun padOf(app: LinuxApp): Boolean = displayOf(app).pad ?: app.pad
 
+    fun floatingOf(app: LinuxApp): Boolean = displayOf(app).floating ?: app.floating
+
     fun setDisplay(
         app: LinuxApp,
         display: AppDisplay,

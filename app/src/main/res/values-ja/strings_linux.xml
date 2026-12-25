@@ -283,4 +283,5 @@
     <string name="linux_alerts_off">オフ · Linux プログラムがクラッシュしても通知しない</string>
     <string name="linux_window_keyboard">キーボード</string>
     <string name="linux_window_pad">画面上のコントローラー</string>
+    <string name="linux_window_float">フローティングウィンドウ</string>
 </resources>

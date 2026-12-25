@@ -298,4 +298,5 @@
     <string name="linux_alerts_off">вимк · без сповіщення, коли програма Linux падає</string>
     <string name="linux_window_keyboard">клавіатура</string>
     <string name="linux_window_pad">геймпад на екрані</string>
+    <string name="linux_window_float">плаваюче вікно</string>
 </resources>

@@ -294,4 +294,5 @@
     <string name="linux_alerts_off">desactivados · sin notificación cuando falla un programa de Linux</string>
     <string name="linux_window_keyboard">teclado</string>
     <string name="linux_window_pad">mando en pantalla</string>
+    <string name="linux_window_float">ventana flotante</string>
 </resources>

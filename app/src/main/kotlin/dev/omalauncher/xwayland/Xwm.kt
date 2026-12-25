@@ -53,6 +53,7 @@ class Xwm(
         val netHidden: Int,
         val resourceManager: Int,
         val check: Int,
+        val supported: Int,
         val wmClass: Int,
     )
 
@@ -72,6 +73,10 @@ class Xwm(
         var canPing = false
         var fixedSize: Size? = null
         override var minimumSize: Size? = null
+
+        override val ownSize get() = Size(rect.width, rect.height)
+
+        var startsFullscreen = false
 
         override val program: Any get() = connection.setup.owner(id)
 
@@ -138,6 +143,7 @@ class Xwm(
             netHidden = connection.atom("_NET_WM_STATE_HIDDEN"),
             resourceManager = connection.atom("RESOURCE_MANAGER"),
             check = connection.atom("_NET_SUPPORTING_WM_CHECK"),
+            supported = connection.atom("_NET_SUPPORTED"),
             wmClass = connection.atom("WM_CLASS"),
         )
 
@@ -152,6 +158,7 @@ class Xwm(
         val checkId = xBody(check)
         connection.send(xChangeProperty(root, atoms.check, ATOM_WINDOW, 32, checkId))
         connection.send(xChangeProperty(check, atoms.check, ATOM_WINDOW, 32, checkId))
+        connection.send(xChangeProperty(root, atoms.supported, ATOM_ATOM, 32, xBody(atoms.check, atoms.netName, atoms.ping, atoms.netState, atoms.netFullscreen, atoms.netHidden)))
         showArrow(root)
         val dpi = DPI_BASE * server.output.scale
         connection.send(xChangeProperty(root, atoms.resourceManager, ATOM_STRING, 8, "Xft.dpi: $dpi\n".toByteArray()))
@@ -218,6 +225,7 @@ class Xwm(
         val window = synchronized(server) { windows.getOrPut(id) { XWindow(id, false) } }
         connection.send(xChangeEventMask(id, XMask.PROPERTY_CHANGE))
         refresh(window)
+        window.startsFullscreen = connection.property(id, atoms.netState)?.contains(atoms.netFullscreen) == true
         connection.send(xMapWindow(id))
         synchronized(server) {
             window.mapRequested = true
@@ -245,11 +253,22 @@ class Xwm(
 
     private fun clientMessage(event: XEvent) {
         if (event.u32(8) == atoms.protocols) return ponged(event)
+        if (event.u32(8) == atoms.netState) return stateRequested(event)
         if (event.u32(8) != atoms.serial) return
         synchronized(server) {
             val window = windows.getOrPut(event.u32(4)) { XWindow(event.u32(4), false) }
             window.serial = (event.u32(12).toLong() and 0xffffffffL) or ((event.u32(16).toLong() and 0xffffffffL) shl 32)
             attach(window)
+        }
+    }
+
+    private fun stateRequested(event: XEvent) {
+        synchronized(server) {
+            val toplevel = windows[event.u32(4)]?.toplevel ?: return
+            val wanted = requestedState(event, atoms.netFullscreen, toplevel.fullscreen)
+            if (wanted == toplevel.fullscreen) return
+            toplevel.requestFullscreen(wanted)
+            server.windowManager.toplevelLimitsChanged(toplevel)
         }
     }
 
@@ -303,6 +322,7 @@ class Xwm(
         toplevel.describe(window.title, window.wmClass)
         xdg.toplevel = toplevel
         window.toplevel = toplevel
+        toplevel.requestFullscreen(window.startsFullscreen)
         lastActive = window
         if (surface.hasContent) xdg.onCommit()
     }
@@ -358,6 +378,22 @@ internal fun fixedSizeOf(hints: XProperty): Size? {
 }
 
 private fun XProperty.contains(atom: Int) = (0 until count).any { u32(it) == atom }
+
+internal fun requestedState(
+    event: XEvent,
+    state: Int,
+    now: Boolean,
+): Boolean {
+    if (event.u32(16) != state && event.u32(20) != state) return now
+    return when (event.u32(12)) {
+        STATE_REMOVE -> false
+        STATE_ADD -> true
+        else -> !now
+    }
+}
+
+private const val STATE_REMOVE = 0
+private const val STATE_ADD = 1
 
 internal fun pongedWindow(
     event: XEvent,

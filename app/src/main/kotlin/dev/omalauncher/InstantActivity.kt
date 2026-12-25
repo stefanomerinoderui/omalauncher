@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.doOnPreDraw
+import dev.omalauncher.linux.FloatingWindows
 import dev.omalauncher.ui.KeyIndicated
 import dev.omalauncher.ui.LauncherDirection
 import dev.omalauncher.ui.keyPressed
@@ -147,9 +149,11 @@ abstract class InstantActivity : ComponentActivity() {
         fun startInstantly(
             context: Context,
             intent: Intent,
+            floating: Rect? = null,
         ) {
-            val options = if (Build.VERSION.SDK_INT >= 33) ActivityOptions.makeBasic().setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR).toBundle() else null
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), options)
+            val options = ActivityOptions.makeBasic()
+            if (Build.VERSION.SDK_INT >= 33) options.setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR)
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), options.toBundle().also { bundle -> floating?.let { FloatingWindows.addTo(bundle, it) } })
         }
     }
 }

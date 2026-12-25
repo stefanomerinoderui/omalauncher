@@ -2,6 +2,7 @@ package dev.omalauncher
 
 import dev.omalauncher.linux.launcherBinds
 import dev.omalauncher.ui.WaylandKeys
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.view.Display
 import androidx.annotation.MainThread
@@ -10,6 +11,8 @@ import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.runtime.getValue
@@ -83,6 +86,7 @@ import dev.omalauncher.upgrade.Provisioner
 import dev.omalauncher.wayland.AndroidClipboard
 import dev.omalauncher.linux.GuestImages
 import dev.omalauncher.wayland.OutputInfo
+import dev.omalauncher.wayland.Size
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.XdgToplevel
 import dev.omalauncher.wayland.fastestRefreshRate
@@ -122,6 +126,7 @@ import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.Fex
 import dev.omalauncher.linux.autostartCommands
+import dev.omalauncher.linux.FloatingWindows
 import dev.omalauncher.linux.GamepadBridge
 import dev.omalauncher.linux.ProgramAlerts
 import dev.omalauncher.linux.ProgramProblem
@@ -342,18 +347,22 @@ class Runtime(
         }
         wm.created = { window -> if (followsTerminalFont(window.appId)) terminalFont.track(window) }
         wm.focusGained = { window -> wm.zoom(window, terminalFont.catchUp(window)) }
-        wm.openAppWindow = { handle ->
+        wm.floats = { window -> floatingWindows && appOf(window)?.let { linuxApps.floatingOf(it) && !linuxApps.displayOf(it).fullscreen } == true }
+        wm.openAppWindow = { handle, floating ->
             // Recents shows the activity's manifest label, not the task description's: hence the aliases in the manifest.
             val window = wm.windowByHandle(handle)
             val name = window?.let { displayName(it.appId, it.title) }
-            openWindowTask(name, agentOf(window?.appId.orEmpty(), name), "omarchy://window/$handle")
+            openWindowTask(name, agentOf(window?.appId.orEmpty(), name), "omarchy://window/$handle", floating)
         }
     }
+
+    val floatingWindows by lazy { FloatingWindows.supported(context) }
 
     private fun openWindowTask(
         name: String?,
         agent: Agent?,
         uri: String,
+        floating: Size? = null,
     ) {
         val activity =
             when (name) {
@@ -368,6 +377,7 @@ class Runtime(
                 .setClassName(context, "dev.omalauncher.$activity")
                 .setData(uri.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+            floating?.let { FloatingWindows.bounds(it, screenSize(), context.resources.displayMetrics.density) },
         )
     }
 
@@ -514,6 +524,7 @@ class Runtime(
             updateOutput()
             val clipboard = AndroidClipboard(context, guestImages, server::clipboardChanged)
             synchronized(server) { server.selection.system = clipboard }
+            context.getSystemService(DisplayManager::class.java).registerDisplayListener(outputFollowsDisplay, Handler(Looper.getMainLooper()))
             context.registerComponentCallbacks(
                 object : ComponentCallbacks {
                     override fun onConfigurationChanged(newConfig: Configuration) = updateOutput()
@@ -600,6 +611,17 @@ class Runtime(
         }
     }
 
+    private val outputFollowsDisplay =
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) updateOutput()
+            }
+        }
+
     private val pinnedOutputs = LinkedHashMap<Any, AppOrientation>()
 
     @MainThread
@@ -611,20 +633,31 @@ class Runtime(
         updateOutput()
     }
 
+    private fun display(): Display? = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+
+    /** Android gives the app the size of its front window, not the screen's, while that window floats. */
+    private fun screenSize(): Size {
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display()?.getRealSize(size)
+        val metrics = context.resources.displayMetrics
+        return if (size.x > 0) Size(size.x, size.y) else Size(metrics.widthPixels, metrics.heightPixels)
+    }
+
     private fun updateOutput() {
         val metrics = context.resources.displayMetrics
-        val long = maxOf(metrics.widthPixels, metrics.heightPixels)
-        val short = minOf(metrics.widthPixels, metrics.heightPixels)
+        val screen = screenSize()
+        val long = maxOf(screen.width, screen.height)
+        val short = minOf(screen.width, screen.height)
         val (width, height) =
             when (pinnedOutputs.values.lastOrNull()) {
                 AppOrientation.LANDSCAPE -> long to short
                 AppOrientation.PORTRAIT -> short to long
-                null -> metrics.widthPixels to metrics.heightPixels
+                null -> screen.width to screen.height
             }
         val mmPerPx = 25.4f / metrics.xdpi
         val scale = outputScale()
-        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        val refresh = display?.takeIf { gpu.active }?.fastestRefreshRate() ?: 60f
+        val refresh = display()?.takeIf { gpu.active }?.fastestRefreshRate() ?: 60f
         server.updateOutput(OutputInfo(width, height, scale, (width * mmPerPx).toInt(), (height * mmPerPx).toInt(), (refresh * 1000).roundToInt()))
         terminalFont.update(metrics.density, context.resources.configuration.fontScale, scale, metrics.widthPixels)
     }

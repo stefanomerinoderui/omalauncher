@@ -65,6 +65,31 @@ class XwmGeometryTest {
         assertNull(minimumSizeOf(sizeHints(0x10, 900 to 1_000_000, 0 to 0)))
     }
 
+    private fun stateRequest(
+        action: Int,
+        first: Int,
+        second: Int = 0,
+    ) = XEvent(
+        ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN).also {
+            it.put(0, XEventType.CLIENT_MESSAGE.toByte())
+            it.putInt(12, action).putInt(16, first).putInt(20, second)
+        }.array(),
+    )
+
+    @Test
+    fun aProgramAsksToEnterAndLeaveAState() {
+        val fullscreen = 300
+        assertEquals(true, requestedState(stateRequest(1, fullscreen), fullscreen, now = false))
+        assertEquals(false, requestedState(stateRequest(0, 299, fullscreen), fullscreen, now = true))
+        assertEquals(true, requestedState(stateRequest(2, fullscreen), fullscreen, now = false))
+        assertEquals(false, requestedState(stateRequest(2, fullscreen), fullscreen, now = true))
+    }
+
+    @Test
+    fun anotherStateChangesNothing() {
+        assertEquals(true, requestedState(stateRequest(0, 299), 300, now = true))
+    }
+
     @Test
     fun aPongNamesTheWindowThatAnswered() {
         val ping = 77

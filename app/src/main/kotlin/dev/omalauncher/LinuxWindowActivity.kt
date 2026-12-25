@@ -161,6 +161,7 @@ class LinuxWindowActivity : LauncherActivity() {
     }
 
     private fun showFullscreen(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) fillScreen(on)
         val frame = getWindow()
         frame.attributes =
             frame.attributes.apply {
@@ -174,6 +175,16 @@ class LinuxWindowActivity : LauncherActivity() {
         val controller = WindowCompat.getInsetsController(frame, frame.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (on) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private var filledFromFloating = false
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun fillScreen(on: Boolean) {
+        if (on == filledFromFloating || (on && !isInMultiWindowMode)) return
+        filledFromFloating = on
+        val request = if (on) FULLSCREEN_MODE_REQUEST_ENTER else FULLSCREEN_MODE_REQUEST_EXIT
+        requestFullscreenMode(request) { }
     }
 
     private fun createTerminal() {
@@ -297,6 +308,16 @@ class LinuxWindowActivity : LauncherActivity() {
         asks.resumed(runtime)
     }
 
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) window?.let(runtime.wm::focus) else releaseInput()
+    }
+
+    private fun releaseInput() {
+        runtime.keyboard.releaseHeld()
+        runtime.gamepad.release(SystemClock.uptimeMillis())
+    }
+
     override fun onStop() {
         super.onStop()
         runtime.screenStopped()
@@ -346,8 +367,7 @@ class LinuxWindowActivity : LauncherActivity() {
     override fun onPause() {
         super.onPause()
         applyGameMode(false)
-        runtime.keyboard.releaseHeld()
-        runtime.gamepad.release(SystemClock.uptimeMillis())
+        releaseInput()
         if (runtime.keyboard.imagePicker === imagePicker) runtime.keyboard.imagePicker = null
         asks.paused(runtime)
     }

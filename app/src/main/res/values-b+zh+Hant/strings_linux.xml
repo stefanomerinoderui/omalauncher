@@ -283,4 +283,5 @@
     <string name="linux_alerts_off">已關閉 · Linux 程式當機時不通知</string>
     <string name="linux_window_keyboard">鍵盤</string>
     <string name="linux_window_pad">螢幕手把</string>
+    <string name="linux_window_float">浮動視窗</string>
 </resources>

@@ -43,6 +43,12 @@ class DesktopEntryDisplayTest {
         assertEquals(false, entry("")!!.pad)
     }
 
+    @Test
+    fun readsFloatKey() {
+        assertTrue(entry("X-Omalauncher-Float=true")!!.floating)
+        assertEquals(false, entry("")!!.floating)
+    }
+
     private fun autostart(vararg entries: Pair<String, String>): List<String> {
         val dir = File(tmp.root, "autostart").apply { mkdirs() }
         for ((name, body) in entries) File(dir, name).writeText("[Desktop Entry]\nType=Application\n$body\n")

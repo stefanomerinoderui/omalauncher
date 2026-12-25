@@ -292,4 +292,5 @@
     <string name="linux_alerts_off">aus · keine benachrichtigung, wenn ein Linux-programm abstürzt</string>
     <string name="linux_window_keyboard">tastatur</string>
     <string name="linux_window_pad">controller auf dem bildschirm</string>
+    <string name="linux_window_float">schwebendes fenster</string>
 </resources>

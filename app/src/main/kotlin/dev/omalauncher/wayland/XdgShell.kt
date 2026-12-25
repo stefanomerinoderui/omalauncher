@@ -169,6 +169,7 @@ class XdgSurface(
         if (hasContent && !mapped) {
             mapped = true
             popup?.let { client.server.popups += it }
+            toplevel?.let { client.server.windowManager.toplevelMapped(it) }
         } else if (!hasContent && mapped) {
             mapped = false
             initialCommitDone = false
@@ -188,6 +189,8 @@ interface ExternalToplevel {
     val program: Any
 
     val minimumSize: Size?
+
+    val ownSize: Size
 
     fun configure(
         width: Int,
@@ -323,6 +326,11 @@ class XdgToplevel(
             return
         }
         send(event(0).int(width).int(height).ints(toplevelStates(active, version, full, suspended).toIntArray()))
+        xdg.sendConfigure()
+    }
+
+    fun configureOwnSize() {
+        send(event(0).int(0).int(0).ints(intArrayOf()))
         xdg.sendConfigure()
     }
 

@@ -103,6 +103,12 @@ private fun AppOptions(
     Option(stringResource(R.string.linux_window_game), display.game) {
         runtime.linuxApps.setDisplay(app, display.copy(game = !display.game))
     }
+    if (runtime.floatingWindows) {
+        val floating = runtime.linuxApps.floatingOf(app)
+        Option(stringResource(R.string.linux_window_float), floating) {
+            runtime.linuxApps.setDisplay(app, display.copy(floating = !floating))
+        }
+    }
     val pad = runtime.linuxApps.padOf(app)
     Option(stringResource(R.string.linux_window_pad), pad) {
         runtime.linuxApps.setDisplay(app, display.copy(pad = !pad))
