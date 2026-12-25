@@ -20,7 +20,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.linux.AppOrientation
-import dev.omalauncher.linux.matches
 import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.Mark
 import dev.omalauncher.ui.Mono
@@ -32,7 +31,7 @@ internal fun WindowSettingsOverlay(
     window: XdgToplevel,
     modifier: Modifier = Modifier,
 ) {
-    val app = runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) } ?: return
+    val app = runtime.appOf(window) ?: return
     val display = runtime.linuxApps.displayOf(app)
     var open by remember { mutableStateOf(false) }
     Column(modifier.padding(12.dp), horizontalAlignment = Alignment.End) {
