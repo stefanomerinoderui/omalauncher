@@ -11,6 +11,7 @@ EOF
 esac
 
 FEX_HOME="$HOME/.fex-emu"
+ELF_AARCH64=183
 SYSTEM="${FEXSTEAM_SYSTEM:-}"
 LSOF_WRAPPER="${FEXSTEAM_LSOF_WRAPPER:-/usr/local/bin/lsof}"
 LSOF_BIN="${LSOF_SHIM_BIN:-/usr/local/lib/omalauncher/lsof}"
@@ -94,6 +95,11 @@ link_steam_lib() {
   fi
 }
 
+is_native_lsof() {
+  machine=$(od -An -tu1 -j18 -N1 "$1" 2>/dev/null | tr -d ' ')
+  [ "$machine" = "$ELF_AARCH64" ] || grep -aq "lsof: %s isn't installed" "$1"
+}
+
 install_lsof() {
   if [ ! -x "$LSOF_BIN" ] && [ -f "$LSOF_WRAPPER" ]; then
     LSOF_BUILD_ONLY=1 sh "$LSOF_WRAPPER" || true
@@ -101,7 +107,7 @@ install_lsof() {
   [ -x "$LSOF_BIN" ] || { echo "fexsteam: couldn't build lsof (pacman -S clang)" >&2; exit 1; }
   guest_lsof="$ROOTFS/usr/bin/lsof"
   mkdir -p "$(dirname "$guest_lsof")"
-  if [ -e "$guest_lsof" ] && ! cmp -s "$LSOF_BIN" "$guest_lsof"; then
+  if [ -e "$guest_lsof" ] && ! is_native_lsof "$guest_lsof"; then
     mv -f "$guest_lsof" "$guest_lsof.real"
   fi
   cmp -s "$LSOF_BIN" "$guest_lsof" || install -m 755 "$LSOF_BIN" "$guest_lsof"

@@ -114,6 +114,25 @@ class FexSteamScriptTest {
         assertFalse("VK_DRIVER_FILES" in cpu.env)
     }
 
+    @Test fun replacingAnEarlierNativeLsofKeepsSteamsOriginal() {
+        installSteamInRootfs()
+        val lsof = File(rootfs, "usr/bin/lsof")
+        val original = File(rootfs, "usr/bin/lsof.real").apply { writeText("original") }
+        val aarch64 = ByteArray(64).apply { this[18] = 183.toByte() }
+        lsof.writeBytes(aarch64)
+        assertEquals(0, run().code)
+        assertEquals("original", original.readText())
+        assertTrue(lsof.readBytes().contentEquals(lsofBin.readBytes()))
+
+        lsof.appendBytes(ByteArray(8))
+        assertEquals(0, run().code)
+        assertEquals("original", original.readText())
+
+        lsof.writeText("a newer x86 lsof from a package update")
+        assertEquals(0, run().code)
+        assertEquals("a newer x86 lsof from a package update", original.readText())
+    }
+
     @Test fun containerStandInLinksMissingRuntimeLibrariesAndAddsWebhelperFlags() {
         installSteamInRootfs()
         File(system, "usr/local/share/omalauncher").mkdirs()
