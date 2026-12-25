@@ -286,4 +286,5 @@
     <string name="linux_alerts_title">çökme uyarıları</string>
     <string name="linux_alerts_on">açık · bir Linux programı çöktüğünde veya yanıt vermediğinde bildirim</string>
     <string name="linux_alerts_off">kapalı · bir Linux programı çöktüğünde bildirim yok</string>
+    <string name="linux_window_keyboard">klavye</string>
 </resources>

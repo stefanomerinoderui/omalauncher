@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">sugestii de la tastatură</string>
     <string name="style_keyboard_suggestions_hint">sugestii, tastare gestuală și dictare; textul ajunge în terminal cuvânt cu cuvânt · de la următoarea deschidere a tastaturii</string>
     <string name="style_keyboard_button">butonul tastaturii</string>
-    <string name="style_keyboard_button_hint">⌨ din colțul terminalelor și al aplicațiilor Linux · fără el, atinge rândul cursorului pentru a deschide tastatura</string>
+    <string name="style_keyboard_button_hint">⌨ din colțul terminalelor · fără el, atinge rândul cursorului pentru a deschide tastatura</string>
     <string name="style_terminal_opens_in">se deschide în</string>
     <string name="style_terminal_built_in_hint">omaterminal: terminalul propriu al Omalauncher, cu tastatura telefonului ca în orice aplicație · pentru terminalele deschise de acum înainte</string>
     <plurals name="style_terminal_size">

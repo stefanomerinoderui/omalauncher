@@ -285,4 +285,5 @@
     <string name="linux_alerts_title">崩溃提醒</string>
     <string name="linux_alerts_on">已开启 · Linux 程序崩溃或无响应时发送通知</string>
     <string name="linux_alerts_off">已关闭 · Linux 程序崩溃时不通知</string>
+    <string name="linux_window_keyboard">键盘</string>
 </resources>

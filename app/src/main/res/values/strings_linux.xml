@@ -351,4 +351,5 @@
     <string name="linux_alerts_title">crash alerts</string>
     <string name="linux_alerts_on">on · a notification when a Linux program crashes or stops responding</string>
     <string name="linux_alerts_off">off · no notification when a Linux program crashes</string>
+    <string name="linux_window_keyboard">keyboard</string>
 </resources>

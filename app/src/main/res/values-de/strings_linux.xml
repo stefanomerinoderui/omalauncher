@@ -290,4 +290,5 @@
     <string name="linux_alerts_title">absturzmeldungen</string>
     <string name="linux_alerts_on">an · eine benachrichtigung, wenn ein Linux-programm abstürzt oder nicht mehr reagiert</string>
     <string name="linux_alerts_off">aus · keine benachrichtigung, wenn ein Linux-programm abstürzt</string>
+    <string name="linux_window_keyboard">tastatur</string>
 </resources>

@@ -342,4 +342,5 @@
     <string name="linux_alerts_title">هشدار خرابی برنامه‌ها</string>
     <string name="linux_alerts_on">روشن · اعلان هنگام ازکارافتادن یا پاسخ ندادن یک برنامهٔ Linux</string>
     <string name="linux_alerts_off">خاموش · بدون اعلان هنگام ازکارافتادن برنامه‌های Linux</string>
+    <string name="linux_window_keyboard">صفحه‌کلید</string>
 </resources>

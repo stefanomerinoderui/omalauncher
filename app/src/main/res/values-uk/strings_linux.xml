@@ -296,4 +296,5 @@
     <string name="linux_alerts_title">сповіщення про збої</string>
     <string name="linux_alerts_on">увімк · сповіщення, коли програма Linux падає або перестає відповідати</string>
     <string name="linux_alerts_off">вимк · без сповіщення, коли програма Linux падає</string>
+    <string name="linux_window_keyboard">клавіатура</string>
 </resources>
