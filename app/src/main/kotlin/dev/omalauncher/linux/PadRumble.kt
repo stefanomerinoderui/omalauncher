@@ -48,7 +48,7 @@ class PadRumble(
     private val phone = context.getSystemService(Vibrator::class.java)
 
     @Volatile
-    var deviceId = 0
+    var deviceId: Int? = null
 
     private var playing: Rumble? = null
 
@@ -78,7 +78,7 @@ class PadRumble(
     private fun play(rumble: Rumble) {
         if (rumble.silent && playing?.effect != rumble.effect) return
         playing = rumble.takeUnless { it.silent }
-        val device = InputDevice.getDevice(deviceId)
+        val device = deviceId?.let(InputDevice::getDevice)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device != null) return playOnMotors(device, rumble)
         @Suppress("DEPRECATION")
         val vibrator = if (device == null) phone else device.vibrator

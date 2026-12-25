@@ -66,6 +66,7 @@ import dev.omalauncher.ui.WidgetAsks
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.Mark
+import dev.omalauncher.ui.ScreenPad
 import dev.omalauncher.ui.ConfinedCursor
 import dev.omalauncher.ui.linuxCursor
 import dev.omalauncher.ui.linuxWindowInput
@@ -332,6 +333,11 @@ class LinuxWindowActivity : LauncherActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) runtime.gamepad.screenTouched()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean = runtime.gamepad.motion(ev) || super.dispatchGenericMotionEvent(ev)
 
     /** Android sends the lift of keys held as the window goes, like Super, elsewhere. */
@@ -396,6 +402,8 @@ private fun AppWindow(
                         .linuxCursor(runtime.server, window)
                         .linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() },
                 ) { ConfinedCursor(runtime.server, window) }
+                val pad = runtime.appOf(window)?.let(runtime.linuxApps::padOf) == true
+                if (pad && keyboard == 0 && !runtime.gamepad.controllerUsed) ScreenPad(runtime.gamepad)
                 WindowSettingsOverlay(runtime, window, fades = window.fullscreen && keyboard == 0) { sink?.toggle() }
             }
             // Only over a docked keyboard: a hardware keyboard's toolbar takes no height.

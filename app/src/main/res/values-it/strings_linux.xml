@@ -274,6 +274,7 @@
     <string name="linux_alerts_on">attivi · una notifica quando un programma Linux va in crash o non risponde</string>
     <string name="linux_alerts_off">disattivati · nessuna notifica quando un programma Linux va in crash</string>
     <string name="linux_window_keyboard">tastiera</string>
+    <string name="linux_window_pad">controller sullo schermo</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

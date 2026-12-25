@@ -110,6 +110,7 @@ internal fun parseDesktopEntry(
         fullscreen = fields["X-Omalauncher-Fullscreen"] == "true",
         game = fields["X-Omalauncher-Game"] == "true",
         fexCache = fields["X-Omalauncher-FexCache"] == "true",
+        pad = fields["X-Omalauncher-Pad"] == "true",
     )
 }
 

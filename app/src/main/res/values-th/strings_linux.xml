@@ -249,6 +249,7 @@
     <string name="linux_alerts_on">เปิด · แจ้งเตือนเมื่อโปรแกรม Linux ขัดข้องหรือไม่ตอบสนอง</string>
     <string name="linux_alerts_off">ปิด · ไม่แจ้งเตือนเมื่อโปรแกรม Linux ขัดข้อง</string>
     <string name="linux_window_keyboard">แป้นพิมพ์</string>
+    <string name="linux_window_pad">คอนโทรลเลอร์บนหน้าจอ</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>
