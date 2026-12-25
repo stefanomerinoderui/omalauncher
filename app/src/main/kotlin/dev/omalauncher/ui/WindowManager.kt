@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.omalauncher.wayland.AXIS_SOURCE_FINGER
+import dev.omalauncher.wayland.AXIS_SOURCE_WHEEL
 import dev.omalauncher.wayland.Client
 import dev.omalauncher.wayland.Keys
 import dev.omalauncher.wayland.Surface
@@ -188,9 +190,20 @@ class WindowManager : WindowManagerHooks {
     fun scroll(
         dx: Float,
         dy: Float,
-        source: Int,
-        steps: Int = 0,
-    ) = server.postInput { pointerAxis(dx, dy, source, steps) }
+    ) = server.postInput { pointerAxis(dx, dy, AXIS_SOURCE_FINGER) }
+
+    private val wheelX = WheelSteps()
+    private val wheelY = WheelSteps()
+
+    @MainThread
+    fun wheel(
+        x: Float,
+        y: Float,
+    ) {
+        val stepsX = wheelX.add(x)
+        val stepsY = wheelY.add(y)
+        server.postInput { pointerAxis(x * WHEEL_STEP, y * WHEEL_STEP, AXIS_SOURCE_WHEEL, stepsX, stepsY) }
+    }
 
     fun wantsTouch(surface: Surface) = !surface.client.pixelUnits && synchronized(server) { server.input.wantsTouch(surface) }
 
@@ -234,5 +247,6 @@ class WindowManager : WindowManagerHooks {
     }
 }
 
+private const val WHEEL_STEP = 10f
 private const val CLICK_SETTLE_MS = 25L
 private const val CLICK_HOLD_MS = 35L

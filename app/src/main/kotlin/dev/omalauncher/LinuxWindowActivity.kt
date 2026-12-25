@@ -63,7 +63,6 @@ import dev.omalauncher.ui.KeyboardSink
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.LeftToRight
-import dev.omalauncher.ui.WHEEL_STEP
 import dev.omalauncher.ui.WidgetAsks
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.theme.Palette
@@ -73,7 +72,6 @@ import dev.omalauncher.ui.terminal.LaunchSplash
 import dev.omalauncher.ui.terminal.NativeTerminalView
 import dev.omalauncher.ui.terminal.TerminalColors
 import dev.omalauncher.ui.terminal.TerminalWindows
-import dev.omalauncher.wayland.AXIS_SOURCE_WHEEL
 import dev.omalauncher.wayland.BTN_EXTRA
 import dev.omalauncher.wayland.BTN_LEFT
 import dev.omalauncher.wayland.BTN_MIDDLE
@@ -81,7 +79,6 @@ import dev.omalauncher.wayland.BTN_RIGHT
 import dev.omalauncher.wayland.BTN_SIDE
 import dev.omalauncher.wayland.WindowRenderer
 import dev.omalauncher.wayland.XdgToplevel
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -517,9 +514,7 @@ private class WindowSurfaceView(
             if (dx != 0f || dy != 0f) runtime.server.postInput { capturedMotion(dx / scale, dy / scale) }
         }
         if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
-            val h = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
-            val v = -event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-            runtime.wm.scroll(h * WHEEL_STEP, v * WHEEL_STEP, AXIS_SOURCE_WHEEL, v.roundToInt())
+            runtime.wm.wheel(event.getAxisValue(MotionEvent.AXIS_HSCROLL), -event.getAxisValue(MotionEvent.AXIS_VSCROLL))
         }
         sendButtons(event.buttonState)
         return true

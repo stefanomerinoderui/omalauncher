@@ -2,6 +2,7 @@ package dev.omalauncher.ui
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -10,16 +11,10 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import dev.omalauncher.wayland.AXIS_SOURCE_FINGER
-import dev.omalauncher.wayland.AXIS_SOURCE_WHEEL
 import dev.omalauncher.wayland.BTN_LEFT
 import dev.omalauncher.wayland.BTN_MIDDLE
 import dev.omalauncher.wayland.BTN_RIGHT
-import dev.omalauncher.wayland.SurfaceHit
 import dev.omalauncher.wayland.XdgToplevel
-import kotlin.math.roundToInt
-
-internal const val WHEEL_STEP = 15f
 
 fun Modifier.linuxWindowInput(
     wm: WindowManager,
@@ -43,7 +38,7 @@ private suspend fun PointerInputScope.handlePointer(
 ) = awaitPointerEventScope {
     var mouseButtons = 0
     while (true) {
-        val event = awaitPointerEvent()
+        val event = nextEvent { wm.pointerMove(null) }
         val change = event.changes.firstOrNull() ?: continue
         if (change.type == PointerType.Mouse) {
             mouseButtons = handleMouse(wm, window, event, mouseButtons)
@@ -117,7 +112,7 @@ private suspend fun PointerInputScope.handlePointer(
             }
             if (scrolling) {
                 val d = c.position - last
-                wm.scroll(-d.x / hit.scale, -d.y / hit.scale, AXIS_SOURCE_FINGER)
+                wm.scroll(-d.x / hit.scale, -d.y / hit.scale)
             }
             last = c.position
         }
@@ -130,6 +125,17 @@ internal fun touchpadScroll(
     scale: Float,
 ) = batched.fold(latest, Offset::plus) / scale
 
+private suspend fun AwaitPointerEventScope.nextEvent(mouseLeft: () -> Unit): PointerEvent {
+    var event = awaitPointerEvent()
+    while (event.type == PointerEventType.Exit && event.changes.firstOrNull()?.type == PointerType.Mouse) {
+        // Compose sends an Exit before each Scroll, although the mouse is still there.
+        val next = withTimeoutOrNull(EXIT_SETTLES_MS) { awaitPointerEvent() }
+        if (next == null) mouseLeft()
+        event = next ?: awaitPointerEvent()
+    }
+    return event
+}
+
 private fun handleMouse(
     wm: WindowManager,
     window: XdgToplevel,
@@ -137,24 +143,20 @@ private fun handleMouse(
     previousButtons: Int,
 ): Int {
     val change = event.changes.first()
+    val hit = window.hitTest(change.position.x, change.position.y)
     when (event.type) {
-        PointerEventType.Exit -> {
-            wm.pointerMove(null)
-            return previousButtons
-        }
         PointerEventType.Scroll -> {
-            val d = change.scrollDelta
-            wm.scroll(d.x * WHEEL_STEP, d.y * WHEEL_STEP, AXIS_SOURCE_WHEEL, d.y.roundToInt())
+            if (previousButtons == 0) wm.pointerMove(hit)
+            wm.wheel(change.scrollDelta.x, change.scrollDelta.y)
             return previousButtons
         }
         PointerEventType.PanStart -> {
-            wm.pointerMove(window.hitTest(change.position.x, change.position.y))
+            wm.pointerMove(hit)
             return previousButtons
         }
         PointerEventType.PanMove -> {
-            val scale = window.hitTest(change.position.x, change.position.y)?.scale ?: 1f
-            val d = touchpadScroll(change.panOffset, change.historical.map { it.panOffset }, scale)
-            wm.scroll(d.x, d.y, AXIS_SOURCE_FINGER)
+            val d = touchpadScroll(change.panOffset, change.historical.map { it.panOffset }, hit?.scale ?: 1f)
+            wm.scroll(d.x, d.y)
             return previousButtons
         }
         PointerEventType.PanEnd -> {
@@ -163,7 +165,7 @@ private fun handleMouse(
         }
         else -> Unit
     }
-    val hit: SurfaceHit? = window.hitTest(change.position.x, change.position.y)
+    }
     val buttons =
         (if (event.buttons.isPrimaryPressed) 1 else 0) or
             (if (event.buttons.isSecondaryPressed) 2 else 0) or
@@ -177,5 +179,7 @@ private fun handleMouse(
     }
     return buttons
 }
+
+private const val EXIT_SETTLES_MS = 20L
 
 private val BUTTONS = listOf(1 to BTN_LEFT, 2 to BTN_RIGHT, 4 to BTN_MIDDLE)
