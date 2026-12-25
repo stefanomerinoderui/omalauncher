@@ -128,6 +128,7 @@ class LinuxWindowActivity : LauncherActivity() {
     private fun applyGameMode(active: Boolean) {
         val on = active && game
         runtime.audio.gameMode = on
+        if (on) runtime.trimMemoryForGame()
         getWindow().setSustainedPerformanceMode(on && getSystemService(PowerManager::class.java).isSustainedPerformanceModeSupported)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) reportGameState(on)
     }

@@ -319,6 +319,12 @@ internal class Parakeet(
                 release()
             }
 
+        fun unloadNow() =
+            keeper.execute {
+                unloader.removeCallbacks(unload)
+                unload.run()
+            }
+
         private fun release() =
             synchronized(lock) {
                 users--
