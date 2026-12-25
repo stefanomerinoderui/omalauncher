@@ -281,6 +281,7 @@
     <string name="linux_window_stats">indicatore prestazioni</string>
     <string name="packages_native">Esiste una versione ARM. Funziona senza FEX, quindi è più veloce.</string>
     <string name="packages_native_switch">passa ad ARM</string>
+    <string name="linux_fex_outdated">installato, ma questo omalauncher ha correzioni più recenti · ricompilare richiede circa un’ora</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

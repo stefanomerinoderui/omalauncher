@@ -12,6 +12,8 @@ lib32-wayland
 libx11
 lib32-libx11
 libxcb
+libxrandr
+libxrender
 libdrm
 lib32-libdrm
 mesa

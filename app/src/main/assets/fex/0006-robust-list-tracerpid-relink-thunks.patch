@@ -1,0 +1,236 @@
+Three fixes for Steam and for programs that reopen Vulkan, under Android and proot:
+- get_robust_list is not allowed by Android's seccomp filter. Keep the 64-bit list head and answer from
+  it, as the 32-bit call already does.
+- proot traces every process, so TracerPid in /proc/self/status is never 0 and Steam takes its asserts
+  for breakpoints. Report 0.
+- A guest library that was unloaded and loaded again links the same host function to a new guest
+  address. The first link stayed and pointed into unmapped memory. Replace it and drop its code.
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index cce4d51..35fa53f 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -238,7 +238,7 @@ public:
+   std::optional<CustomIRResult>
+   AddCustomIREntrypoint(uintptr_t Entrypoint, CustomIREntrypointHandler Handler, void* Creator = nullptr, void* Data = nullptr);
+ 
+-  void AddThunkTrampolineIRHandler(uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) override;
++  void AddThunkTrampolineIRHandler(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) override;
+ 
+   void AddForceTSOInformation(const IntervalList<uint64_t>& ValidRanges, fextl::set<uint64_t>&& Instructions) override;
+ 
+@@ -502,6 +502,7 @@ private:
+     void* Data;
+   };
+   fextl::unordered_map<uint64_t, CustomIRHandlerEntry> CustomIRHandlers;
++  void ReplaceCustomIREntrypoint(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, CustomIRHandlerEntry Entry);
+   IntervalList<uint64_t> ForceTSOValidRanges; // The ranges for which ForceTSOInstructions has populated data
+   fextl::set<uint64_t> ForceTSOInstructions;
+ 
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index 9340b62..f5ae901 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -1106,7 +1106,7 @@ ContextImpl::AddCustomIREntrypoint(uintptr_t Entrypoint, CustomIREntrypointHandl
+   return std::nullopt;
+ }
+ 
+-void ContextImpl::AddThunkTrampolineIRHandler(uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) {
++void ContextImpl::AddThunkTrampolineIRHandler(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) {
+   LOGMAN_THROW_A_FMT(Entrypoint, "Tried to link null pointer address to guest function");
+   LOGMAN_THROW_A_FMT(GuestThunkEntrypoint, "Tried to link address to null pointer guest function");
+   if (!Config.Is64BitMode) {
+@@ -1116,8 +1116,7 @@ void ContextImpl::AddThunkTrampolineIRHandler(uintptr_t Entrypoint, uintptr_t Gu
+ 
+   LogMan::Msg::DFmt("Thunks: Adding guest trampoline from address {:#x} to guest function {:#x}", Entrypoint, GuestThunkEntrypoint);
+ 
+-  auto Result = AddCustomIREntrypoint(
+-    Entrypoint,
++  const CustomIREntrypointHandler Handler =
+     [this, GuestThunkEntrypoint](uintptr_t Entrypoint, FEXCore::IR::IREmitter* emit) {
+       auto IRHeader = emit->_IRHeader(emit->Invalid(), Entrypoint, 0, 0, 0, 0);
+       auto Block = emit->CreateCodeNode(true, 0);
+@@ -1135,17 +1134,18 @@ void ContextImpl::AddThunkTrampolineIRHandler(uintptr_t Entrypoint, uintptr_t Gu
+                                offsetof(Core::CPUState, mm[0][0]));
+       }
+       emit->_ExitFunction(IR::OpSize::i64Bit, emit->Constant(GuestThunkEntrypoint), IR::BranchHint::None, emit->Invalid(), emit->Invalid());
+-    },
+-    ThunkHandler, (void*)GuestThunkEntrypoint);
++    };
++  auto Result = AddCustomIREntrypoint(Entrypoint, Handler, ThunkHandler, (void*)GuestThunkEntrypoint);
+ 
+   if (Result.has_value()) {
+     if (Result->Creator != ThunkHandler) {
+       ERROR_AND_DIE_FMT("Input address for AddThunkTrampoline is already linked by another module");
+     }
+     if (Result->Data != (void*)GuestThunkEntrypoint) {
+-      // NOTE: This may happen in Vulkan thunks if the Vulkan driver resolves two different symbols
+-      //       to the same function (e.g. vkGetPhysicalDeviceFeatures2/vkGetPhysicalDeviceFeatures2KHR)
+-      LogMan::Msg::EFmt("Input address for AddThunkTrampoline is already linked elsewhere");
++      // This happens in Vulkan thunks if the Vulkan driver resolves two different symbols to the same
++      // function (e.g. vkGetPhysicalDeviceFeatures2/vkGetPhysicalDeviceFeatures2KHR), and when the guest
++      // library was unloaded and loaded again. The old link then points into unmapped memory.
++      ReplaceCustomIREntrypoint(Thread, Entrypoint, {Handler, ThunkHandler, (void*)GuestThunkEntrypoint});
+     }
+   }
+ }
+@@ -1167,6 +1167,14 @@ void ContextImpl::MarkMonoBackpatcherBlock(uint64_t BlockEntry) {
+   MonoBackpatcherBlock.store(BlockEntry, std::memory_order_relaxed);
+ }
+ 
++void ContextImpl::ReplaceCustomIREntrypoint(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, CustomIRHandlerEntry Entry) {
++  {
++    std::scoped_lock lk(CustomIRMutex);
++    CustomIRHandlers.insert_or_assign(Entrypoint, std::move(Entry));
++  }
++  SyscallHandler->InvalidateGuestCodeRange(Thread, Entrypoint, 1);
++}
++
+ void ContextImpl::RemoveCustomIREntrypoint(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint) {
+   LOGMAN_THROW_A_FMT(Config.Is64BitMode || !(Entrypoint >> 32), "64-bit Entrypoint in 32-bit mode {:x}", Entrypoint);
+ 
+diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
+index 7e1d307..c3b1070 100644
+--- a/FEXCore/include/FEXCore/Core/Context.h
++++ b/FEXCore/include/FEXCore/Core/Context.h
+@@ -173,7 +173,8 @@ public:
+    * @param Entrypoint The guest PC that the custom thunk trampoline IR handler will be installed at.
+    * @param GuestThunkEntrypoint The thunk entrypoint that the IR handler will redirect to.
+    */
+-  FEX_DEFAULT_VISIBILITY virtual void AddThunkTrampolineIRHandler(uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) = 0;
++  FEX_DEFAULT_VISIBILITY virtual void
++  AddThunkTrampolineIRHandler(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) = 0;
+ 
+   /**
+    * @brief Adds additional per-instruction granularity TSO enable/disable information for the given range.
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp
+index 9eb0706..cb59a4a 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp
+@@ -16,6 +16,7 @@ $end_info$
+ #include <FEXCore/Config/Config.h>
+ #include <FEXCore/Core/Context.h>
+ #include <FEXCore/Core/CPUID.h>
++#include <FEXCore/Utils/FileLoading.h>
+ #include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/fextl/fmt.h>
+ #include <FEXCore/fextl/string.h>
+@@ -24,6 +25,7 @@ $end_info$
+ 
+ #include <git_version.h>
+ 
++#include <algorithm>
+ #include <cstring>
+ #include <fcntl.h>
+ #include <filesystem>
+@@ -601,17 +603,53 @@ EmulatedFDManager::EmulatedFDManager(FEXCore::Context::Context* ctx)
+ 
+ EmulatedFDManager::~EmulatedFDManager() {}
+ 
++static bool AllDigits(std::string_view Text) {
++  return !Text.empty() && std::all_of(Text.begin(), Text.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
++}
++
++static bool IsProcStatus(std::string_view Path) {
++  if (!Path.starts_with("/proc/") || !Path.ends_with("/status")) {
++    return false;
++  }
++  std::string_view Middle = Path.substr(6, Path.size() - 13);
++  if (Middle == "self" || Middle == "thread-self" || AllDigits(Middle)) {
++    return true;
++  }
++  const auto Task = Middle.find("/task/");
++  return Task != Middle.npos && (Middle.substr(0, Task) == "self" || AllDigits(Middle.substr(0, Task))) &&
++         AllDigits(Middle.substr(Task + 6));
++}
++
++// proot traces every process, so TracerPid is never 0 there. Steam takes that for a debugger.
++static int32_t UntracedStatus(const char* pathname, int32_t flags) {
++  fextl::string Status;
++  if (!FEXCore::FileLoading::LoadFile(Status, pathname)) {
++    return -1;
++  }
++  constexpr std::string_view Tracer = "TracerPid:\t";
++  if (const auto Begin = Status.find(Tracer); Begin != Status.npos) {
++    const auto Value = Begin + Tracer.size();
++    Status.replace(Value, Status.find('\n', Value) - Value, "0");
++  }
++  int FD = GenTmpFD(pathname, flags);
++  write(FD, Status.data(), Status.size());
++  lseek(FD, 0, SEEK_SET);
++  SealTmpFD(FD);
++  return FD;
++}
++
+ int32_t EmulatedFDManager::Open(const char* pathname, int flags, uint32_t mode) {
+   if (!pathname) {
+     return -1;
+   }
+ 
+   const auto Creator = FDReadCreators.find(pathname);
+-
+-  if (Creator == FDReadCreators.end()) {
+-    return -1;
++  if (Creator != FDReadCreators.end()) {
++    return Creator->second(CTX, AT_FDCWD, pathname, flags, mode);
+   }
+-
+-  return Creator->second(CTX, AT_FDCWD, pathname, flags, mode);
++  if (IsProcStatus(pathname)) {
++    return UntracedStatus(pathname, flags);
++  }
++  return -1;
+ }
+ 
+ int32_t EmulatedFDManager::ProcAuxv(FEXCore::Context::Context* ctx, int32_t fd, const char* pathname, int32_t flags, mode_t mode) {
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
+index 68db273..ef79156 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
+@@ -486,8 +486,31 @@ namespace x64 {
+     REGISTER_SYSCALL_IMPL_X64(waitid, SyscallPassthrough5<SYSCALL_DEF(waitid)>);
+     REGISTER_SYSCALL_IMPL_X64(pselect6, SyscallPassthrough6<SYSCALL_DEF(pselect6)>);
+     REGISTER_SYSCALL_IMPL_X64(ppoll, SyscallPassthrough5<SYSCALL_DEF(ppoll)>);
+-    REGISTER_SYSCALL_IMPL_X64(set_robust_list, SyscallPassthrough2<SYSCALL_DEF(set_robust_list)>);
+-    REGISTER_SYSCALL_IMPL_X64(get_robust_list, SyscallPassthrough3<SYSCALL_DEF(get_robust_list)>);
++    REGISTER_SYSCALL_IMPL_X64(set_robust_list, [](FEXCore::Core::CpuStateFrame* Frame, struct robust_list_head* head, size_t len) -> uint64_t {
++      if (len != sizeof(*head)) {
++        return -EINVAL;
++      }
++
++      auto ThreadObject = FEX::HLE::ThreadManager::GetStateObjectFromCPUState(Frame);
++      ThreadObject->ThreadInfo.robust_list_head = reinterpret_cast<uint64_t>(head);
++      ::syscall(SYSCALL_DEF(set_robust_list), head, len);
++      return 0;
++    });
++    REGISTER_SYSCALL_IMPL_X64(
++      get_robust_list, [](FEXCore::Core::CpuStateFrame* Frame, int pid, struct robust_list_head** head, size_t* len_ptr) -> uint64_t {
++        auto ThreadObject = FEX::HLE::ThreadManager::GetStateObjectFromCPUState(Frame);
++        if (pid != 0 && pid != ThreadObject->ThreadInfo.TID) {
++          uint64_t Result = ::syscall(SYSCALL_DEF(get_robust_list), pid, head, len_ptr);
++          SYSCALL_ERRNO();
++        }
++
++        // Android's seccomp filter doesn't allow get_robust_list, so answer it for the calling thread.
++        FaultSafeUserMemAccess::VerifyIsWritable(head, sizeof(*head));
++        FaultSafeUserMemAccess::VerifyIsWritable(len_ptr, sizeof(*len_ptr));
++        *head = reinterpret_cast<struct robust_list_head*>(ThreadObject->ThreadInfo.robust_list_head);
++        *len_ptr = sizeof(**head);
++        return 0;
++      });
+     REGISTER_SYSCALL_IMPL_X64(sync_file_range, SyscallPassthrough4<SYSCALL_DEF(sync_file_range)>);
+     REGISTER_SYSCALL_IMPL_X64(vmsplice, SyscallPassthrough4<SYSCALL_DEF(vmsplice)>);
+     REGISTER_SYSCALL_IMPL_X64(utimensat, SyscallPassthrough4<SYSCALL_DEF(utimensat)>);
+diff --git a/Source/Tools/LinuxEmulation/Thunks.cpp b/Source/Tools/LinuxEmulation/Thunks.cpp
+index ae14c25..9978aba 100644
+--- a/Source/Tools/LinuxEmulation/Thunks.cpp
++++ b/Source/Tools/LinuxEmulation/Thunks.cpp
+@@ -419,7 +419,7 @@ namespace ThunkFunctions {
+ 
+     auto args = reinterpret_cast<args_t*>(argsv);
+     auto CTX = static_cast<FEXCore::Context::Context*>(ThreadObject->Thread->CTX);
+-    CTX->AddThunkTrampolineIRHandler(args->original_callee, args->target_addr);
++    CTX->AddThunkTrampolineIRHandler(ThreadObject->Thread, args->original_callee, args->target_addr);
+   }
+ 
+   /**

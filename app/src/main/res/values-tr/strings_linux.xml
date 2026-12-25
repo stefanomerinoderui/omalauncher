@@ -294,5 +294,6 @@
     <string name="linux_window_stats">performans göstergesi</string>
     <string name="packages_native">ARM sürümü var. FEX olmadan çalıştığı için daha hızlı.</string>
     <string name="packages_native_switch">geç</string>
+    <string name="linux_fex_outdated">kurulu, ama bu omalauncher sürümünde daha yeni düzeltmeler var · yeniden derleme yaklaşık bir saat sürer</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

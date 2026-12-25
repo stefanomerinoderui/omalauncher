@@ -289,5 +289,6 @@
     <string name="linux_window_stats">zobrazení výkonu</string>
     <string name="packages_native">Existuje verze pro ARM. Běží bez FEXu, takže je rychlejší.</string>
     <string name="packages_native_switch">přepnout</string>
+    <string name="linux_fex_outdated">nainstalováno, ale tento omalauncher pro něj má novější opravy · nové sestavení trvá asi hodinu</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

@@ -279,5 +279,6 @@
     <string name="linux_window_stats">teljesítménykijelző</string>
     <string name="packages_native">Van ARM-változata. FEX nélkül fut, ezért gyorsabb.</string>
     <string name="packages_native_switch">váltás</string>
+    <string name="linux_fex_outdated">telepítve, de ebben az omalauncherben újabb javítások vannak hozzá · az újrafordítás körülbelül egy óra</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

@@ -300,5 +300,6 @@
     <string name="linux_window_stats">indicador de desempenho</string>
     <string name="packages_native">Há uma versão ARM. Ela roda sem o FEX, então é mais rápida.</string>
     <string name="packages_native_switch">trocar</string>
+    <string name="linux_fex_outdated">instalado, mas este omalauncher tem correções mais novas · recompilar leva cerca de uma hora</string>
     <string name="linux_error_not_verified">não é possível confirmar que o download vem do Arch Linux ARM, então ele não foi descompactado</string>
 </resources>

@@ -3,11 +3,14 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 FEX_HOME="$HOME/.fex-emu"
 COMMIT=9e48af430ede0a47ed31fad0d76e1aebe8e1549e
-SRC="$HOME/.cache/omalauncher-fex/src"
-BUILD="$HOME/.cache/omalauncher-fex/build"
+SRC="${FEX_SRC:-$HOME/.cache/omalauncher-fex/src}"
+BUILD="${FEX_BUILD:-$HOME/.cache/omalauncher-fex/build}"
+DEST="${FEX_DESTDIR:-}"
+CFLAGS="${FEX_CFLAGS:--mcpu=native -O3}"
 PREFIX="${FEX_PREFIX:-/usr}"
 SHARE=/usr/local/share/omalauncher
 MANIFEST="$SHARE/fex-files"
+VERSION="$SHARE/fex-version"
 PACKAGE="${FEX_PACKAGE:-$HOME/fex-prebuilt.tar.zst}"
 JOBS="${FEX_JOBS:-4}"
 
@@ -84,32 +87,38 @@ fetch_source() {
   done
 }
 
+version() {
+  echo "$COMMIT"
+  (cd "$HERE" && ls 0*.patch)
+}
+
 build() {
-  fetch_source
+  [ -n "${FEX_SRC:-}" ] || fetch_source
   mkdir -p "$BUILD"
   toolchain 64 x86_64 "-target x86_64-linux-gnu -ffixed-r11"
   toolchain 32 i686 "-target i686-linux-gnu -msse2 -mfpmath=sse"
   cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-    -DCMAKE_C_FLAGS="-mcpu=native -O3" -DCMAKE_CXX_FLAGS="-mcpu=native -O3" \
+    -DCMAKE_C_FLAGS="$CFLAGS" -DCMAKE_CXX_FLAGS="$CFLAGS" \
     -DBUILD_THUNKS=ON -DENABLE_CLANG_THUNKS=ON -DX86_DEV_ROOTFS="$ROOTFS" \
     -DX86_64_TOOLCHAIN_FILE="$BUILD/toolchain_x86_64.cmake" \
     -DX86_32_TOOLCHAIN_FILE="$BUILD/toolchain_x86_32.cmake" \
     -DBUILD_TESTING=OFF -DBUILD_FEXCONFIG=OFF -DENABLE_LTO=ON -DUSE_LINKER=lld -DENABLE_CCACHE=OFF \
     -DENABLE_OFFLINE_TELEMETRY=OFF -DENABLE_GDB_SYMBOLS=OFF \
-    -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+    -DCMAKE_CXX_SCAN_FOR_MODULES=OFF ${FEX_CMAKE_ARGS:-}
   ninja -C "$BUILD" -j"$JOBS"
-  ninja -C "$BUILD" install
+  DESTDIR="$DEST" ninja -C "$BUILD" install
   drop_code_cache
   if [ "$PREFIX" = /usr ]; then
-    mkdir -p "$SHARE"
-    sed 's|^/||' "$BUILD/install_manifest.txt" > "$MANIFEST"
-    touch "$SHARE/fex-thunk-uuffff"
+    mkdir -p "$DEST$SHARE"
+    sed 's|^/||' "$BUILD/install_manifest.txt" > "$DEST$MANIFEST"
+    touch "$DEST$SHARE/fex-thunk-uuffff"
+    version > "$DEST$VERSION"
   fi
   udev_shim
   pack
-  rm -rf "$HOME/.cache/omalauncher-fex"
+  [ -n "${FEX_SRC:-}" ] || rm -rf "$HOME/.cache/omalauncher-fex"
 }
 
 drop_code_cache() {
@@ -117,12 +126,17 @@ drop_code_cache() {
 }
 
 pack() {
-  (cd / && tar --zstd -cf "$PACKAGE" -T "$MANIFEST" usr/lib/fex-emu usr/share/fex-emu "${FEX_HOME#/}/udev-shim" "${SHARE#/}/fex-files" "${SHARE#/}/fex-thunk-uuffff")
+  (cd "$DEST/" && tar --zstd -cf "$PACKAGE" -T "$DEST$MANIFEST" usr/lib/fex-emu usr/share/fex-emu "${FEX_HOME#/}/udev-shim" "${MANIFEST#/}" "${VERSION#/}" "${SHARE#/}/fex-thunk-uuffff")
+  sha256sum "$PACKAGE" | cut -d ' ' -f 1 > "$PACKAGE.sha256"
 }
 
 prebuilt() {
   [ -f "$PACKAGE" ] || { echo "no $PACKAGE" >&2; exit 1; }
+  if [ -f "$PACKAGE.sha256" ]; then
+    echo "$(cut -d ' ' -f 1 "$PACKAGE.sha256")  $PACKAGE" | sha256sum -c --status || { echo "$PACKAGE doesn't match $PACKAGE.sha256: copy it again" >&2; exit 1; }
+  fi
   tar --zstd -tf "$PACKAGE" | grep -qx 'usr/bin/FEX' || { echo "$PACKAGE has no usr/bin/FEX" >&2; exit 1; }
+  rm -f "$VERSION"
   tar --zstd -xf "$PACKAGE" -C /
   drop_code_cache
 }
@@ -132,13 +146,13 @@ remove() {
     while IFS= read -r file; do rm -f "/$file"; done < "$MANIFEST"
   fi
   rm -rf /usr/bin/FEX* /usr/lib/fex-emu /usr/share/fex-emu
-  rm -rf "$MANIFEST" "$SHARE/fex-thunk-uuffff" "$SHARE/x86" "$FEX_HOME/udev-shim" "$HOME/.cache/omalauncher-fex"
+  rm -rf "$MANIFEST" "$VERSION" "$SHARE/fex-thunk-uuffff" "$SHARE/x86" "$FEX_HOME/udev-shim" "$HOME/.cache/omalauncher-fex"
 }
 
 udev_shim() {
-  mkdir -p "$FEX_HOME/udev-shim"
+  mkdir -p "$DEST$FEX_HOME/udev-shim"
   clang -target x86_64-linux-gnu --sysroot="$ROOTFS" -fuse-ld=lld -shared -fPIC -O2 \
-    -Wl,-soname,libudev.so.1 -o "$FEX_HOME/udev-shim/libudev.so.1" "$HERE/udev-shim.c"
+    -Wl,-soname,libudev.so.1 -o "$DEST$FEX_HOME/udev-shim/libudev.so.1" "$HERE/udev-shim.c"
 }
 
 config() {

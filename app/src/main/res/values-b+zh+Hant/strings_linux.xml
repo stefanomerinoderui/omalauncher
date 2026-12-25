@@ -289,5 +289,6 @@
     <string name="linux_window_stats">效能顯示</string>
     <string name="packages_native">有 ARM 版本，不需 FEX 即可執行，因此更快。</string>
     <string name="packages_native_switch">切換</string>
+    <string name="linux_fex_outdated">已安裝，但此版本的 omalauncher 帶有更新的修正 · 重新編譯約需一小時</string>
     <string name="linux_error_not_verified">無法確認下載的檔案來自 Arch Linux ARM，因此沒有解壓縮</string>
 </resources>

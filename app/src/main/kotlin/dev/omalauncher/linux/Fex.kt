@@ -30,6 +30,17 @@ fun x86BasePackages(rootfs: File): Set<String> =
         ?.toSet()
         .orEmpty()
 
+private val FEX_COMMIT = Regex("(?m)^COMMIT=(\\w+)$")
+
+fun fexVersion(
+    installScript: String,
+    assets: Collection<String>,
+): String {
+    val commit = requireNotNull(FEX_COMMIT.find(installScript)) { "fex/install.sh names no COMMIT" }.groupValues[1]
+    val patches = assets.filter { it.startsWith("0") && it.endsWith(".patch") }.sorted()
+    return (listOf(commit) + patches).joinToString("\n")
+}
+
 class Fex(
     private val context: Context,
     private val proot: Proot,
@@ -39,14 +50,25 @@ class Fex(
     var installed by mutableStateOf(false)
         private set
 
+    var outdated by mutableStateOf(false)
+        private set
+
     var state by mutableStateOf<JobState>(JobState.Idle)
         private set
 
+    private val currentVersion by lazy {
+        val script = context.assets.open("fex/install.sh").bufferedReader().use { it.readText() }
+        fexVersion(script, context.assets.list("fex").orEmpty().toList())
+    }
+
     fun refresh() {
         installed = proot.hostFile(BINARY).isFile
+        outdated = installed && installedVersion() != currentVersion
         proot.foreignRunner = if (installed) BINARY else null
         refreshPrebuilt()
     }
+
+    private fun installedVersion(): String? = runCatching { proot.hostFile(VERSION).readText().trim() }.getOrNull()
 
     fun managed(): List<Managed> =
         if (!installed) {
@@ -118,6 +140,7 @@ class Fex(
         const val BINARY = "/usr/bin/FEX"
         const val LINKS = "/usr/local/share/omalauncher/x86"
         const val THUNK_STAMP = "/usr/local/share/omalauncher/fex-thunk-uuffff"
+        private const val VERSION = "/usr/local/share/omalauncher/fex-version"
         const val STAGE = "/usr/local/share/omalauncher/fex"
         private const val PREBUILT = "/root/fex-prebuilt.tar.zst"
 
