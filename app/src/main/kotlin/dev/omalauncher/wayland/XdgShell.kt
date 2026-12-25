@@ -187,6 +187,8 @@ class XdgSurface(
 interface ExternalToplevel {
     val program: Any
 
+    val minimumSize: Size?
+
     fun configure(
         width: Int,
         height: Int,
@@ -304,18 +306,13 @@ class XdgToplevel(
         if (configuredWidth >= 0) configure(configuredWidth, configuredHeight, configuredActive)
     }
 
-    fun repeatConfigure() {
-        if (configuredWidth >= 0) configure(configuredWidth, configuredHeight, configuredActive, force = true)
-    }
-
     fun configure(
         width: Int,
         height: Int,
         active: Boolean,
-        force: Boolean = false,
     ) {
         val full = fullscreen
-        if (!force && width == configuredWidth && height == configuredHeight && active == configuredActive && full == configuredFullscreen && suspended == configuredSuspended) return
+        if (width == configuredWidth && height == configuredHeight && active == configuredActive && full == configuredFullscreen && suspended == configuredSuspended) return
         configuredWidth = width
         configuredHeight = height
         configuredActive = active

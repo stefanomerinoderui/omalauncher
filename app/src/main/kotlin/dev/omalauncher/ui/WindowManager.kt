@@ -13,11 +13,13 @@ import dev.omalauncher.wayland.AXIS_SOURCE_WHEEL
 import dev.omalauncher.wayland.Client
 import dev.omalauncher.wayland.Input
 import dev.omalauncher.wayland.Keys
+import dev.omalauncher.wayland.Size
 import dev.omalauncher.wayland.Surface
 import dev.omalauncher.wayland.SurfaceHit
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.WindowManagerHooks
 import dev.omalauncher.wayland.XdgToplevel
+import dev.omalauncher.wayland.roomFor
 import kotlin.math.abs
 
 class WindowManager : WindowManagerHooks {
@@ -91,12 +93,18 @@ class WindowManager : WindowManagerHooks {
     override fun clientUnitsChanged(client: Client) {
         main.post {
             synchronized(server) {
-                sizes.keys.filter { it.client === client }.forEach {
-                    it.forgetConfigure()
-                    configure(it)
-                }
+                sizes.keys.filter { it.client === client }.forEach(::configureAgain)
             }
         }
+    }
+
+    override fun toplevelLimitsChanged(toplevel: XdgToplevel) {
+        main.post { synchronized(server) { configureAgain(toplevel) } }
+    }
+
+    private fun configureAgain(window: XdgToplevel) {
+        window.forgetConfigure()
+        configure(window)
     }
 
     @MainThread
@@ -126,7 +134,10 @@ class WindowManager : WindowManagerHooks {
     fun setFullscreen(
         window: XdgToplevel,
         on: Boolean,
-    ) = synchronized(server) { window.requestFullscreen(on) }
+    ) = synchronized(server) {
+        window.requestFullscreen(on)
+        configure(window)
+    }
 
     fun close(window: XdgToplevel) = synchronized(server) { window.close() }
 
@@ -162,7 +173,9 @@ class WindowManager : WindowManagerHooks {
     private fun configure(window: XdgToplevel) {
         val (w, h) = sizes[window] ?: return
         val unit = if (window.client.pixelUnits) 1 else scale
-        window.configure(w / unit, h / unit, window === focused)
+        val room = roomFor(Size(w / unit, h / unit), window.external?.minimumSize?.takeUnless { window.fullscreen })
+        if (window === focused && window.external != null) window.client.makeRoom(room)
+        window.configure(room.width, room.height, window === focused)
     }
 
     private val taps =

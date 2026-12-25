@@ -1,6 +1,7 @@
 package dev.omalauncher.xwayland
 
 import dev.omalauncher.wayland.Geometry
+import dev.omalauncher.wayland.Size
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
@@ -54,6 +55,14 @@ class XwmGeometryTest {
         assertNull(fixedSizeOf(sizeHints(0x10, 314 to 360, 314 to 360)))
         assertNull(fixedSizeOf(sizeHints(0x20, 314 to 360, 314 to 360)))
         assertNull(fixedSizeOf(XProperty(41, 32, xBody(0x30))))
+    }
+
+    @Test
+    fun aMinimumSizeCountsWithoutAMaximum() {
+        assertEquals(Size(900, 1800), minimumSizeOf(sizeHints(0x10, 900 to 1800, 0 to 0)))
+        assertNull(minimumSizeOf(sizeHints(0x20, 900 to 1800, 0 to 0)))
+        assertNull(minimumSizeOf(sizeHints(0x10, 0 to 0, 0 to 0)))
+        assertNull(minimumSizeOf(sizeHints(0x10, 900 to 1_000_000, 0 to 0)))
     }
 
     @Test

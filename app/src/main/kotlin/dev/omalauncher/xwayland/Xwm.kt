@@ -4,6 +4,7 @@ import android.util.Log
 import dev.omalauncher.wayland.ExternalToplevel
 import dev.omalauncher.wayland.Geometry
 import dev.omalauncher.wayland.XdgPopup
+import dev.omalauncher.wayland.Size
 import dev.omalauncher.wayland.Surface
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.XdgSurface
@@ -72,6 +73,7 @@ class Xwm(
         var canDelete = false
         var canPing = false
         var fixedSize: Size? = null
+        override var minimumSize: Size? = null
 
         override val program: Any get() = connection.setup.owner(id)
 
@@ -261,17 +263,20 @@ class Xwm(
         val wmClass = connection.property(window.id, atoms.wmClass, PROPERTY_SIZE)?.text()?.split('\u0000')?.filter { it.isNotEmpty() }?.lastOrNull().orEmpty()
         val protocols = connection.property(window.id, atoms.protocols, PROPERTY_SIZE)
         val transientFor = connection.property(window.id, ATOM_WM_TRANSIENT_FOR)?.takeIf { it.count > 0 }?.u32(0) ?: 0
-        val fixedSize = connection.property(window.id, ATOM_WM_NORMAL_HINTS)?.let(::fixedSizeOf)
+        val hints = connection.property(window.id, ATOM_WM_NORMAL_HINTS)
+        val fixedSize = hints?.let(::fixedSizeOf)
+        val minimumSize = hints?.let(::minimumSizeOf)?.takeIf { fixedSize == null }
         synchronized(server) {
             window.transientFor = transientFor
-            val sizeChanged = window.fixedSize != fixedSize
+            val limitsChanged = window.fixedSize != fixedSize || window.minimumSize != minimumSize
             window.fixedSize = fixedSize
+            window.minimumSize = minimumSize
             window.title = title
             window.wmClass = wmClass
             window.canDelete = protocols?.contains(atoms.deleteWindow) == true
             window.canPing = protocols?.contains(atoms.ping) == true
             window.toplevel?.describe(title, wmClass)
-            if (sizeChanged) window.toplevel?.repeatConfigure()
+            if (limitsChanged) window.toplevel?.let(server.windowManager::toplevelLimitsChanged)
         }
     }
 
@@ -335,11 +340,12 @@ class Xwm(
 
 private const val HINT_MIN_SIZE = 0x10
 private const val HINT_MAX_SIZE = 0x20
+private const val MAX_MINIMUM = 8192
 
-internal data class Size(
-    val width: Int,
-    val height: Int,
-)
+internal fun minimumSizeOf(hints: XProperty): Size? {
+    if (hints.format != 32 || hints.count < 7 || hints.u32(0) and HINT_MIN_SIZE == 0) return null
+    return Size(hints.u32(5), hints.u32(6)).takeIf { it.width in 1..MAX_MINIMUM && it.height in 1..MAX_MINIMUM }
+}
 
 internal fun fixedSizeOf(hints: XProperty): Size? {
     if (hints.format != 32 || hints.count < 9) return null

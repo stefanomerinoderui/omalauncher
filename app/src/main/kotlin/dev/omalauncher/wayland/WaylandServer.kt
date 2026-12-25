@@ -34,6 +34,8 @@ interface WindowManagerHooks {
     fun toplevelDrew(toplevel: XdgToplevel)
 
     fun clientUnitsChanged(client: Client)
+
+    fun toplevelLimitsChanged(toplevel: XdgToplevel)
 }
 
 class WaylandServer(

@@ -14,7 +14,7 @@ class OutputResource(
     }
 
     fun sendState() {
-        val o = client.server.output
+        val o = client.output
         send(
             event(0)
                 .int(0)
