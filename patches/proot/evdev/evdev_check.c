@@ -28,7 +28,7 @@ int main(void) {
     assert(n == 8 && written == 8);
 
     assert(evdev_answer(EVIOCGBIT(0, 4), out, 4, &written) == 4);
-    assert(has(out, EV_KEY) && has(out, EV_ABS) && has(out, EV_SYN) && !has(out, EV_REL));
+    assert(has(out, EV_KEY) && has(out, EV_ABS) && has(out, EV_SYN) && has(out, EV_FF) && !has(out, EV_REL));
 
     n = evdev_answer(EVIOCGBIT(EV_KEY, KEY_MAX / 8 + 1), out, KEY_MAX / 8 + 1, &written);
     assert(n == KEY_MAX / 8 + 1 && has(out, BTN_SOUTH) && has(out, BTN_THUMBR) && !has(out, KEY_A) && !has(out, BTN_C));
@@ -54,7 +54,23 @@ int main(void) {
     assert(evdev_answer(EVIOCGPHYS(64), out, 64, &written) == -ENOENT);
     assert(evdev_answer(EVIOCGPROP(8), out, 8, &written) == 8);
     assert(evdev_answer(EVIOCGKEY(96), out, 96, &written) == 96);
+    assert(evdev_answer(EVIOCGBIT(EV_FF, 16), out, 16, &written) == 16);
+    assert(has(out, FF_RUMBLE) && !has(out, FF_PERIODIC));
+    int effects;
     assert(evdev_answer(EVIOCGEFFECTS, out, sizeof(int), &written) == 0 && written == 4);
+    memcpy(&effects, out, 4);
+    assert(effects == 16);
+
+    struct ff_effect effect = {.type = FF_RUMBLE, .id = -1, .replay.length = 300, .u.rumble = {0xffff, 0x4000}};
+    struct evdev_rumble rumble;
+    assert(evdev_upload((uint8_t *)&effect, &rumble) == 0);
+    assert(effect.id == 0 && rumble.effect == 0 && rumble.strong == 0xffff && rumble.weak == 0x4000 && rumble.millis == 300);
+    effect.u.rumble.strong_magnitude = 0;
+    assert(evdev_upload((uint8_t *)&effect, &rumble) == 0 && effect.id == 0 && rumble.strong == 0);
+    effect.id = -1;
+    assert(evdev_upload((uint8_t *)&effect, &rumble) == 0 && effect.id == 1);
+    effect.type = FF_CONSTANT;
+    assert(evdev_upload((uint8_t *)&effect, &rumble) == -EINVAL);
     assert(evdev_answer(0x5401, out, 0, &written) == -ENOTTY);
 
     puts("evdev ok");

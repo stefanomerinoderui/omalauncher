@@ -31,7 +31,7 @@ object BackupContents {
             DIR,
             "arch", "tmp", "tmp-discarded", "xdg", "sys", "proc", "proc-net", "keymap.xkb", "bwrap-shim", "launcher-font",
             "rootfs-steps.json", "setup-agents", "updates.json", "managed.json",
-            "pads/input", "pads/streams", "pads/sysfs", "omarchy", "link", "voice", "voip-calls.json", "shader-guard.json", "announcements.json", "halloffame.txt",
+            "pads/input", "pads/streams", "pads/streams.rumble", "pads/sysfs", "omarchy", "link", "voice", "voip-calls.json", "shader-guard.json", "announcements.json", "halloffame.txt",
         )
 
     class Prefs(

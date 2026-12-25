@@ -33,6 +33,7 @@ scripts/vm.sh: the launcher's x86_64 debug build in an Android emulator, with Ar
   install           build the x86_64 dev copy and install it (needs fetch-proot.sh, see below)
   rootfs            put an Arch Linux x86_64 archive where the app's setup looks for one
   wheel <notches>   turn a virtual mouse wheel; fractions act like a high-resolution wheel
+  pad [seconds]     connect a virtual gamepad with motors, press A each second (10 s by default)
 
 It uses an adb server of its own, which never connects to devices on the network.
 The x86_64 libraries come from: TARGET_ARCH=x86_64 scripts/fetch-proot.sh
@@ -217,6 +218,61 @@ for command in (device, wait, move, wait, turn, wait):
 PY
 }
 
+cmd_pad() {
+  need_running
+  python3 -I - "${1:-10}" <<'PY' | adb -s "$ANDROID_SERIAL" shell uinput -
+import json
+import sys
+
+FF_RUMBLE = 0x50
+STICK = {"minimum": -32768, "maximum": 32767, "fuzz": 16, "flat": 128}
+TRIGGER = {"minimum": 0, "maximum": 255}
+HAT = {"minimum": -1, "maximum": 1}
+AXES = {
+    "ABS_X": STICK,
+    "ABS_Y": STICK,
+    "ABS_RX": STICK,
+    "ABS_RY": STICK,
+    "ABS_Z": TRIGGER,
+    "ABS_RZ": TRIGGER,
+    "ABS_HAT0X": HAT,
+    "ABS_HAT0Y": HAT,
+}
+BTN_A = 0x130
+BUTTONS = [BTN_A, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13A, 0x13B, 0x13C, 0x13D, 0x13E]
+
+
+def send(command, **fields):
+    print(json.dumps({"id": 1, "command": command, **fields}))
+
+
+def press(value):
+    send("inject", events=["EV_KEY", BTN_A, value, "EV_SYN", "SYN_REPORT", 0])
+    send("delay", duration=500)
+
+
+send(
+    "register",
+    name="VM gamepad",
+    vid=0x045E,
+    pid=0x028E,
+    bus="usb",
+    ff_effects_max=16,
+    configuration=[
+        {"type": "UI_SET_EVBIT", "data": ["EV_KEY", "EV_ABS", "EV_FF"]},
+        {"type": "UI_SET_KEYBIT", "data": BUTTONS},
+        {"type": "UI_SET_ABSBIT", "data": list(AXES)},
+        {"type": "UI_SET_FFBIT", "data": [FF_RUMBLE]},
+    ],
+    abs_info=[{"code": code, "info": {"value": 0, "resolution": 0, "fuzz": 0, "flat": 0, **limits}} for code, limits in AXES.items()],
+)
+send("delay", duration=1000)
+for _ in range(int(sys.argv[1])):
+    press(1)
+    press(0)
+PY
+}
+
 [ $# -ge 1 ] || usage
 sub="$1"
 shift
@@ -228,5 +284,6 @@ case "$sub" in
   install) cmd_install ;;
   rootfs) cmd_rootfs ;;
   wheel) cmd_wheel "$@" ;;
+  pad) cmd_pad "$@" ;;
   *) usage ;;
 esac

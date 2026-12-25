@@ -43,6 +43,7 @@ static long give_bitmap(uint8_t *out, size_t capacity, size_t *written, unsigned
         set_bit(map, sizeof map, EV_SYN);
         set_bit(map, sizeof map, EV_KEY);
         set_bit(map, sizeof map, EV_ABS);
+        set_bit(map, sizeof map, EV_FF);
         length = EV_MAX / 8 + 1;
     } else if (type == EV_KEY) {
         for (size_t i = 0; i < sizeof buttons / sizeof *buttons; i++) set_bit(map, sizeof map, buttons[i]);
@@ -50,6 +51,9 @@ static long give_bitmap(uint8_t *out, size_t capacity, size_t *written, unsigned
     } else if (type == EV_ABS) {
         for (size_t i = 0; i < sizeof axes / sizeof *axes; i++) set_bit(map, sizeof map, axes[i]);
         length = ABS_MAX / 8 + 1;
+    } else if (type == EV_FF) {
+        set_bit(map, sizeof map, FF_RUMBLE);
+        length = FF_MAX / 8 + 1;
     } else {
         length = 8;
     }
@@ -89,6 +93,26 @@ static long give_string(uint8_t *out, size_t capacity, size_t *written, const ch
     return give(out, capacity, written, text, strlen(text) + 1);
 }
 
+long evdev_upload(uint8_t effect[RUMBLE_EFFECT_SIZE], struct evdev_rumble *rumble) {
+    static int16_t next;
+    uint16_t type;
+    int16_t id;
+
+    memcpy(&type, effect, sizeof type);
+    memcpy(&id, effect + offsetof(struct ff_effect, id), sizeof id);
+    if (type != FF_RUMBLE || id >= RUMBLE_EFFECTS || id < -1) return -EINVAL;
+    if (id == -1) {
+        id = next;
+        next = (int16_t)((next + 1) % RUMBLE_EFFECTS);
+        memcpy(effect + offsetof(struct ff_effect, id), &id, sizeof id);
+    }
+    memcpy(&rumble->strong, effect + offsetof(struct ff_effect, u.rumble.strong_magnitude), sizeof rumble->strong);
+    memcpy(&rumble->weak, effect + offsetof(struct ff_effect, u.rumble.weak_magnitude), sizeof rumble->weak);
+    memcpy(&rumble->millis, effect + offsetof(struct ff_effect, replay.length), sizeof rumble->millis);
+    rumble->effect = (uint16_t)id;
+    return 0;
+}
+
 long evdev_answer(unsigned long cmd, uint8_t *out, size_t capacity, size_t *written) {
     *written = 0;
     if (_IOC_TYPE(cmd) != 'E') return -ENOTTY;
@@ -106,8 +130,6 @@ long evdev_answer(unsigned long cmd, uint8_t *out, size_t capacity, size_t *writ
     if (!reads) {
         switch (nr) {
         case 0x03:
-        case 0x80:
-        case 0x81:
         case 0x90:
         case 0x91:
         case 0xa0:
@@ -145,8 +167,10 @@ long evdev_answer(unsigned long cmd, uint8_t *out, size_t capacity, size_t *writ
         return give_zeros(out, capacity, written, SND_MAX / 8 + 1);
     case 0x1b:
         return give_zeros(out, capacity, written, SW_MAX / 8 + 1);
-    case 0x84:
-        return give_zeros(out, capacity, written, sizeof(int)) > 0 ? 0 : -EINVAL;
+    case 0x84: {
+        int effects = RUMBLE_EFFECTS;
+        return give(out, capacity, written, &effects, sizeof effects) > 0 ? 0 : -EINVAL;
+    }
     default:
         return -EINVAL;
     }
