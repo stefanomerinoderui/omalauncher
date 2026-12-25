@@ -288,19 +288,14 @@ class Surface(
             pendingFrames.clear()
         }
 
-    var nextCommit: (() -> Unit)? = null
-
     private fun commit() {
-        nextCommit?.let {
-            nextCommit = null
-            it()
-        }
         val latched = latch()
         if ((role as? Subsurface)?.effectiveSync == true) {
             cached?.merge(latched) ?: run { cached = latched }
             return
         }
         apply(latched)
+        client.server.toplevelOf(this)?.drew()
     }
 
     fun applyCached() {

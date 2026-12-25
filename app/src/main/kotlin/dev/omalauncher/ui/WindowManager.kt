@@ -2,6 +2,7 @@ package dev.omalauncher.ui
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -10,13 +11,13 @@ import androidx.compose.runtime.setValue
 import dev.omalauncher.wayland.AXIS_SOURCE_FINGER
 import dev.omalauncher.wayland.AXIS_SOURCE_WHEEL
 import dev.omalauncher.wayland.Client
+import dev.omalauncher.wayland.Input
 import dev.omalauncher.wayland.Keys
 import dev.omalauncher.wayland.Surface
 import dev.omalauncher.wayland.SurfaceHit
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.WindowManagerHooks
 import dev.omalauncher.wayland.XdgToplevel
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 class WindowManager : WindowManagerHooks {
@@ -146,51 +147,53 @@ class WindowManager : WindowManagerHooks {
         window.configure(w / unit, h / unit, window === focused)
     }
 
-    fun pointerMove(hit: SurfaceHit?) = server.postInput { pointerMotion(hit?.surface, hit?.x ?: 0f, hit?.y ?: 0f) }
+    private val taps =
+        TapClicks(
+            now = SystemClock::uptimeMillis,
+            later = { millis, action -> main.postDelayed({ server.postInput { action() } }, millis) },
+            button = { code, pressed -> server.input.pointerButton(code, pressed) },
+        )
+
+    override fun toplevelDrew(toplevel: XdgToplevel) = taps.drew(toplevel)
+
+    private fun postPointer(block: Input.() -> Unit) =
+        server.postInput {
+            taps.finish()
+            block()
+        }
+
+    fun pointerMove(hit: SurfaceHit?) = postPointer { pointerMotion(hit?.surface, hit?.x ?: 0f, hit?.y ?: 0f) }
 
     fun pointerButton(
         button: Int,
         pressed: Boolean,
-    ) = server.postInput { pointerButton(button, pressed) }
+    ) = postPointer { pointerButton(button, pressed) }
 
-    fun click(
+    fun fingerDown(
+        window: XdgToplevel,
         hit: SurfaceHit,
-        button: Int,
-    ) {
-        if (!hit.surface.client.pixelUnits) {
-            server.postInput {
-                pointerMotion(hit.surface, hit.x, hit.y)
-                pointerButton(button, true)
-                pointerButton(button, false)
-            }
-            return
-        }
-        server.postInput {
-            pointerMotion(hit.surface, hit.x, hit.y)
-            onCommitOrAfter(hit.surface, CLICK_SETTLE_MS) {
-                server.postInput {
-                    pointerButton(button, true)
-                    onCommitOrAfter(hit.surface, CLICK_HOLD_MS) { server.postInput { pointerButton(button, false) } }
-                }
-            }
-        }
+    ) = postPointer {
+        pointerMotion(hit.surface, hit.x, hit.y)
+        taps.moved(window)
     }
 
-    private fun onCommitOrAfter(
-        surface: Surface,
-        millis: Long,
-        then: () -> Unit,
-    ) {
-        val done = AtomicBoolean()
-        val once = { if (done.compareAndSet(false, true)) then() }
-        surface.nextCommit = once
-        main.postDelayed(once, millis)
+    fun click(
+        window: XdgToplevel,
+        hit: SurfaceHit,
+        button: Int,
+    ) = server.postInput {
+        if (hit.surface.client.pixelUnits) {
+            taps.click(button, drawing = window.drewWithin(DRAWING_MS))
+        } else {
+            pointerButton(button, true)
+            pointerButton(button, false)
+        }
     }
 
     fun scroll(
         dx: Float,
         dy: Float,
-    ) = server.postInput { pointerAxis(dx, dy, AXIS_SOURCE_FINGER) }
+    ) = postPointer { pointerAxis(dx, dy, AXIS_SOURCE_FINGER) }
 
     private val wheelX = WheelSteps()
     private val wheelY = WheelSteps()
@@ -202,7 +205,7 @@ class WindowManager : WindowManagerHooks {
     ) {
         val stepsX = wheelX.add(x)
         val stepsY = wheelY.add(y)
-        server.postInput { pointerAxis(x * WHEEL_STEP, y * WHEEL_STEP, AXIS_SOURCE_WHEEL, stepsX, stepsY) }
+        postPointer { pointerAxis(x * WHEEL_STEP, y * WHEEL_STEP, AXIS_SOURCE_WHEEL, stepsX, stepsY) }
     }
 
     fun wantsTouch(surface: Surface) = !surface.client.pixelUnits && synchronized(server) { server.input.wantsTouch(surface) }
@@ -248,5 +251,4 @@ class WindowManager : WindowManagerHooks {
 }
 
 private const val WHEEL_STEP = 10f
-private const val CLICK_SETTLE_MS = 25L
-private const val CLICK_HOLD_MS = 35L
+private const val DRAWING_MS = 500L
