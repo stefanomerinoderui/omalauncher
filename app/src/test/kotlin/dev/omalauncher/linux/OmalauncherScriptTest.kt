@@ -116,6 +116,14 @@ class OmalauncherScriptTest {
         assertEquals(listOf("notify", "-5 degrees", "--out"), received)
     }
 
+    @Test fun openTakesOneApp() {
+        assertEquals(0, run("open", "Rocket League").code)
+        assertEquals(listOf("open", "Rocket League"), received)
+        received = null
+        for (args in listOf(arrayOf("open"), arrayOf("open", ""), arrayOf("open", "a", "b"))) assertEquals(2, run(*args).code)
+        assertEquals(null, received)
+    }
+
     @Test fun textSpansLines() {
         assertEquals(0, run("notify", "build", "line one\nline two").code)
         assertEquals(listOf("notify", "build", "line one\nline two"), received)

@@ -26,10 +26,19 @@ fun loadLinuxApps(
         .sortedBy { it.name.lowercase() }
 }
 
-internal fun parseDesktopEntry(
-    file: File,
-    id: String = file.nameWithoutExtension,
-): LinuxApp? {
+fun autostartCommands(directory: File): List<String> =
+    directory
+        .listFiles { f -> f.extension == "desktop" }
+        .orEmpty()
+        .sortedBy { it.name }
+        .mapNotNull { runCatching { autostartCommand(readDesktopFields(it)) }.getOrNull() }
+
+private fun autostartCommand(fields: Map<String, String>): String? {
+    if (fields["Type"] != "Application" || fields["Hidden"] == "true" || fields["X-GNOME-Autostart-enabled"] == "false") return null
+    return fields["Exec"]?.replace(FIELD_CODE, "")?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+private fun readDesktopFields(file: File): Map<String, String> {
     var inEntry = false
     val fields = mutableMapOf<String, String>()
     file.forEachLine { raw ->
@@ -41,6 +50,14 @@ internal fun parseDesktopEntry(
             fields.putIfAbsent(key, line.substringAfter('='))
         }
     }
+    return fields
+}
+
+internal fun parseDesktopEntry(
+    file: File,
+    id: String = file.nameWithoutExtension,
+): LinuxApp? {
+    val fields = readDesktopFields(file)
     if (fields["Type"] != "Application") return null
     if (fields["NoDisplay"] == "true" || fields["Hidden"] == "true") return null
     val name = fields["Name"] ?: return null

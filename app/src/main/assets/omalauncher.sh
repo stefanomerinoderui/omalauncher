@@ -51,6 +51,9 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   files from anywhere on the phone (Download
                                   too); copies them into dir (~/Downloads) and
                                   prints their paths
+       omalauncher open <app>     opens a Linux app as tapping it in the drawer does,
+                                  with its display settings: {app, name}. app is
+                                  its name, desktop id or .desktop file
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
                                   orientation, fullscreen, game}. setting is
@@ -192,6 +195,7 @@ case $1 in
   ls) [ $# -le 2 ] || usage ;;
   calendar) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;
+  open) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
   display) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
   notify) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
   share)

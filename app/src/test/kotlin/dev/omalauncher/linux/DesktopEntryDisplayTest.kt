@@ -30,4 +30,27 @@ class DesktopEntryDisplayTest {
         assertNull(app.orientation)
         assertEquals(false, app.fullscreen)
     }
+
+    private fun autostart(vararg entries: Pair<String, String>): List<String> {
+        val dir = File(tmp.root, "autostart").apply { mkdirs() }
+        for ((name, body) in entries) File(dir, name).writeText("[Desktop Entry]\nType=Application\n$body\n")
+        return autostartCommands(dir)
+    }
+
+    @Test
+    fun autostartRunsEntriesInNameOrderWithoutFieldCodes() {
+        val commands = autostart("b.desktop" to "Exec=second %U", "a.desktop" to "Exec=first", "c.desktop" to "NoDisplay=true\nExec=hidden-from-menu")
+        assertEquals(listOf("first", "second", "hidden-from-menu"), commands)
+    }
+
+    @Test
+    fun autostartSkipsDisabledEntries() {
+        val commands = autostart("a.desktop" to "Hidden=true\nExec=x", "b.desktop" to "X-GNOME-Autostart-enabled=false\nExec=y", "c.desktop" to "Name=No exec")
+        assertEquals(emptyList<String>(), commands)
+    }
+
+    @Test
+    fun autostartOfMissingDirectoryIsEmpty() {
+        assertEquals(emptyList<String>(), autostartCommands(File(tmp.root, "none")))
+    }
 }
