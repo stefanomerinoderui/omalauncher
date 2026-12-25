@@ -354,4 +354,6 @@
     <string name="linux_window_keyboard">keyboard</string>
     <string name="linux_window_pad">on-screen controller</string>
     <string name="linux_window_float">floating window</string>
+    <string name="licenses_use_pulseaudio">plays the sound of Linux programs</string>
+    <string name="licenses_use_pulseaudio_part">part of PulseAudio</string>
 </resources>

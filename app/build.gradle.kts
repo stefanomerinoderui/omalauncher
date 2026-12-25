@@ -117,11 +117,13 @@ tasks.matching { it.name.matches(Regex("pre\\w*(Debug|Release)Build")) }.configu
     val scripts = listOf(prootScript, ghosttyScript, sherpaScript)
     val prootSources =
         listOf(prootScript) + fileTree(rootProject.file("patches/proot")).files.filter { !it.name.startsWith(".") }.sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-    inputs.files(scripts + prootSources)
+    val pulseSources =
+        listOf(rootProject.file("scripts/fetch-pulse.sh")) + fileTree(rootProject.file("patches/pulseaudio")).files.filter { !it.name.startsWith(".") }.sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+    inputs.files(scripts + prootSources + pulseSources)
     doFirst {
         check(!release || abi == shipped) { "omalauncher.abi=$abi is for scripts/vm.sh; a release is $shipped only" }
     }
-    doFirst { NativeLibraries.check(release, libs, prootSources, ghostty, scripts[1], aar, scripts[2]) }
+    doFirst { NativeLibraries.check(release, libs, prootSources, ghostty, scripts[1], aar, scripts[2], pulseSources) }
 }
 
 fun shellValue(
@@ -138,7 +140,11 @@ object NativeLibraries {
         ghosttyScript: File,
         aar: File,
         sherpaScript: File,
+        pulseSources: List<File>,
     ) {
+        val pulse = File(libs, "libpulseaudio.so")
+        check(pulse.exists() || !release) { "$pulse is missing; run scripts/fetch-pulse.sh" }
+        check(!pulse.exists() || stamp(File(libs, ".pulse-source")) == sha256(pulseSources)) { "$pulse was built from an older patches/pulseaudio or script; run scripts/fetch-pulse.sh" }
         val proot = File(libs, "libproot.so")
         check(proot.exists() || !release) { "$proot is missing; run scripts/fetch-proot.sh" }
         if (proot.exists()) {

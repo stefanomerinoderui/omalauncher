@@ -29,6 +29,12 @@ runs:
         [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
         "scripts/fetch-proot.sh"
 
+    - name: Build PulseAudio
+      shell: bash
+      run: |
+        sudo apt-get install -yq meson ninja-build
+        scripts/fetch-pulse.sh
+
     # libghostty-vt, omaterminal's engine: in the APK and in the tests, as in CI. Built fresh, without CI's cache.
     - name: Build libghostty-vt
       shell: bash

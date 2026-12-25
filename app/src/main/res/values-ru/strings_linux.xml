@@ -300,4 +300,6 @@
     <string name="linux_window_keyboard">клавиатура</string>
     <string name="linux_window_pad">геймпад на экране</string>
     <string name="linux_window_float">плавающее окно</string>
+    <string name="licenses_use_pulseaudio">воспроизводит звук программ Linux</string>
+    <string name="licenses_use_pulseaudio_part">часть PulseAudio</string>
 </resources>

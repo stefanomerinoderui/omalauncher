@@ -270,4 +270,6 @@
     <string name="linux_window_keyboard">แป้นพิมพ์</string>
     <string name="linux_window_pad">คอนโทรลเลอร์บนหน้าจอ</string>
     <string name="linux_window_float">หน้าต่างลอย</string>
+    <string name="licenses_use_pulseaudio">เล่นเสียงของโปรแกรม Linux</string>
+    <string name="licenses_use_pulseaudio_part">ส่วนหนึ่งของ PulseAudio</string>
 </resources>

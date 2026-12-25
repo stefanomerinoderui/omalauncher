@@ -284,4 +284,6 @@
     <string name="linux_window_keyboard">klávesnice</string>
     <string name="linux_window_pad">ovladač na obrazovce</string>
     <string name="linux_window_float">plovoucí okno</string>
+    <string name="licenses_use_pulseaudio">přehrává zvuk linuxových programů</string>
+    <string name="licenses_use_pulseaudio_part">součást PulseAudio</string>
 </resources>

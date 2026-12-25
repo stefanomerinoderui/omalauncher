@@ -299,4 +299,6 @@
     <string name="linux_window_keyboard">клавіатура</string>
     <string name="linux_window_pad">геймпад на екрані</string>
     <string name="linux_window_float">плаваюче вікно</string>
+    <string name="licenses_use_pulseaudio">відтворює звук програм Linux</string>
+    <string name="licenses_use_pulseaudio_part">частина PulseAudio</string>
 </resources>

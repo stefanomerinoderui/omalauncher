@@ -293,4 +293,6 @@
     <string name="linux_window_keyboard">tastatur</string>
     <string name="linux_window_pad">controller auf dem bildschirm</string>
     <string name="linux_window_float">schwebendes fenster</string>
+    <string name="licenses_use_pulseaudio">spielt den ton von linux-programmen ab</string>
+    <string name="licenses_use_pulseaudio_part">teil von PulseAudio</string>
 </resources>

@@ -355,4 +355,6 @@
     <string name="linux_window_keyboard">klawiatura</string>
     <string name="linux_window_pad">kontroler na ekranie</string>
     <string name="linux_window_float">okno pływające</string>
+    <string name="licenses_use_pulseaudio">odtwarza dźwięk programów linuksowych</string>
+    <string name="licenses_use_pulseaudio_part">część PulseAudio</string>
 </resources>

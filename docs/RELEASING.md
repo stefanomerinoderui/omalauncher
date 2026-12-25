@@ -19,6 +19,7 @@ fastlane needs the Play service-account key at `fastlane/play-store-key.json`
 
 ```sh
 ./scripts/fetch-proot.sh                  # jniLibs aren't in git; a release build fails without them
+./scripts/fetch-pulse.sh                  # PulseAudio, in jniLibs too; a release build fails without it
 ./scripts/fetch-ghostty-vt.sh             # omaterminal's engine; without it the build has foot only
 JAVA_HOME=<JDK 17> ./scripts/fetch-sherpa.sh  # voice's sherpa-onnx; the app doesn't build without it
 bundle exec fastlane android metadata     # listing text and images only

@@ -16,24 +16,34 @@ private const val BUFFER_MS = 200
 private const val GAME_BUFFER_MS = 60
 
 private const val MAX_BACKOFF_MS = 60_000L
+private const val FAILED_START_MS = 5_000L
+private const val KILLED = 128 + 9
+
+internal fun pulseConfig(runtimeDir: String) =
+    """
+    load-module module-native-protocol-unix auth-anonymous=1 socket=$runtimeDir/pulse/native
+    load-module module-pipe-sink file=$runtimeDir/audio.fifo format=s16le rate=$RATE channels=2 sink_name=android sink_properties=device.description=Android use_system_clock_for_timing=1
+    load-module module-suspend-on-idle timeout=1
+    set-default-sink android
+    """.trimIndent() + "\n"
+
+internal fun pulseArguments(config: String) =
+    listOf("-n", "-F", config, "--daemonize=no", "--use-pid-file=no", "--exit-idle-time=-1", "--disable-shm=yes")
+
+internal fun failedToStart(
+    code: Int,
+    ranMs: Long,
+) = code != KILLED && ranMs < FAILED_START_MS
 
 /**
- * Plays guest audio: PulseAudio in the guest renders into a FIFO in the shared
- * runtime dir (module-pipe-sink) and we copy that stream into an AudioTrack.
+ * Plays guest audio: PulseAudio renders into a FIFO in the shared runtime dir
+ * (module-pipe-sink) and we copy that stream into an AudioTrack.
+ * Blocking AudioTrack writes pace the pipe, and so PulseAudio's clock.
  */
 class AudioBridge(
     private val proot: Proot,
 ) {
     private val fifo = File(proot.runtimeDir, "audio.fifo")
-    private val runtimeDir = Proot.GUEST_RUNTIME_DIR
-
-    private val config =
-        """
-        load-module module-native-protocol-unix auth-anonymous=1 socket=$runtimeDir/pulse/native
-        load-module module-pipe-sink file=$runtimeDir/${fifo.name} format=s16le rate=$RATE channels=2 sink_name=android sink_properties=device.description=Android use_system_clock_for_timing=1
-        load-module module-suspend-on-idle timeout=1
-        set-default-sink android
-        """.trimIndent() + "\n"
 
     private val lock = Object()
     private var playing = false
@@ -90,7 +100,6 @@ class AudioBridge(
         }
         if (started) return
         started = true
-        proot.hostFile("/tmp/pulse.pa").writeText(config)
         File(proot.runtimeDir, "pulse").mkdirs()
         thread(name = "pulseaudio", isDaemon = true) { superviseDaemon() }
         thread(name = "audio-bridge", isDaemon = true) { pump() }
@@ -99,23 +108,49 @@ class AudioBridge(
 
     fun stop() = synchronized(runLock) { running = false }
 
-    /** Keeps PulseAudio running; it runs as the (fake) root under proot, which it warns about harmlessly. */
     private fun superviseDaemon() {
         var backoff = 1000L
+        var outside = proot.pulseAudio.canExecute()
         while (true) {
             synchronized(runLock) { while (!running) runLock.wait() }
             val started = SystemClock.elapsedRealtime()
-            val code =
-                runCatching {
-                    proot.run("exec pulseaudio -n -F /tmp/pulse.pa --daemonize=no --use-pid-file=no --exit-idle-time=-1 --disable-shm=yes") {
-                        Log.i(TAG, "[pulseaudio] $it")
-                    }
-                }.getOrElse { -1 }
-            if (SystemClock.elapsedRealtime() - started > MAX_BACKOFF_MS) backoff = 1000L
+            val code = runCatching { if (outside) runOutsideLinux() else runInLinux() }.getOrElse { -1 }
+            val ranMs = SystemClock.elapsedRealtime() - started
+            if (outside && failedToStart(code, ranMs)) {
+                Log.w(TAG, "the launcher's own pulseaudio exited $code after $ranMs ms; using the one in Linux")
+                outside = false
+                continue
+            }
+            if (ranMs > MAX_BACKOFF_MS) backoff = 1000L
             Log.w(TAG, "pulseaudio exited $code; restarting in ${backoff / 1000} s")
             Thread.sleep(backoff)
             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
         }
+    }
+
+    private fun runOutsideLinux(): Int {
+        val config = writeConfig(proot.runtimeDir.path)
+        return ProcessBuilder(listOf(proot.pulseAudio.path) + pulseArguments(config.path))
+            .redirectErrorStream(true)
+            .apply {
+                environment().apply {
+                    clear()
+                    put("HOME", proot.hostFile(Proot.GUEST_HOME).path)
+                    put("XDG_RUNTIME_DIR", proot.runtimeDir.path)
+                    put("TMPDIR", proot.hostFile("/tmp").path)
+                }
+            }.run(::logLine)
+    }
+
+    private fun runInLinux(): Int {
+        writeConfig(Proot.GUEST_RUNTIME_DIR)
+        return proot.run("exec pulseaudio ${pulseArguments(GUEST_CONFIG).joinToString(" ")}", onLine = ::logLine)
+    }
+
+    private fun writeConfig(runtimeDir: String): File = proot.hostFile(GUEST_CONFIG).apply { writeText(pulseConfig(runtimeDir)) }
+
+    private fun logLine(line: String) {
+        Log.i(TAG, "[pulseaudio] $line")
     }
 
     /** Copies the sink's FIFO into the track; PulseAudio (re)creates the FIFO when it loads the sink. */
@@ -176,5 +211,9 @@ class AudioBridge(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val GUEST_CONFIG = "/tmp/pulse.pa"
     }
 }

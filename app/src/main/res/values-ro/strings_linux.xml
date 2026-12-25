@@ -279,4 +279,6 @@
     <string name="linux_window_keyboard">tastatură</string>
     <string name="linux_window_pad">controler pe ecran</string>
     <string name="linux_window_float">fereastră flotantă</string>
+    <string name="licenses_use_pulseaudio">redă sunetul programelor Linux</string>
+    <string name="licenses_use_pulseaudio_part">parte din PulseAudio</string>
 </resources>

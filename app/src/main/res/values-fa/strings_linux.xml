@@ -345,4 +345,6 @@
     <string name="linux_window_keyboard">صفحه‌کلید</string>
     <string name="linux_window_pad">دستهٔ روی صفحه</string>
     <string name="linux_window_float">پنجرهٔ شناور</string>
+    <string name="licenses_use_pulseaudio">صدای برنامه‌های لینوکس را پخش می‌کند</string>
+    <string name="licenses_use_pulseaudio_part">بخشی از PulseAudio</string>
 </resources>

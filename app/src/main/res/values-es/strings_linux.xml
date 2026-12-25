@@ -295,4 +295,6 @@
     <string name="linux_window_keyboard">teclado</string>
     <string name="linux_window_pad">mando en pantalla</string>
     <string name="linux_window_float">ventana flotante</string>
+    <string name="licenses_use_pulseaudio">reproduce el sonido de los programas de Linux</string>
+    <string name="licenses_use_pulseaudio_part">parte de PulseAudio</string>
 </resources>

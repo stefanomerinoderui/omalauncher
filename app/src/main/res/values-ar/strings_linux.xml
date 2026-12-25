@@ -365,4 +365,6 @@
     <string name="linux_window_keyboard">لوحة المفاتيح</string>
     <string name="linux_window_pad">وحدة تحكم على الشاشة</string>
     <string name="linux_window_float">نافذة عائمة</string>
+    <string name="licenses_use_pulseaudio">يشغّل صوت برامج لينكس</string>
+    <string name="licenses_use_pulseaudio_part">جزء من PulseAudio</string>
 </resources>

@@ -274,4 +274,6 @@
     <string name="linux_window_keyboard">billentyűzet</string>
     <string name="linux_window_pad">képernyős kontroller</string>
     <string name="linux_window_float">lebegő ablak</string>
+    <string name="licenses_use_pulseaudio">a linuxos programok hangját játssza le</string>
+    <string name="licenses_use_pulseaudio_part">a PulseAudio része</string>
 </resources>

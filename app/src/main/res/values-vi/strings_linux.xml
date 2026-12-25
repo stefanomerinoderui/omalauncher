@@ -303,4 +303,6 @@
     <string name="linux_window_keyboard">bàn phím</string>
     <string name="linux_window_pad">tay cầm trên màn hình</string>
     <string name="linux_window_float">cửa sổ nổi</string>
+    <string name="licenses_use_pulseaudio">phát âm thanh của chương trình Linux</string>
+    <string name="licenses_use_pulseaudio_part">một phần của PulseAudio</string>
 </resources>

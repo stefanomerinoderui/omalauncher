@@ -289,4 +289,6 @@
     <string name="linux_window_keyboard">klavye</string>
     <string name="linux_window_pad">ekran kumandası</string>
     <string name="linux_window_float">kayan pencere</string>
+    <string name="licenses_use_pulseaudio">Linux programlarının sesini çalar</string>
+    <string name="licenses_use_pulseaudio_part">PulseAudio’nun parçası</string>
 </resources>
