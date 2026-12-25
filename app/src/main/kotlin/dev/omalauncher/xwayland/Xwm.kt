@@ -14,8 +14,6 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 private const val TAG = "xwm"
@@ -89,7 +87,7 @@ class Xwm(
                 val size = fixedSize.takeUnless { fullscreen } ?: Size(width, height)
                 connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, size.width, size.height))
                 val states = listOfNotNull(atoms.netFullscreen.takeIf { fullscreen }, atoms.netHidden.takeIf { suspended })
-                connection.send(xChangeProperty(id, atoms.netState, ATOM_ATOM, 32, littleEndian(states)))
+                connection.send(xChangeProperty(id, atoms.netState, ATOM_ATOM, 32, xBody(*states.toIntArray())))
             }.onFailure { Log.w(TAG, "configure $id failed", it) }
         }
 
@@ -151,7 +149,7 @@ class Xwm(
         connection.send(xCompositeRedirectSubwindows(composite, root))
         val check = connection.newId()
         connection.send(xCreateWindow(check, root))
-        val checkId = littleEndian(listOf(check))
+        val checkId = xBody(check)
         connection.send(xChangeProperty(root, atoms.check, ATOM_WINDOW, 32, checkId))
         connection.send(xChangeProperty(check, atoms.check, ATOM_WINDOW, 32, checkId))
         showArrow(root)
@@ -238,7 +236,11 @@ class Xwm(
             granted = granted or bits[i]
             values += geometry[i]
         }
-        connection.send(xConfigureWindow(event.u32(8), granted, *values.toIntArray()))
+        val id = event.u32(8)
+        connection.send(xConfigureWindow(id, granted, *values.toIntArray()))
+        val asked = configuredRect(event)
+        val unchanged = synchronized(server) { windows[id]?.rect == asked }
+        if (unchanged) connection.send(xConfigureNotify(id, asked, borderWidth = event.u16(24)))
     }
 
     private fun clientMessage(event: XEvent) {
@@ -354,9 +356,6 @@ internal fun fixedSizeOf(hints: XProperty): Size? {
     val (minWidth, minHeight, maxWidth, maxHeight) = (5..8).map(hints::u32)
     return Size(minWidth, minHeight).takeIf { minWidth > 0 && minHeight > 0 && minWidth == maxWidth && minHeight == maxHeight }
 }
-
-internal fun littleEndian(values: List<Int>): ByteArray =
-    ByteBuffer.allocate(values.size * Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).also { values.forEach(it::putInt) }.array()
 
 private fun XProperty.contains(atom: Int) = (0 until count).any { u32(it) == atom }
 

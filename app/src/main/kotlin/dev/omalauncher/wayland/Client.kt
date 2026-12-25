@@ -80,7 +80,7 @@ class Client(
 
     val output: OutputInfo get() = room?.let(server.output::holding) ?: server.output
 
-    fun makeRoom(needed: Size) {
+    fun makeRoom(needed: Size?) {
         val before = output
         room = needed
         if (output != before) all(OutputResource::class.java).forEach { it.sendState() }
