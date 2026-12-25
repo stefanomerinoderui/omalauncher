@@ -217,6 +217,29 @@ class FexProtonScriptTest {
         assertTrue(logFile.readText(), "run ${parentExe.absolutePath} Z:${gta.absolutePath.replace('/', '\\')} -nobattleye" in logFile.readText())
     }
 
+    @Test fun aRunningPrefixGetsTheTimeoutThroughWineAndAStoppedOneInItsRegistryFile() {
+        val proton = epicProton()
+        recordingProton(File(proton, "proton"))
+        val registry = File(home, "pre/pfx/system.reg").apply {
+            parentFile!!.mkdirs()
+            writeText("WINE REGISTRY Version 2\n")
+        }
+        val wineserver = File(proton, "files/bin/wineserver").apply {
+            parentFile!!.mkdirs()
+            writeText("#!/bin/sh\nexit 0\n")
+            setExecutable(true)
+        }
+        assertEquals(0, run("rockstar", "--prefix", "${home.path}/pre").first)
+        assertEquals("WINE REGISTRY Version 2\n", registry.readText())
+        assertTrue(logFile.readText(), "runinprefix reg.exe add HKLM\\System\\CurrentControlSet\\Control /v ServicesPipeTimeout /t REG_SZ /d 180000 /f" in logFile.readText())
+
+        wineserver.writeText("#!/bin/sh\nexit 1\n")
+        logFile.writeText("")
+        assertEquals(0, run("rockstar", "--prefix", "${home.path}/pre").first)
+        assertTrue(registry.readText(), "\"ServicesPipeTimeout\"=\"180000\"" in registry.readText())
+        assertEquals("", logFile.readText())
+    }
+
     @Test fun cleanRemovesStaleLocksAndRetriesUntilGameAppears() {
         val stale = File(tmp, ".proton-desktop-old.lock").apply { mkdirs() }
         File(stale, "pid").writeText("999999")

@@ -153,6 +153,23 @@ if out != text:
 PY
 }
 
+wineserver_runs() {
+  [ -x "$1/files/bin/wineserver" ] && "$1/files/bin/wineserver" -k0 2>/dev/null
+}
+
+set_services_pipe_timeout() {
+  proton_dir=$1
+  registry="$WINEPREFIX/system.reg"
+  [ -f "$registry" ] || return 0
+  ! grep -qx '"ServicesPipeTimeout"="180000"' "$registry" || return 0
+  if wineserver_runs "$proton_dir"; then
+    python3 "$(proton_script "$proton_dir")" runinprefix reg.exe add 'HKLM\System\CurrentControlSet\Control' \
+      /v ServicesPipeTimeout /t REG_SZ /d 180000 /f </dev/null >/dev/null 2>&1 || echo "fexproton: couldn't set ServicesPipeTimeout" >&2
+  else
+    patch_services_pipe_timeout "$WINEPREFIX"
+  fi
+}
+
 build_epic_parent() {
   [ -f "$EPIC_PARENT_SRC" ] || { echo "fexproton: missing $EPIC_PARENT_SRC" >&2; return 1; }
   mkdir -p "$(dirname "$EPIC_PARENT_EXE")"
@@ -286,6 +303,7 @@ ensure_desktop() {
       done
     fi
   fi
+  set_services_pipe_timeout "$proton_dir"
   echo "$mode" > "$modefile"
   if ! explorer_pid "$prefix" >/dev/null; then
     setsid python3 "$(proton_script "$proton_dir")" runinprefix explorer.exe /desktop </dev/null >> "$log" 2>&1 &
@@ -396,7 +414,6 @@ proton_hook() {
 
   if [ "$verb" = run ]; then
     ensure_desktop "$proton_dir" run
-    patch_services_pipe_timeout "$WINEPREFIX"
     case "${2:-}" in
       */PlayGTAV.exe)
         if [ -f "$EPIC_PARENT_EXE" ]; then
@@ -629,10 +646,11 @@ cmd_rockstar() {
       *) echo "fexproton rockstar: unknown option $1" >&2; exit 2 ;;
     esac
   done
-  prefix=$(resolve_prefix "$prefix_arg")
-  mkdir -p "$prefix/pfx"
-  [ -f "$prefix/pfx/system.reg" ] || : > "$prefix/pfx/system.reg"
-  patch_services_pipe_timeout "$prefix/pfx"
+  proton_dir=$(find_proton) || { echo "fexproton: Proton isn't installed: fexproton install" >&2; exit 1; }
+  setup_env "$(resolve_prefix "$prefix_arg")" 0
+  mkdir -p "$WINEPREFIX"
+  [ -f "$WINEPREFIX/system.reg" ] || : > "$WINEPREFIX/system.reg"
+  set_services_pipe_timeout "$proton_dir"
   build_epic_parent
 }
 
