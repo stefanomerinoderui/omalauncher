@@ -309,4 +309,8 @@
     <string name="packages_native">Có bản ARM. Bản này chạy không cần FEX nên nhanh hơn.</string>
     <string name="packages_native_switch">chuyển</string>
     <string name="linux_fex_outdated">đã cài, nhưng omalauncher này có các bản sửa mới hơn · biên dịch lại mất khoảng một giờ</string>
+    <string name="linux_window_fast_x87">tính toán x87 nhanh</string>
+    <string name="linux_window_fast_x87_note">nhanh hơn, có thể gây lỗi hình ảnh</string>
+    <string name="linux_window_fast_memory">thứ tự bộ nhớ nhanh</string>
+    <string name="linux_window_fast_memory_note">nhanh hơn, có thể làm lỗi ứng dụng đa luồng</string>
 </resources>

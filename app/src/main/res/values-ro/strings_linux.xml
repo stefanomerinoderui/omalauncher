@@ -285,4 +285,8 @@
     <string name="packages_native">Există o versiune ARM. Rulează fără FEX, deci e mai rapidă.</string>
     <string name="packages_native_switch">schimbă</string>
     <string name="linux_fex_outdated">instalat, dar acest omalauncher are corecturi mai noi · recompilarea durează circa o oră</string>
+    <string name="linux_window_fast_x87">calcul x87 rapid</string>
+    <string name="linux_window_fast_x87_note">mai rapid, poate cauza erori de afișare</string>
+    <string name="linux_window_fast_memory">ordine rapidă a memoriei</string>
+    <string name="linux_window_fast_memory_note">mai rapid, poate strica aplicațiile cu mai multe fire</string>
 </resources>

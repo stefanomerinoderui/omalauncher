@@ -46,6 +46,8 @@ class DesktopEntryDisplayTest {
     @Test
     fun readsFloatKey() {
         assertTrue(entry("X-Omalauncher-Float=true")!!.floating)
+        assertTrue(entry("X-Omalauncher-FastMemory=true")!!.fastMemory)
+        assertTrue(entry("X-Omalauncher-FastX87=true")!!.fastX87)
         assertEquals(false, entry("")!!.floating)
     }
 

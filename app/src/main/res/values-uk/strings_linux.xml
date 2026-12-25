@@ -305,4 +305,8 @@
     <string name="packages_native">Є версія для ARM. Вона працює без FEX, тому швидша.</string>
     <string name="packages_native_switch">перейти</string>
     <string name="linux_fex_outdated">встановлено, але цей omalauncher має новіші виправлення · перезбирання триває близько години</string>
+    <string name="linux_window_fast_x87">швидкі обчислення x87</string>
+    <string name="linux_window_fast_x87_note">швидше, можливі помилки графіки</string>
+    <string name="linux_window_fast_memory">швидкий порядок пам\'яті</string>
+    <string name="linux_window_fast_memory_note">швидше, може зламати багатопотокові програми</string>
 </resources>

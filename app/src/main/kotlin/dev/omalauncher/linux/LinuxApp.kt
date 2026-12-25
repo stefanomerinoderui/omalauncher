@@ -15,6 +15,8 @@ data class LinuxApp(
     val pad: Boolean = false,
     val floating: Boolean = false,
     val stats: Boolean = false,
+    val fastX87: Boolean = false,
+    val fastMemory: Boolean = false,
     val x86: Boolean = false,
     val own: Boolean = false,
 )

@@ -113,6 +113,8 @@ internal fun parseDesktopEntry(
         pad = fields["X-Omalauncher-Pad"] == "true",
         floating = fields["X-Omalauncher-Float"] == "true",
         stats = fields["X-Omalauncher-Stats"] == "true",
+        fastX87 = fields["X-Omalauncher-FastX87"] == "true",
+        fastMemory = fields["X-Omalauncher-FastMemory"] == "true",
     )
 }
 

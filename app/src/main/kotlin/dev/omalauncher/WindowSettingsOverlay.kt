@@ -35,6 +35,7 @@ import dev.omalauncher.linux.AppOrientation
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.Mono
+import dev.omalauncher.ui.TextSize
 import dev.omalauncher.wayland.XdgToplevel
 import kotlinx.coroutines.delay
 
@@ -122,6 +123,14 @@ private fun AppOptions(
         Option(stringResource(R.string.linux_window_fex_cache), cached) {
             runtime.linuxApps.setDisplay(app, display.copy(fexCache = !cached))
         }
+        val fastX87 = runtime.linuxApps.fastX87Of(app)
+        Option(stringResource(R.string.linux_window_fast_x87), fastX87, stringResource(R.string.linux_window_fast_x87_note)) {
+            runtime.linuxApps.setDisplay(app, display.copy(fastX87 = !fastX87))
+        }
+        val fastMemory = runtime.linuxApps.fastMemoryOf(app)
+        Option(stringResource(R.string.linux_window_fast_memory), fastMemory, stringResource(R.string.linux_window_fast_memory_note)) {
+            runtime.linuxApps.setDisplay(app, display.copy(fastMemory = !fastMemory))
+        }
     }
 }
 
@@ -163,14 +172,16 @@ private const val FADED = 0.2f
 private fun Option(
     label: String,
     active: Boolean,
+    note: String? = null,
     onClick: () -> Unit,
 ) {
-    BasicText(
-        label,
+    Column(
         Modifier
             .focusProperties { canFocus = false }
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        style = Mono.copy(color = if (active) Palette.accent else Palette.foreground),
-    )
+    ) {
+        BasicText(label, style = Mono.copy(color = if (active) Palette.accent else Palette.foreground))
+        if (note != null) BasicText(note, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+    }
 }

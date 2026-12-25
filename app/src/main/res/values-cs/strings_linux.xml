@@ -290,4 +290,8 @@
     <string name="packages_native">Existuje verze pro ARM. Běží bez FEXu, takže je rychlejší.</string>
     <string name="packages_native_switch">přepnout</string>
     <string name="linux_fex_outdated">nainstalováno, ale tento omalauncher pro něj má novější opravy · nové sestavení trvá asi hodinu</string>
+    <string name="linux_window_fast_x87">rychlá matematika x87</string>
+    <string name="linux_window_fast_x87_note">rychlejší, může způsobit chyby kreslení</string>
+    <string name="linux_window_fast_memory">rychlé řazení paměti</string>
+    <string name="linux_window_fast_memory_note">rychlejší, může rozbít vícevláknové programy</string>
 </resources>

@@ -14,6 +14,8 @@ data class AppDisplay(
     val pad: Boolean? = null,
     val floating: Boolean? = null,
     val stats: Boolean? = null,
+    val fastX87: Boolean? = null,
+    val fastMemory: Boolean? = null,
 ) {
     fun with(setting: String): AppDisplay? =
         when (setting) {
@@ -32,6 +34,10 @@ data class AppDisplay(
             NO_FLOAT -> copy(floating = false)
             STATS -> copy(stats = true)
             NO_STATS -> copy(stats = false)
+            FASTX87 -> copy(fastX87 = true)
+            NO_FASTX87 -> copy(fastX87 = false)
+            FASTMEMORY -> copy(fastMemory = true)
+            NO_FASTMEMORY -> copy(fastMemory = false)
             else -> null
         }
 
@@ -57,8 +63,28 @@ data class AppDisplay(
         const val NO_FLOAT = "nofloat"
         const val STATS = "stats"
         const val NO_STATS = "nostats"
+        const val FASTX87 = "fastx87"
+        const val NO_FASTX87 = "nofastx87"
+        const val FASTMEMORY = "fastmemory"
+        const val NO_FASTMEMORY = "nofastmemory"
         val WORDS = listOf(LANDSCAPE, PORTRAIT, AUTOROTATE, FULLSCREEN, WINDOWED, GAME, NORMAL)
-        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL, FEX_CACHE, NO_FEX_CACHE, PAD, NO_PAD, FLOAT, NO_FLOAT, STATS, NO_STATS)
+        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL, FEX_CACHE, NO_FEX_CACHE, PAD, NO_PAD, FLOAT, NO_FLOAT, STATS, NO_STATS, FASTX87, NO_FASTX87, FASTMEMORY, NO_FASTMEMORY)
+    }
+}
+
+internal fun fexOptionsEnv(
+    display: AppDisplay,
+    app: LinuxApp,
+    fexInstalled: Boolean,
+): List<String> {
+    if (!fexInstalled) return emptyList()
+    return buildList {
+        val cache = display.fexCache ?: app.fexCache.takeIf { it }
+        if (cache != null) add("FEX_DISKCACHE=${if (cache) 1 else 0}")
+        val fastX87 = display.fastX87 ?: app.fastX87.takeIf { it }
+        if (fastX87 != null) add("FEX_X87REDUCEDPRECISION=${if (fastX87) 1 else 0}")
+        val fastMemory = display.fastMemory ?: app.fastMemory.takeIf { it }
+        if (fastMemory != null) add("FEX_TSOENABLED=${if (fastMemory) 0 else 1}")
     }
 }
 
@@ -67,14 +93,14 @@ class AppDisplayStore(
 ) {
     fun read(): Map<String, AppDisplay> =
         Versioned.readFile(file, VERSION)?.mapEntries { _, o ->
-            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"), o.switch("stats"))
+            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"), o.switch("stats"), o.switch("fastX87"), o.switch("fastMemory"))
         } ?: emptyMap()
 
     private fun JSONObject.switch(name: String): Boolean? = if (has(name)) optBoolean(name) else null
 
     fun write(all: Map<String, AppDisplay>) {
         val data = JSONObject()
-        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating).putOpt("stats", d.stats))
+        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating).putOpt("stats", d.stats).putOpt("fastX87", d.fastX87).putOpt("fastMemory", d.fastMemory))
         Versioned.writeFile(file, VERSION, data)
     }
 

@@ -30,6 +30,10 @@ class AppDisplayTest {
 
     @Test fun theFexCacheFollowsTheDesktopFileUntilItIsChosen() {
         assertNull(auto.fexCache)
+        assertEquals(true, auto.with("fastx87")?.fastX87)
+        assertEquals(false, auto.with("nofastx87")?.fastX87)
+        assertEquals(true, auto.with("fastmemory")?.fastMemory)
+        assertEquals(false, auto.with("nofastmemory")?.fastMemory)
         assertEquals(true, auto.with("fexcache")?.fexCache)
         assertEquals(false, auto.with("nofexcache")?.fexCache)
     }
@@ -53,9 +57,36 @@ class AppDisplayTest {
     @Test fun theStoreKeepsWhatWasSetPerApp() {
         val file = Files.createTempDirectory("display").resolve("linux-app-display.json").toFile()
         val store = AppDisplayStore(file)
-        val saved = mapOf("rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true, game = true, stretch = true), "foot" to auto, "epic" to auto.copy(fexCache = true), "vkcube" to auto.copy(fexCache = false), "supertux" to auto.copy(pad = true), "gimp" to auto.copy(floating = true), "vkcubepp" to auto.copy(stats = true))
+        val saved =
+            mapOf(
+                "rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true, game = true, stretch = true),
+                "foot" to auto,
+                "epic" to auto.copy(fexCache = true),
+                "vkcube" to auto.copy(fexCache = false),
+                "supertux" to auto.copy(pad = true),
+                "gimp" to auto.copy(floating = true),
+                "vkcubepp" to auto.copy(stats = true),
+                "quakelive" to auto.copy(fastX87 = true, fastMemory = false),
+            )
         store.write(saved)
         assertEquals(saved, AppDisplayStore(file).read())
+    }
+
+    @Test fun fexSpeedSwitchesstayOffByDefaultAndSetTheirVariablesWhenChosen() {
+        val plain = LinuxApp("Game", "game", terminal = false, id = "game", wmClass = null)
+        assertEquals(emptyList<String>(), fexOptionsEnv(auto, plain, fexInstalled = true))
+        assertEquals(
+            listOf("FEX_X87REDUCEDPRECISION=1", "FEX_TSOENABLED=0"),
+            fexOptionsEnv(auto.copy(fastX87 = true, fastMemory = true), plain, fexInstalled = true),
+        )
+        assertEquals(
+            listOf("FEX_X87REDUCEDPRECISION=0", "FEX_TSOENABLED=1"),
+            fexOptionsEnv(auto.copy(fastX87 = false, fastMemory = false), plain, fexInstalled = true),
+        )
+        assertEquals(
+            emptyList<String>(),
+            fexOptionsEnv(auto.copy(fastX87 = true, fastMemory = true), plain, fexInstalled = false),
+        )
     }
 
     @Test fun aMissingStoreReadsEmpty() {

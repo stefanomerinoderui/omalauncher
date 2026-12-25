@@ -290,4 +290,8 @@
     <string name="packages_native">ARM 版があります。FEX なしで動くので高速です。</string>
     <string name="packages_native_switch">切り替え</string>
     <string name="linux_fex_outdated">インストール済みですが、この omalauncher にはより新しい修正があります · 再ビルドには約1時間かかります</string>
+    <string name="linux_window_fast_x87">高速 x87 演算</string>
+    <string name="linux_window_fast_x87_note">高速化・描画崩れの恐れあり</string>
+    <string name="linux_window_fast_memory">高速メモリ順序</string>
+    <string name="linux_window_fast_memory_note">高速化・マルチスレッドで不具合の恐れ</string>
 </resources>
