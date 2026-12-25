@@ -61,6 +61,7 @@ class DBusTest {
         lateinit var server: DBusConnection
         server =
             bus.connect { m ->
+                if (m.type != DBusMessage.Type.CALL) return@connect
                 if (m.member == "Add") server.reply(m, "i", m.body.sumOf { it as Int }) else server.refuse(m, "test.No", "no ${m.member}")
             }
         assertEquals(listOf(1u), server.callBus("RequestName", "su", "test.Server", 4u))

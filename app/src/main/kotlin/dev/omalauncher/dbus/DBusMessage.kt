@@ -102,7 +102,7 @@ data class DBusMessage(
                 sender = fields[SENDER] as? String,
                 signature = signature,
                 body = DBusReader(body, order).read(signature),
-                wantsReply = (header[2] as Byte).toInt() and NO_REPLY.toInt() == 0,
+                wantsReply = type == Type.CALL && (header[2] as Byte).toInt() and NO_REPLY.toInt() == 0,
                 serial = header[5] as UInt,
             )
         }

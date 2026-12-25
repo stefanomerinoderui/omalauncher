@@ -4,12 +4,12 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.FileProvider
 import dev.omalauncher.linux.Proot
+import dev.omalauncher.storage.isText
 import dev.omalauncher.system.cancelLinuxNotification
+import dev.omalauncher.system.handOver
 import dev.omalauncher.system.openUrl
 import dev.omalauncher.system.replaceLinuxNotification
 import dev.omalauncher.theme.Palette
-import dev.omalauncher.ui.files.handOver
-import dev.omalauncher.ui.files.isText
 import java.io.File
 
 class LauncherPortalHost(

@@ -41,6 +41,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.omalauncher.ui.LauncherDirection
 import dev.omalauncher.storage.PhoneStorage
+import dev.omalauncher.storage.TEXT_EXTENSIONS
 import dev.omalauncher.R
 import dev.omalauncher.linux.GuestEntry
 import kotlinx.coroutines.Dispatchers

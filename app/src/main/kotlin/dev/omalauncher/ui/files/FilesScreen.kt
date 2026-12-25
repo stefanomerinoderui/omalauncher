@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.omalauncher.storage.PhoneFolders
+import dev.omalauncher.storage.isText
+import dev.omalauncher.system.handOver
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.AppImage
