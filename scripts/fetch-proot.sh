@@ -10,7 +10,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${OUT:-$ROOT/app/src/main/jniLibs/arm64-v8a}"
+TARGET_ARCH="${TARGET_ARCH:-aarch64}"
+case "$TARGET_ARCH" in
+  aarch64) ABI=arm64-v8a ;;
+  x86_64) ABI=x86_64 ;;
+  *) echo "TARGET_ARCH is aarch64, or x86_64 for scripts/vm.sh, not $TARGET_ARCH" >&2; exit 1 ;;
+esac
+OUT="${OUT:-$ROOT/app/src/main/jniLibs/$ABI}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -96,14 +102,14 @@ Checking for HAVE_INCOHERENT_MMAP: OK
 Checking getconf large file support flags work: OK
 EOF
 (cd "$WORK/talloc-$TALLOC" &&
-  CC="$TC/aarch64-linux-android29-clang" AR="$TC/llvm-ar" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
+  CC="$TC/$TARGET_ARCH-linux-android29-clang" AR="$TC/llvm-ar" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
     ./configure --prefix=/unused --disable-rpath --disable-python --cross-compile --cross-answers=cross-answers.txt &&
   make -j"$(getconf _NPROCESSORS_ONLN)") >>"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log" >&2; exit 1; }
 cp "$WORK/talloc-$TALLOC/talloc.h" "$DEPS/include/"
 cp -L "$WORK/talloc-$TALLOC/bin/default/libtalloc.so.2" "$DEPS/lib/libtalloc.so"
 
 echo "building libandroid-shmem"
-CC="$TC/aarch64-linux-android24-clang" CFLAGS="$CFLAGS -Wno-error=implicit-function-declaration -D_PATH_TMP='\"/data/data/com.termux/files/usr/tmp/\"'" \
+CC="$TC/$TARGET_ARCH-linux-android24-clang" CFLAGS="$CFLAGS -Wno-error=implicit-function-declaration -D_PATH_TMP='\"/data/data/com.termux/files/usr/tmp/\"'" \
   LDFLAGS="$LDFLAGS" make -C "$WORK/libandroid-shmem-$SHMEM" libandroid-shmem.so >>"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log" >&2; exit 1; }
 cp "$WORK/libandroid-shmem-$SHMEM/shm.h" "$DEPS/include/sys/"
 cp "$WORK/libandroid-shmem-$SHMEM/libandroid-shmem.so" "$DEPS/lib/"
@@ -119,7 +125,7 @@ build() {
     LDFLAGS="-L$DEPS/lib $LDFLAGS" \
     PROOT_UNBUNDLE_LOADER=/unused \
     make -C "$SRC/src" -j"$(getconf _NPROCESSORS_ONLN)" PROOT_WITH_LIBANDROID_SHMEM=true \
-    CC="$TC/aarch64-linux-android29-clang" LD="$TC/aarch64-linux-android29-clang" \
+    CC="$TC/$TARGET_ARCH-linux-android29-clang" LD="$TC/$TARGET_ARCH-linux-android29-clang" \
     STRIP="$TC/llvm-strip" OBJCOPY="$TC/llvm-objcopy" OBJDUMP="$TC/llvm-objdump" \
     "$@" >>"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log" >&2; exit 1; }
 }
@@ -127,20 +133,24 @@ build loader/loader
 # proot jumps into the loader at pokedata_workaround on kernels whose PTRACE_POKEDATA fails. The
 # makefile finds the offset with the host's readelf and GNU awk (strtonum); without them it
 # silently writes 0, so compute it with the NDK's readelf instead.
-sym() { "$TC/llvm-readelf" -s "$SRC/src/loader/loader" | awk -v name="$1" '$8 == name { print $2 }'; }
-OFFSET=$(( 0x$(sym pokedata_workaround) - 0x$(sym _start) ))
-[ "$OFFSET" -gt 0 ] || { echo "can't find pokedata_workaround in the loader" >&2; exit 1; }
-printf '#include <unistd.h>\nconst ssize_t offset_to_pokedata_workaround=%d;\n' "$OFFSET" >"$SRC/src/loader/loader-info.c"
+if [ "$TARGET_ARCH" = aarch64 ]; then
+  sym() { "$TC/llvm-readelf" -s "$SRC/src/loader/loader" | awk -v name="$1" '$8 == name { print $2 }'; }
+  OFFSET=$(( 0x$(sym pokedata_workaround) - 0x$(sym _start) ))
+  [ "$OFFSET" -gt 0 ] || { echo "can't find pokedata_workaround in the loader" >&2; exit 1; }
+  printf '#include <unistd.h>\nconst ssize_t offset_to_pokedata_workaround=%d;\n' "$OFFSET" >"$SRC/src/loader/loader-info.c"
+fi
 build proot
 
 mkdir -p "$OUT"
 # The fast lane library is a guest library: built for glibc Linux, not Android, and without any
 # libc of its own. It travels in jniLibs like the rest and linux/Proot.kt copies it into the rootfs.
 # It must come from the same checkout as patch 0003 (FASTPATH_VERSION in both).
-echo "building the fast lane library"
-"$TC/clang" --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fvisibility=hidden \
-  -mno-outline-atomics -fno-stack-protector -Wall -Wextra -Werror -fuse-ld=lld -Wl,-z,now -Wl,--build-id=none \
-  -o "$OUT/libfastpath.so" "$ROOT/patches/proot/fastpath/fastpath.c"
+if [ "$TARGET_ARCH" = aarch64 ]; then
+  echo "building the fast lane library"
+  "$TC/clang" --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fvisibility=hidden \
+    -mno-outline-atomics -fno-stack-protector -Wall -Wextra -Werror -fuse-ld=lld -Wl,-z,now -Wl,--build-id=none \
+    -o "$OUT/libfastpath.so" "$ROOT/patches/proot/fastpath/fastpath.c"
+fi
 cp "$SRC/src/proot" "$OUT/libproot.so"
 cp "$SRC/src/loader/loader" "$OUT/libproot-loader.so"
 "$TC/llvm-strip" "$OUT/libproot.so"
