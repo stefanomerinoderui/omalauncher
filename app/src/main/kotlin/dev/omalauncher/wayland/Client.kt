@@ -75,6 +75,28 @@ class Client(
         all(OutputResource::class.java).forEach { it.sendState() }
         server.windowManager.clientUnitsChanged(this)
     }
+
+    var cursorRole: CursorRole? = null
+        private set
+
+    var cursor: CursorShape = CursorShape.System
+        private set
+
+    fun showCursor(shape: CursorShape) {
+        cursor = shape
+        server.input.cursorChanged(this)
+    }
+
+    fun setCursor(
+        surface: Surface?,
+        hotspotX: Int,
+        hotspotY: Int,
+    ) {
+        val role = surface?.let { it.role ?: CursorRole(it).also { new -> it.role = new } } as? CursorRole
+        cursorRole = role
+        role?.use(hotspotX, hotspotY) ?: showCursor(CursorShape.Hidden)
+    }
+
     private val fds = ArrayDeque<Int>()
 
     /**

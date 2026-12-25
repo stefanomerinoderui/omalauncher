@@ -66,6 +66,9 @@ import dev.omalauncher.ui.LeftToRight
 import dev.omalauncher.ui.WidgetAsks
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.theme.Palette
+import dev.omalauncher.ui.Mark
+import dev.omalauncher.ui.ConfinedCursor
+import dev.omalauncher.ui.linuxCursor
 import dev.omalauncher.ui.linuxWindowInput
 import dev.omalauncher.ui.terminal.AsciiArt
 import dev.omalauncher.ui.terminal.LaunchSplash
@@ -389,7 +392,12 @@ private fun AppWindow(
                     .onSizeChanged { surfaceView?.visibleHeight = it.height },
             ) {
                 // Over the SurfaceView, which Compose's pointer input doesn't reach.
-                Box(Modifier.fillMaxSize().linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() })
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .linuxCursor(runtime.server, window)
+                        .linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() },
+                ) { ConfinedCursor(runtime.server, window) }
                 WindowSettingsOverlay(runtime, window, Modifier.align(Alignment.CenterEnd))
                 if (LauncherStyle.style[Style.KEYBOARD_BUTTON]) {
                     FadingKeyboardButton(window.fullscreen && keyboard == 0, Modifier.align(Alignment.BottomEnd)) { sink?.toggle() }

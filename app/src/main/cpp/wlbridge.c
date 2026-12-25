@@ -176,6 +176,14 @@ JNIEXPORT void JNICALL FN(storeFree)(JNIEnv *env, jclass cls, jlong ptr) {
     free((void *) (intptr_t) ptr);
 }
 
+JNIEXPORT jboolean JNICALL FN(storeRead)(JNIEnv *env, jclass cls, jlong ptr, jintArray out) {
+    const Store *s = (const Store *) (intptr_t) ptr;
+    jsize count = s->width * s->height;
+    if ((*env)->GetArrayLength(env, out) != count) return JNI_FALSE;
+    (*env)->SetIntArrayRegion(env, out, 0, count, (const jint *) s->px);
+    return JNI_TRUE;
+}
+
 enum { SHM_ARGB8888 = 0, SHM_XRGB8888 = 1, SHM_ABGR8888 = 0x34324241, SHM_XBGR8888 = 0x34324258 };
 
 // wl_shm ARGB8888 / XRGB8888 is 0xAARRGGBB, bytes B,G,R,A in memory; the store wants bytes R,G,B,A (0xAABBGGRR).

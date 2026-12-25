@@ -2,6 +2,9 @@ package dev.omalauncher.wayland
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
 
 const val BTN_LEFT = 0x110
@@ -23,13 +26,36 @@ class Input(
     private var keymap: Keymap? = null
 
     var pointerFocus: Surface? = null
+        private set(value) {
+            field = value
+            cursor = value?.client?.cursor ?: CursorShape.System
+        }
+
+    var cursor by mutableStateOf<CursorShape>(CursorShape.System)
         private set
+
+    fun cursorChanged(client: Client) {
+        if (pointerFocus?.client === client) cursor = client.cursor
+    }
+
     var keyboardFocus: Surface? = null
         private set
 
     private var pointerX = 0f
     private var pointerY = 0f
     private var captured: PointerConstraint? = null
+        set(value) {
+            field = value
+            showConfined()
+        }
+
+    var confined by mutableStateOf<SurfaceHit?>(null)
+        private set
+
+    private fun showConfined() {
+        confined = captured?.takeIf { it.confines }?.let { SurfaceHit(it.surface, pointerX, pointerY) }
+    }
+
 
     private val pressedKeys = linkedSetOf<Int>()
     private var depressedMods = 0
@@ -163,7 +189,7 @@ class Input(
         y: Float,
     ) {
         if (surface?.destroyed == true) return pointerMotion(null, 0f, 0f)
-        if (captured?.confines == false) return
+        captured?.let { if (surface == null || !it.confines) return }
         val dx = x - pointerX
         val dy = y - pointerY
         if (surface != null && surface === pointerFocus && dx == 0f && dy == 0f) return
@@ -250,6 +276,7 @@ class Input(
         if (constraint.region?.let { regionContains(it, x, y) } == false) return
         pointerX = x
         pointerY = y
+        showConfined()
         sendPosition(surface, x, y)
     }
 

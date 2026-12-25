@@ -90,6 +90,9 @@ class PixelStore(
     fun takeDamage(): IntArray? = damage.also { damage = null }
 
     @Synchronized
+    fun read(pixels: IntArray): Boolean = ptr != 0L && Native.storeRead(ptr, pixels)
+
+    @Synchronized
     fun free() {
         Native.storeFree(ptr)
         ptr = 0

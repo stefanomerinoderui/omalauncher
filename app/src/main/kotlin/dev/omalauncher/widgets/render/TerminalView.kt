@@ -45,6 +45,7 @@ import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.Mark
 import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.keyActivated
+import dev.omalauncher.ui.linuxCursor
 import dev.omalauncher.ui.linuxWindowInput
 import dev.omalauncher.ui.home.TerminalTiles
 
@@ -147,7 +148,7 @@ fun TerminalView(
                 }
             active -> {
                 // Over the TextureView, which Compose's pointer input doesn't reach.
-                Box(Modifier.fillMaxSize().linuxWindowInput(tiles.windowManager, window) { tiles.keyboard?.takeUnless { it.showing }?.show() })
+                Box(Modifier.fillMaxSize().linuxCursor(tiles.windowManager.server, window).linuxWindowInput(tiles.windowManager, window) { tiles.keyboard?.takeUnless { it.showing }?.show() })
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)

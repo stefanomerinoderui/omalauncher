@@ -166,7 +166,10 @@ class WaylandServer(
     }
 
     fun contentChanged(surface: Surface) {
-        synchronized(this) { toplevelOf(surface)?.renderer }?.requestFrame()
+        synchronized(this) {
+            (surface.role as? CursorRole)?.contentChanged()
+            toplevelOf(surface)?.renderer
+        }?.requestFrame()
     }
 
     @Synchronized

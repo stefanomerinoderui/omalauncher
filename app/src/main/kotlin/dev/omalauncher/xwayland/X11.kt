@@ -18,6 +18,8 @@ internal object XOp {
     const val CHANGE_PROPERTY = 18
     const val GET_PROPERTY = 20
     const val SEND_EVENT = 25
+    const val OPEN_FONT = 45
+    const val CREATE_GLYPH_CURSOR = 94
     const val QUERY_EXTENSION = 98
     const val KILL_CLIENT = 113
 }
@@ -144,6 +146,33 @@ internal fun xChangeEventMask(
     window: Int,
     mask: Int,
 ) = xRequest(XOp.CHANGE_WINDOW_ATTRIBUTES, 0, xBody(window, 0x800, mask))
+
+internal fun xSetCursor(
+    window: Int,
+    cursor: Int,
+) = xRequest(XOp.CHANGE_WINDOW_ATTRIBUTES, 0, xBody(window, 0x4000, cursor))
+
+internal fun xOpenFont(
+    id: Int,
+    name: String,
+): ByteArray {
+    val text = name.toByteArray(Charsets.US_ASCII)
+    val body = ByteBuffer.allocate(8 + text.size).order(ByteOrder.LITTLE_ENDIAN)
+    body.putInt(id).putShort(text.size.toShort()).putShort(0).put(text)
+    return xRequest(XOp.OPEN_FONT, 0, body.array())
+}
+
+internal fun xCreateGlyphCursor(
+    id: Int,
+    font: Int,
+    glyph: Int,
+): ByteArray {
+    val body = ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN)
+    body.putInt(id).putInt(font).putInt(font).putShort(glyph.toShort()).putShort((glyph + 1).toShort())
+    repeat(3) { body.putShort(0) }
+    repeat(3) { body.putShort(-1) }
+    return xRequest(XOp.CREATE_GLYPH_CURSOR, 0, body.array())
+}
 
 internal fun xMapWindow(window: Int) = xRequest(XOp.MAP_WINDOW, 0, xBody(window))
 
