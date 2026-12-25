@@ -305,4 +305,5 @@
     <string name="linux_window_stats">показатели производительности</string>
     <string name="packages_native">Есть версия для ARM. Она работает без FEX, поэтому быстрее.</string>
     <string name="packages_native_switch">перейти</string>
+    <string name="linux_fex_outdated">установлено, но в этом omalauncher есть более новые исправления · пересборка занимает около часа</string>
 </resources>

@@ -289,4 +289,5 @@
     <string name="linux_window_stats">パフォーマンス表示</string>
     <string name="packages_native">ARM 版があります。FEX なしで動くので高速です。</string>
     <string name="packages_native_switch">切り替え</string>
+    <string name="linux_fex_outdated">インストール済みですが、この omalauncher にはより新しい修正があります · 再ビルドには約1時間かかります</string>
 </resources>

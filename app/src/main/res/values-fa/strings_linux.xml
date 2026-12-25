@@ -350,4 +350,5 @@
     <string name="linux_window_stats">نمایش کارایی</string>
     <string name="packages_native">نسخهٔ ARM هم هست. بدون FEX اجرا می‌شود، پس سریع‌تر است.</string>
     <string name="packages_native_switch">تعویض</string>
+    <string name="linux_fex_outdated">نصب شده، اما این نسخهٔ omalauncher اصلاحات تازه‌تری برای آن دارد · ساخت دوباره حدود یک ساعت طول می‌کشد</string>
 </resources>

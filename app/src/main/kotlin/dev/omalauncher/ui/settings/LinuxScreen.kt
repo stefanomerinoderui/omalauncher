@@ -191,6 +191,7 @@ private fun FexRow(runtime: Runtime) {
         when {
             state is JobState.Working -> stringResource(R.string.linux_job_working, stringResource(state.action))
             state is JobState.Failed -> stringResource(R.string.linux_fex_failed)
+            fex.installed && fex.outdated -> stringResource(R.string.linux_fex_outdated)
             fex.installed -> stringResource(R.string.linux_fex_on)
             else -> stringResource(R.string.linux_fex_offer)
         }
@@ -208,6 +209,9 @@ private fun FexRow(runtime: Runtime) {
                 state is JobState.Working -> {}
                 state is JobState.Failed -> BracketAction(stringResource(R.string.linux_retry), Palette.accent, passed, runtime::installFex)
                 fex.installed -> {
+                    if (fex.outdated && fex.prebuiltAvailable) {
+                        BracketAction(stringResource(R.string.linux_fex_from_file), Palette.accent, passed, runtime::installFexPrebuilt)
+                    }
                     BracketAction(stringResource(R.string.linux_fex_rebuild), Palette.muted, passed, runtime::installFex)
                     BracketAction(stringResource(R.string.linux_fex_remove), Palette.red, passed) { confirmRemove = true }
                 }

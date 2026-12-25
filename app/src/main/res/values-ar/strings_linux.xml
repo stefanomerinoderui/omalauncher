@@ -370,4 +370,5 @@
     <string name="linux_window_stats">عرض الأداء</string>
     <string name="packages_native">توجد نسخة ARM. تعمل من دون FEX، لذا فهي أسرع.</string>
     <string name="packages_native_switch">تبديل</string>
+    <string name="linux_fex_outdated">مثبّت، لكن هذا الإصدار من omalauncher يحوي إصلاحات أحدث له · تستغرق إعادة البناء نحو ساعة</string>
 </resources>

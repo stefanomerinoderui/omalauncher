@@ -308,4 +308,5 @@
     <string name="linux_window_stats">hiển thị hiệu năng</string>
     <string name="packages_native">Có bản ARM. Bản này chạy không cần FEX nên nhanh hơn.</string>
     <string name="packages_native_switch">chuyển</string>
+    <string name="linux_fex_outdated">đã cài, nhưng omalauncher này có các bản sửa mới hơn · biên dịch lại mất khoảng một giờ</string>
 </resources>

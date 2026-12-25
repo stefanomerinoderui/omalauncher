@@ -289,4 +289,5 @@
     <string name="linux_window_stats">zobrazení výkonu</string>
     <string name="packages_native">Existuje verze pro ARM. Běží bez FEXu, takže je rychlejší.</string>
     <string name="packages_native_switch">přepnout</string>
+    <string name="linux_fex_outdated">nainstalováno, ale tento omalauncher pro něj má novější opravy · nové sestavení trvá asi hodinu</string>
 </resources>

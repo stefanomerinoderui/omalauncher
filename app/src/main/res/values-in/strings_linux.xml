@@ -290,4 +290,5 @@
     <string name="linux_window_stats">tampilan performa</string>
     <string name="packages_native">Ada versi ARM. Berjalan tanpa FEX, jadi lebih cepat.</string>
     <string name="packages_native_switch">ganti</string>
+    <string name="linux_fex_outdated">terpasang, tetapi omalauncher ini punya perbaikan yang lebih baru · bangun ulang butuh sekitar satu jam</string>
 </resources>

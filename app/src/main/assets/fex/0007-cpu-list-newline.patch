@@ -1,0 +1,17 @@
+The kernel ends /sys/devices/system/cpu/online and present with a newline. glibc reads the digits up to
+it; without one it reads on into old stack contents, so Wine saw 78 processors ("0-77") instead of 8.
+
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp	2026-12-24 23:40:38.846995075 -0300
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp	2026-12-24 23:40:38.849995129 -0300
+@@ -594,9 +594,9 @@
+   FDReadCreators["/proc/self/auxv"] = &EmulatedFDManager::ProcAuxv;
+ 
+   if (ThreadsConfig > 1) {
+-    cpus_online = fextl::fmt::format("0-{}", ThreadsConfig - 1);
++    cpus_online = fextl::fmt::format("0-{}\n", ThreadsConfig - 1);
+   } else {
+-    cpus_online = "0";
++    cpus_online = "0\n";
+   }
+ }
+ 

@@ -284,4 +284,5 @@
     <string name="linux_window_stats">afișaj de performanță</string>
     <string name="packages_native">Există o versiune ARM. Rulează fără FEX, deci e mai rapidă.</string>
     <string name="packages_native_switch">schimbă</string>
+    <string name="linux_fex_outdated">instalat, dar acest omalauncher are corecturi mai noi · recompilarea durează circa o oră</string>
 </resources>

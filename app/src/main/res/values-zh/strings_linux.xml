@@ -293,4 +293,5 @@
     <string name="linux_window_stats">性能显示</string>
     <string name="packages_native">有 ARM 版本，无需 FEX 即可运行，因此更快。</string>
     <string name="packages_native_switch">切换</string>
+    <string name="linux_fex_outdated">已安装，但此版本的 omalauncher 带有更新的修复 · 重新编译约需一小时</string>
 </resources>

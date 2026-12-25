@@ -360,4 +360,5 @@
     <string name="linux_window_stats">wskaźnik wydajności</string>
     <string name="packages_native">Jest wersja ARM. Działa bez FEX, więc jest szybsza.</string>
     <string name="packages_native_switch">przełącz</string>
+    <string name="linux_fex_outdated">zainstalowano, ale ten omalauncher ma do niego nowsze poprawki · przebudowa trwa około godziny</string>
 </resources>

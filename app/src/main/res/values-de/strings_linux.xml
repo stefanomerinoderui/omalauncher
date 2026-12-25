@@ -298,4 +298,5 @@
     <string name="linux_window_stats">leistungsanzeige</string>
     <string name="packages_native">es gibt eine ARM-version. sie läuft ohne FEX und ist darum schneller.</string>
     <string name="packages_native_switch">wechseln</string>
+    <string name="linux_fex_outdated">installiert, aber dieser omalauncher hat neuere korrekturen dafür · neu bauen dauert etwa eine stunde</string>
 </resources>
