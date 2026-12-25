@@ -83,6 +83,24 @@ internal fun mergeSearch(
     )
 }
 
+private const val LOCAL_DB = "var/lib/pacman/local"
+
+private const val PREBUILT = "-bin"
+
+internal fun nativeVersions(
+    x86: Collection<String>,
+    inRepos: Set<String>,
+): Map<String, String> = x86.mapNotNull { name -> listOf(name, name.removeSuffix(PREBUILT)).firstOrNull { it in inRepos }?.let { name to it } }.toMap()
+
+@WorkerThread
+internal fun hasProgram(
+    localDb: File,
+    pkg: Package,
+): Boolean {
+    val files = File(localDb, "${pkg.name}-${pkg.version}/files").takeIf { it.isFile } ?: return false
+    return files.useLines { lines -> lines.any { it.startsWith("usr/bin/") && !it.endsWith('/') } }
+}
+
 /** The local database names a package's directory `name-pkgver-pkgrel`, where neither version part may contain a dash. */
 internal fun packageName(dir: String) = dir.substringBeforeLast('-').substringBeforeLast('-')
 
@@ -96,7 +114,7 @@ class Pacman(
 
     val revision = mutableIntStateOf(0)
 
-    private val localDb = File(proot.rootfs, "var/lib/pacman/local")
+    private val localDb = File(proot.rootfs, LOCAL_DB)
 
     suspend fun search(query: String): List<Package> =
         coroutineScope {
@@ -122,7 +140,7 @@ class Pacman(
 
     private fun namesIn(db: File): Set<String> = db.list().orEmpty().mapTo(HashSet(), ::packageName)
 
-    fun isCore(pkg: Package) = if (pkg.x86) pkg.name in x86BasePackages(proot.rootfs) else pkg.name in PROTECTED_PACKAGES
+    fun isCore(pkg: Package) = if (pkg.x86) pkg.name in x86BasePackages(proot.rootfs) else pkg.name in CorePackages.PROTECTED
 
     suspend fun withoutRemoved(packages: List<String>): List<String> = localNames().let { local -> packages.filter { it !in CorePackages.OPTIONAL || it in local } }
 
@@ -132,7 +150,7 @@ class Pacman(
     private fun x86Installed(): List<Package> {
         val root = x86Rootfs(proot.rootfs) ?: return emptyList()
         val base = x86BasePackages(proot.rootfs)
-        return installedIn(File(root, "var/lib/pacman/local")).filter { it.name !in base }.map { it.copy(x86 = true) }
+        return installedIn(File(root, LOCAL_DB)).filter { it.name !in base }.map { it.copy(x86 = true) }
     }
 
     @WorkerThread
@@ -160,6 +178,17 @@ class Pacman(
         names: List<String>,
         publish: (JobState) -> Unit,
     ) = run(names.joinToString(" "), R.string.linux_job_installing, pacmanInstall(names), publish)
+
+    suspend fun nativeVersions(installed: List<Package>): Map<String, String> {
+        val db = File(x86Root() ?: return emptyMap(), LOCAL_DB)
+        val programs = withContext(Dispatchers.IO) { installed.filter { it.x86 && hasProgram(db, it) }.map { it.name } }
+        return nativeVersions(programs, inRepos(programs.flatMap { listOf(it, it.removeSuffix(PREBUILT)) }.distinct()).orEmpty())
+    }
+
+    suspend fun switchToNative(
+        pkg: Package,
+        native: String,
+    ) = run(pkg.key, R.string.linux_job_installing, "${pacmanInstall(listOf(native))} && ${removal(pkg.name, x86 = true)}")
 
     suspend fun installFromAur(name: String) = run(name, R.string.linux_job_building, "/usr/local/lib/aur/install.sh ${shellQuote(name)}")
 
@@ -194,10 +223,10 @@ class Pacman(
     private suspend fun x86Root(): File? = withContext(Dispatchers.IO) { x86Rootfs(proot.rootfs) }
 
     private suspend fun x86Names(root: File?): Set<String> =
-        withContext(Dispatchers.IO) { root?.let { namesIn(File(it, "var/lib/pacman/local")) }.orEmpty() }
+        withContext(Dispatchers.IO) { root?.let { namesIn(File(it, LOCAL_DB)) }.orEmpty() }
 
     private suspend fun isX86OnlyAur(name: String): Boolean {
-        if (!name.endsWith("-bin") || x86Root() == null) return false
+        if (!name.endsWith(PREBUILT) || x86Root() == null) return false
         return Aur.srcinfo(name)?.let(::onlyForX86) == true
     }
 
@@ -218,7 +247,12 @@ class Pacman(
         name: String,
         x86: Boolean = false,
         key: String = if (x86) "x86:$name" else name,
-    ) = run(key, R.string.linux_job_removing, "${if (x86) "fexpacman" else "pacman"} -Rns --noconfirm ${shellQuote(name)}")
+    ) = run(key, R.string.linux_job_removing, removal(name, x86))
+
+    private fun removal(
+        name: String,
+        x86: Boolean,
+    ) = "${if (x86) "fexpacman" else "pacman"} -Rns --noconfirm ${shellQuote(name)}"
 
     private val shell = GuestShell(proot)
 

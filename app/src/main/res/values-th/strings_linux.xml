@@ -254,6 +254,8 @@
     <string name="licenses_use_pulseaudio">เล่นเสียงของโปรแกรม Linux</string>
     <string name="licenses_use_pulseaudio_part">ส่วนหนึ่งของ PulseAudio</string>
     <string name="linux_window_stats">แสดงประสิทธิภาพ</string>
+    <string name="packages_native">มีเวอร์ชัน ARM ซึ่งทำงานโดยไม่ใช้ FEX จึงเร็วกว่า</string>
+    <string name="packages_native_switch">สลับ</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>

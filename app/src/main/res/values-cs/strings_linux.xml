@@ -287,5 +287,7 @@
     <string name="licenses_use_pulseaudio">přehrává zvuk linuxových programů</string>
     <string name="licenses_use_pulseaudio_part">součást PulseAudio</string>
     <string name="linux_window_stats">zobrazení výkonu</string>
+    <string name="packages_native">Existuje verze pro ARM. Běží bez FEXu, takže je rychlejší.</string>
+    <string name="packages_native_switch">přepnout</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

@@ -306,5 +306,7 @@
     <string name="licenses_use_pulseaudio">phát âm thanh của chương trình Linux</string>
     <string name="licenses_use_pulseaudio_part">một phần của PulseAudio</string>
     <string name="linux_window_stats">hiển thị hiệu năng</string>
+    <string name="packages_native">Có bản ARM. Bản này chạy không cần FEX nên nhanh hơn.</string>
+    <string name="packages_native_switch">chuyển</string>
     <string name="linux_error_not_verified">không xác nhận được tệp tải xuống đến từ Arch Linux ARM nên chưa giải nén</string>
 </resources>

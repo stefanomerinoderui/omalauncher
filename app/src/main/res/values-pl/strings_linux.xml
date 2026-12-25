@@ -358,5 +358,7 @@
     <string name="licenses_use_pulseaudio">odtwarza dźwięk programów linuksowych</string>
     <string name="licenses_use_pulseaudio_part">część PulseAudio</string>
     <string name="linux_window_stats">wskaźnik wydajności</string>
+    <string name="packages_native">Jest wersja ARM. Działa bez FEX, więc jest szybsza.</string>
+    <string name="packages_native_switch">przełącz</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

@@ -277,5 +277,7 @@
     <string name="licenses_use_pulseaudio">a linuxos programok hangját játssza le</string>
     <string name="licenses_use_pulseaudio_part">a PulseAudio része</string>
     <string name="linux_window_stats">teljesítménykijelző</string>
+    <string name="packages_native">Van ARM-változata. FEX nélkül fut, ezért gyorsabb.</string>
+    <string name="packages_native_switch">váltás</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

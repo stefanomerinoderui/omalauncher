@@ -368,5 +368,7 @@
     <string name="licenses_use_pulseaudio">يشغّل صوت برامج لينكس</string>
     <string name="licenses_use_pulseaudio_part">جزء من PulseAudio</string>
     <string name="linux_window_stats">عرض الأداء</string>
+    <string name="packages_native">توجد نسخة ARM. تعمل من دون FEX، لذا فهي أسرع.</string>
+    <string name="packages_native_switch">تبديل</string>
     <string name="linux_error_not_verified">تعذر التأكد من أن التنزيل صادر عن ⁨Arch Linux ARM⁩، لذلك لم يُفك ضغطه</string>
 </resources>

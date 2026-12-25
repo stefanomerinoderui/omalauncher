@@ -287,5 +287,7 @@
     <string name="licenses_use_pulseaudio">播放 Linux 程式的聲音</string>
     <string name="licenses_use_pulseaudio_part">PulseAudio 的一部分</string>
     <string name="linux_window_stats">效能顯示</string>
+    <string name="packages_native">有 ARM 版本，不需 FEX 即可執行，因此更快。</string>
+    <string name="packages_native_switch">切換</string>
     <string name="linux_error_not_verified">無法確認下載的檔案來自 Arch Linux ARM，因此沒有解壓縮</string>
 </resources>
