@@ -74,6 +74,7 @@ each is fixed in its own repository.
   `ExternalToplevel`, so configure and close go out as X requests), which opens as an Android window
   like any Wayland app. Override-redirect windows (menus, tooltips) become popups of the
   window named by `WM_TRANSIENT_FOR`, or of the last active one, at their X position
+  MIT-SHM is off: System V shared memory lives inside one proot, and Xwayland runs in another than its programs.
 - `linux/`: proot, the rootfs setup and its update steps, pacman, coding
   agents, and the bridges to Android (audio, URLs, /proc)
 - `ui/`: Compose. The package itself holds what every screen shares (text

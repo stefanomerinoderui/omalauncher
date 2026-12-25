@@ -89,7 +89,7 @@ class XwaylandSession(
             s = socket.socket(socket.AF_UNIX)
             s.connect("${Proot.GUEST_RUNTIME_DIR}/$SOCKET")
             os.set_inheritable(s.fileno(), True)
-            os.execvp("Xwayland", ["Xwayland", "$DISPLAY", "-rootless", "-noreset", "-nolisten", "tcp", "-wm", str(s.fileno())])
+            os.execvp("Xwayland", ["Xwayland", "$DISPLAY", "-rootless", "-noreset", "-nolisten", "tcp", "-extension", "MIT-SHM", "-wm", str(s.fileno())])
             PY
             """.trimIndent()
     }
