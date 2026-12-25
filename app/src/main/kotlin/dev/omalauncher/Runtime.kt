@@ -69,6 +69,9 @@ import dev.omalauncher.linux.rootFlags
 import dev.omalauncher.linux.matches
 import dev.omalauncher.linux.ofWindow
 import dev.omalauncher.linux.run
+import dev.omalauncher.linux.portal.FilePicks
+import dev.omalauncher.linux.portal.LauncherPortalHost
+import dev.omalauncher.linux.portal.SessionPortal
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.StyleStore
@@ -169,7 +172,12 @@ class Runtime(
     val themes = ThemeStore(context, proot, style, isLinux = { linux }, onConfigChanged = ::syncGuest)
     val audio = AudioBridge(proot)
     private val phoneHeat = PhoneHeat(context, proot.runtimeDir)
-    private val sessionBus = SessionBus(proot)
+    val filePicks = FilePicks { InstantActivity.startInstantly(context, Intent(context, LinuxPickActivity::class.java)) }
+    var programKeepsScreenOn by mutableStateOf(false)
+        private set
+    private val portalHost = LauncherPortalHost(context, proot, filePicks, onOpenFolder = ::openFiles, onEdit = ::edit, onKeepScreenOn = { programKeepsScreenOn = it })
+    private val portal by lazy { SessionPortal(proot.rootfs, portalHost, scope) }
+    private val sessionBus = SessionBus(proot, onReady = { portal.connect(it) })
     private val xwayland = XwaylandSession(proot, server)
     private val openBridge =
         OpenBridge(
@@ -833,6 +841,7 @@ class Runtime(
             snapshotFlow { linuxApps.apps.filter { windowOf(it) != null }.map { it.id } }.collect { ids -> ids.forEach(launchTracker::windowSeen) }
         }
         scope.launch { watchForHungWindows() }
+        scope.launch { snapshotFlow { portalHost.appearance() }.collect { portal.appearanceChanged() } }
     }
 
     fun appOf(window: XdgToplevel): LinuxApp? = appOf(window.appId)

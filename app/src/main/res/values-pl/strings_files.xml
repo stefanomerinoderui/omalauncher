@@ -127,6 +127,13 @@
     <string name="prompt_speech_network">rozpoznawanie mowy wymaga połączenia z siecią</string>
     <string name="files_needs_x86">%1$s to program x86: najpierw skonfiguruj obsługę x86 w ustawienia › linux</string>
     <string name="files_starting">uruchamianie %1$s</string>
+    <string name="files_pick_title">wybierz plik</string>
+    <string name="files_pick_open">otwórz</string>
+    <string name="files_pick_folder">wybierz ten folder</string>
+    <string name="files_pick_save">zapisz tutaj</string>
+    <string name="files_replace">zastąpić %1$s?</string>
+    <string name="files_replace_message">Plik o tej nazwie już tu jest. Jego zawartość zostanie utracona.</string>
+    <string name="files_replace_confirm">zastąp</string>
     <string name="files_exists">%1$s już istnieje</string>
     <string name="files_invalid_name">nieprawidłowa nazwa</string>
     <string name="files_into_itself">nie można umieścić folderu w nim samym</string>

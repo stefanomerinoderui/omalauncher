@@ -94,6 +94,13 @@
     <string name="prompt_speech_network">pengenalan suara memerlukan koneksi jaringan</string>
     <string name="files_needs_x86">%1$s adalah program x86: siapkan dulu dukungan x86 di pengaturan › linux</string>
     <string name="files_starting">memulai %1$s</string>
+    <string name="files_pick_title">pilih file</string>
+    <string name="files_pick_open">buka</string>
+    <string name="files_pick_folder">pilih folder ini</string>
+    <string name="files_pick_save">simpan di sini</string>
+    <string name="files_replace">ganti %1$s?</string>
+    <string name="files_replace_message">Sudah ada file dengan nama ini. Isinya akan hilang.</string>
+    <string name="files_replace_confirm">ganti</string>
     <string name="files_exists">%1$s sudah ada</string>
     <string name="files_invalid_name">nama tidak valid</string>
     <string name="files_into_itself">folder tidak bisa dimasukkan ke dalam dirinya sendiri</string>

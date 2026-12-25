@@ -94,6 +94,13 @@
     <string name="prompt_speech_network">音声認識にはネットワーク接続が必要です</string>
     <string name="files_needs_x86">%1$s は x86 プログラムです。先に設定 › linux で x86 対応をセットアップしてください</string>
     <string name="files_starting">%1$s を起動しています</string>
+    <string name="files_pick_title">ファイルを選択</string>
+    <string name="files_pick_open">開く</string>
+    <string name="files_pick_folder">このフォルダーを選択</string>
+    <string name="files_pick_save">ここに保存</string>
+    <string name="files_replace">%1$s を置き換えますか？</string>
+    <string name="files_replace_message">同じ名前のファイルがすでにあります。その内容は失われます。</string>
+    <string name="files_replace_confirm">置き換える</string>
     <string name="files_exists">%1$s はすでにあります</string>
     <string name="files_invalid_name">無効な名前です</string>
     <string name="files_into_itself">フォルダをそのフォルダ自体の中には入れられません</string>

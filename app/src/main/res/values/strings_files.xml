@@ -126,6 +126,13 @@
     <string name="prompt_speech_network">speech recognition needs a network connection</string>
     <string name="files_needs_x86">%1$s is an x86 program: set up x86 support in settings › linux first</string>
     <string name="files_starting">starting %1$s</string>
+    <string name="files_pick_title">choose a file</string>
+    <string name="files_pick_open">open</string>
+    <string name="files_pick_folder">choose this folder</string>
+    <string name="files_pick_save">save here</string>
+    <string name="files_replace">replace %1$s?</string>
+    <string name="files_replace_message">A file with this name is already here. Its content will be lost.</string>
+    <string name="files_replace_confirm">replace</string>
     <!-- A file operation failed: %1$s is the name that is taken. -->
     <string name="files_exists">%1$s already exists</string>
     <!-- The name typed for a file or folder is empty or has a slash. -->

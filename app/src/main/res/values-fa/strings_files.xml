@@ -124,6 +124,13 @@
     <string name="prompt_speech_network">تشخیص گفتار به اتصال شبکه نیاز دارد</string>
     <string name="files_needs_x86">%1$s برنامه‌ای x86 است: اول پشتیبانی x86 را در تنظیمات › linux راه بینداز</string>
     <string name="files_starting">در حال اجرای %1$s</string>
+    <string name="files_pick_title">یک پرونده انتخاب کن</string>
+    <string name="files_pick_open">باز کردن</string>
+    <string name="files_pick_folder">انتخاب این پوشه</string>
+    <string name="files_pick_save">ذخیره در اینجا</string>
+    <string name="files_replace">%1$s جایگزین شود؟</string>
+    <string name="files_replace_message">پرونده‌ای با این نام همین‌جا هست. محتوایش از بین می‌رود.</string>
+    <string name="files_replace_confirm">جایگزینی</string>
     <string name="files_exists">⁨%1$s⁩ از قبل وجود دارد</string>
     <string name="files_invalid_name">نام نامعتبر است</string>
     <string name="files_into_itself">نمی‌توان پوشه‌ای را درون خودش گذاشت</string>

@@ -572,6 +572,10 @@ they cover, in `owl/src/test` or `app/src/test`.
   next launch, over what `~/.fex-emu` says. Programs that share a cache file slow each other down, so
   `linux/FexCachePresets.kt` seeds one `AppConfig` file per known program with a folder of its own.
   A preset never turns the cache on: that's the switch's job.
+- **Portals** (`linux/portal/`): the launcher answers `org.freedesktop.portal.Desktop` on the guest's session bus
+  itself, with a small D-Bus client (`dbus/`): dark mode and accent color, links and files, the file chooser
+  (`LinuxPickActivity`, Files in a picking mode), notifications, and keeping the screen on. If a portal backend is
+  installed in Linux (`/usr/share/xdg-desktop-portal/portals/*.portal`), it stays out of the way.
 - **Alerts about Linux programs** (`linux/ProgramAlerts.kt`, a switch in settings › linux):
   `ProgramProblem` decides from a launch's exit code and output whether it crashed, and
   `wayland/HungWindows.kt` pings the windows on screen every 5 s (`xdg_wm_base.ping`, or `_NET_WM_PING` for X11

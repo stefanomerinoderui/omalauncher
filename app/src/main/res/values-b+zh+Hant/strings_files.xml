@@ -94,6 +94,13 @@
     <string name="prompt_speech_network">語音辨識需要網路連線</string>
     <string name="files_needs_x86">%1$s 是 x86 程式：請先在設定 › linux 中設定 x86 支援</string>
     <string name="files_starting">正在啟動 %1$s</string>
+    <string name="files_pick_title">選擇檔案</string>
+    <string name="files_pick_open">開啟</string>
+    <string name="files_pick_folder">選擇此資料夾</string>
+    <string name="files_pick_save">儲存到此處</string>
+    <string name="files_replace">取代 %1$s？</string>
+    <string name="files_replace_message">這裡已有同名檔案，其內容將會遺失。</string>
+    <string name="files_replace_confirm">取代</string>
     <string name="files_exists">%1$s 已存在</string>
     <string name="files_invalid_name">名稱無效</string>
     <string name="files_into_itself">不能把資料夾放進它自己裡面</string>

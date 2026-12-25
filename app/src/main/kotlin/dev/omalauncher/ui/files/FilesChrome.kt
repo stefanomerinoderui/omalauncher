@@ -98,7 +98,7 @@ internal fun Breadcrumbs(
 @Composable
 internal fun Places(
     path: String,
-    phoneFolders: List<String>,
+    phoneFolders: List<String>?,
     exists: (String) -> Boolean,
     onNavigate: (String) -> Unit,
 ) {
@@ -118,8 +118,7 @@ internal fun Places(
         }
     val places =
         linux.map { (label, target) -> stringResource(label) to target } +
-            (stringResource(R.string.files_place_phone_folders) to FilesFs.PHONE + "/") +
-            phoneFolders.map { it to FilesFs.PHONE + "/" + it }
+            if (phoneFolders == null) emptyList() else listOf(stringResource(R.string.files_place_phone_folders) to FilesFs.PHONE + "/") + phoneFolders.map { it to FilesFs.PHONE + "/" + it }
     LazyRow(Modifier.bleed(PanelPadding), contentPadding = PaddingValues(horizontal = PanelPadding - 8.dp)) {
         items(places) { (label, target) ->
             BracketAction(label, if (path == target) Palette.accent else Palette.muted) { onNavigate(target) }
@@ -240,7 +239,7 @@ internal fun PasteBar(
 }
 
 @Composable
-private fun BottomBar(
+internal fun BottomBar(
     modifier: Modifier,
     content: @Composable FlowRowScope.() -> Unit,
 ) {

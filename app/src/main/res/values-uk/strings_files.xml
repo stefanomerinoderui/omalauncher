@@ -100,6 +100,13 @@
     <string name="prompt_speech_network">для розпізнавання мовлення потрібен інтернет</string>
     <string name="files_needs_x86">%1$s — програма для x86: спершу налаштуйте підтримку x86 у налаштування › linux</string>
     <string name="files_starting">запускається %1$s</string>
+    <string name="files_pick_title">виберіть файл</string>
+    <string name="files_pick_open">відкрити</string>
+    <string name="files_pick_folder">вибрати цю папку</string>
+    <string name="files_pick_save">зберегти тут</string>
+    <string name="files_replace">замінити %1$s?</string>
+    <string name="files_replace_message">Файл із такою назвою тут уже є. Його вміст буде втрачено.</string>
+    <string name="files_replace_confirm">замінити</string>
     <string name="files_exists">%1$s уже існує</string>
     <string name="files_invalid_name">неприпустима назва</string>
     <string name="files_into_itself">не можна помістити папку в неї саму</string>

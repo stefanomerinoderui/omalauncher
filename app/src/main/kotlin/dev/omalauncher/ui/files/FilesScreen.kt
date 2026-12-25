@@ -1,7 +1,5 @@
 package dev.omalauncher.ui.files
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -46,6 +44,8 @@ import dev.omalauncher.Runtime
 import dev.omalauncher.linux.AppImage
 import dev.omalauncher.linux.appImageOf
 import dev.omalauncher.linux.GuestEntry
+import dev.omalauncher.linux.portal.FilePick
+import dev.omalauncher.linux.portal.PickRequest
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.storage.fileError
 import kotlinx.coroutines.Dispatchers
@@ -70,13 +70,13 @@ import dev.omalauncher.ui.holdsKeys
 import dev.omalauncher.ui.passesKeys
 import dev.omalauncher.ui.settings.rememberAddPhoneFolder
 import dev.omalauncher.ui.takesPassedKeys
-import dev.omalauncher.storage.mimeOf
 
 @Composable
 fun FilesScreen(
     runtime: Runtime,
     startPath: String,
     onExit: () -> Unit,
+    pick: FilePick? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -89,7 +89,8 @@ fun FilesScreen(
     }
     var asked by remember(startPath) { mutableStateOf(fs.normalize(startPath)) }
     // /sdcard's view of a granted folder has only what Linux saved there.
-    val path = FilesFs.viaGrant(asked, phoneFolders.mapNotNull { f -> f.storagePath?.let { it to f.name } }) ?: asked
+    val reachesPhoneFolders = pick == null || pick.request.kind == PickRequest.Kind.FILES
+    val path = asked.takeIf { reachesPhoneFolders }?.let { at -> FilesFs.viaGrant(at, phoneFolders.mapNotNull { f -> f.storagePath?.let { it to f.name } }) } ?: asked
     val history = remember(startPath) { mutableStateListOf<String>() }
     var showHidden by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf<String?>(null) }
@@ -174,18 +175,7 @@ fun FilesScreen(
     }
 
     fun openUri(uri: Uri, name: String, share: Boolean) {
-        val mime = mimeOf(name) ?: "*/*"
-        val intent =
-            if (share) {
-                Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-            } else {
-                Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-            }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try {
-            context.startActivity(Intent.createChooser(intent, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: ActivityNotFoundException) {
-            toast(resources.getString(R.string.files_no_app, name))
-        }
+        if (!context.handOver(uri, name, share)) toast(resources.getString(R.string.files_no_app, name))
     }
 
     fun openWithAndroid(file: File, share: Boolean = false) {
@@ -232,7 +222,37 @@ fun FilesScreen(
         }
     }
 
+    fun choose(paths: List<String>) {
+        scope.launch {
+            val reachable = withContext(Dispatchers.IO) { runCatching { fs.reachable(paths) } }
+            reachable.exceptionOrNull()?.let { return@launch toast(it.message ?: resources.getString(R.string.files_failed)) }
+            pick?.choose(reachable.getOrThrow())
+        }
+    }
+
+    fun saveAs(name: String) {
+        scope.launch {
+            val target = "${path.trimEnd('/')}/$name"
+            val taken = withContext(Dispatchers.IO) { runCatching { fs.host(target).exists() }.getOrDefault(false) }
+            if (taken) dialog = FileDialog.Replace(target) else choose(listOf(target))
+        }
+    }
+
+    fun pickFrom(
+        request: PickRequest,
+        entry: GuestEntry,
+    ) {
+        when {
+            entry.isDir -> navigate(entry.path)
+            request.kind == PickRequest.Kind.SAVE -> dialog = FileDialog.SaveAs(entry.name)
+            request.kind == PickRequest.Kind.FOLDER -> Unit
+            request.multiple -> if (!selected.remove(entry.path)) selected += entry.path
+            else -> choose(listOf(entry.path))
+        }
+    }
+
     fun open(entry: GuestEntry) {
+        if (pick != null) return pickFrom(pick.request, entry)
         if (fs.isPhone(entry.path)) return if (entry.isDir) navigate(fs.resolve(entry.path)) else handOver(entry, share = false)
         if (opening?.isActive == true) return
         opening =
@@ -278,6 +298,7 @@ fun FilesScreen(
             },
             title = {
                 when {
+                    pick != null && q == null -> PanelTitle(pick.request.title.ifEmpty { stringResource(R.string.files_pick_title) })
                     selected.isNotEmpty() -> PanelTitle(stringResource(R.string.files_selected, selected.size))
                     q != null -> PanelSearchField(q, { query = it }, stringResource(R.string.files_filter_hint))
                     else ->
@@ -314,7 +335,7 @@ fun FilesScreen(
             contentWidth = ReadingWidth,
         ) {
             Breadcrumbs(path, onNavigate = ::navigate)
-            Places(path, phoneFolders.map { it.name }, exists = fs::isDir, onNavigate = ::navigate)
+            Places(path, phoneFolders.map { it.name }.takeIf { reachesPhoneFolders }, exists = fs::isDir, onNavigate = ::navigate)
             Spacer(Modifier.height(4.dp))
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -343,13 +364,13 @@ fun FilesScreen(
                                     dates = dates,
                                     selected = entry.path in selected,
                                     onClick = {
-                                        if (selected.isEmpty()) {
+                                        if (selected.isEmpty() || pick != null) {
                                             open(entry)
                                         } else if (!selected.remove(entry.path)) {
                                             selected += entry.path
                                         }
                                     },
-                                    onLongClick = { if (entry.path !in selected && !atPhoneFolders) selected += entry.path },
+                                    onLongClick = { if (pick == null && entry.path !in selected && !atPhoneFolders) selected += entry.path },
                                 )
                             }
                         }
@@ -359,7 +380,17 @@ fun FilesScreen(
 
             val clip = FileClipboard.paths
             val paste = remember { FocusRequester() }
-            if (selected.isNotEmpty()) {
+            if (pick != null) {
+                PickBar(
+                    Modifier.passesKeys(land, rows),
+                    pick.request.kind,
+                    hasSelection = selected.isNotEmpty(),
+                    onCancel = onExit,
+                    onOpen = { choose(selected.toList()) },
+                    onChooseFolder = { choose(listOf(path)) },
+                    onSave = { dialog = FileDialog.SaveAs(pick.request.name) },
+                )
+            } else if (selected.isNotEmpty()) {
                 val single = entries?.firstOrNull { it.path == selected.singleOrNull() }
                 val singleIsText by produceState(false, single?.path) {
                     value = single?.takeIf { !it.isDir && !fs.isPhone(it.path) }?.let { s -> withContext(Dispatchers.IO) { runCatching { isText(s.name, fs.host(s.path)) }.getOrDefault(false) } } == true
@@ -415,6 +446,16 @@ fun FilesScreen(
             TextDialog(stringResource(R.string.files_new_folder), "", stringResource(R.string.files_create), onDismiss = { dialog = null }) { name ->
                 nameIt({ fs.mkdir(path, name) })
             }
+        is FileDialog.SaveAs ->
+            TextDialog(stringResource(R.string.files_pick_save), d.name, stringResource(R.string.files_pick_save), onDismiss = { dialog = null }) { name ->
+                dialog = null
+                saveAs(name)
+            }
+        is FileDialog.Replace ->
+            ConfirmDialog(stringResource(R.string.files_replace, d.path.substringAfterLast('/')), stringResource(R.string.files_replace_message), stringResource(R.string.files_replace_confirm), onDismiss = { dialog = null }) {
+                dialog = null
+                choose(listOf(d.path))
+            }
         is FileDialog.Rename ->
             TextDialog(stringResource(R.string.files_rename), d.entry.name, stringResource(R.string.files_rename), onDismiss = { dialog = null }) { name ->
                 nameIt({ fs.rename(d.entry.path, name) })
@@ -438,6 +479,14 @@ private sealed interface FileDialog {
     data object NewFile : FileDialog
 
     data object NewFolder : FileDialog
+
+    data class SaveAs(
+        val name: String,
+    ) : FileDialog
+
+    data class Replace(
+        val path: String,
+    ) : FileDialog
 
     data class Rename(
         val entry: GuestEntry,

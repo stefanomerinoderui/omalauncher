@@ -98,6 +98,13 @@
     <string name="prompt_speech_network">o reconhecimento de fala precisa de conexão com a rede</string>
     <string name="files_needs_x86">%1$s é um programa x86: configure antes o suporte a x86 em configurações › linux</string>
     <string name="files_starting">iniciando %1$s</string>
+    <string name="files_pick_title">escolha um arquivo</string>
+    <string name="files_pick_open">abrir</string>
+    <string name="files_pick_folder">escolher esta pasta</string>
+    <string name="files_pick_save">salvar aqui</string>
+    <string name="files_replace">substituir %1$s?</string>
+    <string name="files_replace_message">Já existe um arquivo com este nome aqui. O conteúdo dele será perdido.</string>
+    <string name="files_replace_confirm">substituir</string>
     <string name="files_exists">%1$s já existe</string>
     <string name="files_invalid_name">nome inválido</string>
     <string name="files_into_itself">não é possível colocar uma pasta dentro dela mesma</string>
