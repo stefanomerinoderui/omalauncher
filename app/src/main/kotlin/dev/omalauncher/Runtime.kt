@@ -49,6 +49,7 @@ import dev.omalauncher.linux.MissingApps
 import dev.omalauncher.linux.OpenBridge
 import dev.omalauncher.linux.OpenCommand
 import dev.omalauncher.linux.PhoneBridge
+import dev.omalauncher.linux.PhoneHeat
 import dev.omalauncher.linux.ScreenCommands
 import dev.omalauncher.system.ScreenApps
 import dev.omalauncher.linux.ComputerLink
@@ -164,6 +165,7 @@ class Runtime(
     val usage = AppUsage(context)
     val themes = ThemeStore(context, proot, style, isLinux = { linux }, onConfigChanged = ::syncGuest)
     val audio = AudioBridge(proot)
+    private val phoneHeat = PhoneHeat(context, proot.runtimeDir)
     private val sessionBus = SessionBus(proot)
     private val xwayland = XwaylandSession(proot, server)
     private val openBridge =
@@ -537,6 +539,7 @@ class Runtime(
             withContext(Dispatchers.IO) {
                 server.start()
                 proot.procShim.start()
+                phoneHeat.start()
                 openBridge.start()
                 phoneBridge.start()
                 dns.start()
