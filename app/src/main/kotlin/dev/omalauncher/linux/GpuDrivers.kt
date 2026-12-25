@@ -38,11 +38,10 @@ internal data class GpuDriver(
      * How OpenGL finds this GPU: zink, through the patched libEGL under
      * /usr/local/omalauncher-mesa. Stock Mesa clears Zink when Wayland DRM
      * init fails, then the shm buffer stays black; that happens on every GPU
-     * here, Mali included. The override keeps Zink set. The two paths select
-     * the patched libEGL and its matching zink, not Arch's.
+     * here, Mali included. The two paths select the patched libEGL and its
+     * matching zink, not Arch's.
      */
     val openGlEnv: List<String> = listOf(
-        "MESA_LOADER_DRIVER_OVERRIDE=zink",
         "GALLIUM_DRIVER=zink",
         "LIBGL_DRIVERS_PATH=/usr/local/omalauncher-mesa/lib/dri",
         "__EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
@@ -57,6 +56,7 @@ internal data class GpuDriver(
             "MESA_DISK_CACHE_SINGLE_FILE=1",
             "MESA_SHADER_CACHE_MAX_SIZE=2G",
             "OMALAUNCHER_VK_WSI=1",
+            "XDG_DATA_DIRS=/usr/local/share:/usr/share:${GpuDrivers.WSI_LAYER_DATA}",
         ) + openGlEnv
 
     val librarySha256: String
@@ -115,7 +115,7 @@ internal object GpuDrivers {
     }
 
     /**
-     * Patched Mesa 26.2.4 (scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patch and 0002-zink-acquire-swapchain-resolve-before-use.patch).
+     * Patched Mesa 26.2.4 (scripts/mesa/0001 to 0003).
      * The tar is staged into the guest from the APK before [installScript] runs.
      * Not on the default linker path, so software mode keeps Arch's Mesa.
      */
@@ -123,10 +123,12 @@ internal object GpuDrivers {
     const val MESA_ZINK_LIB = "/usr/local/omalauncher-mesa/lib/libEGL_mesa.so"
     const val MESA_EGL_JSON = "/usr/local/share/glvnd/egl_vendor.d/50_mesa.json"
     const val WSI_LAYER_LIB = "/usr/local/omalauncher-mesa/lib/libVkLayer_omalauncher_wsi.so"
-    const val WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
-    const val MESA_ZINK_TAR_SHA256 = "d3c3020d44bc99d6667758952c1736a931703bc03d6d594e30b8a3a293d342b7"
+    const val WSI_LAYER_DATA = "/usr/local/omalauncher-mesa/share"
+    const val WSI_LAYER_JSON = "$WSI_LAYER_DATA/vulkan/implicit_layer.d/omalauncher_wsi.json"
+    const val LEGACY_WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
+    const val MESA_ZINK_TAR_SHA256 = "c92a02a3f5b16d3b460bf592ff57f087b21966aa13672c2e0ff311457ade410d"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
-    const val MESA_ZINK_LIB_SHA256 = "0524563c03821718fe697437ed875ae2d5f32f60f90eaed796e8bda645c5a21b"
+    const val MESA_ZINK_LIB_SHA256 = "20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"
     /**
      * The archive's sha256, written after a good extract. Zink lives in
      * libgallium, so a rebuilt bundle can keep the same libEGL; this changes anyway.
@@ -208,7 +210,7 @@ internal object GpuDrivers {
                 """"description":"Omalauncher zero-copy swapchains","enable_environment":{"OMALAUNCHER_VK_WSI":"1"},""" +
                 """"disable_environment":{"OMALAUNCHER_VK_WSI_DISABLE":"1"}}}"""
         val json = shellQuote(WSI_LAYER_JSON)
-        return "if [ -f ${shellQuote(WSI_LAYER_LIB)} ]; then mkdir -p ${shellQuote(WSI_LAYER_JSON.substringBeforeLast('/'))} && " +
+        return "rm -f ${shellQuote(LEGACY_WSI_LAYER_JSON)} && if [ -f ${shellQuote(WSI_LAYER_LIB)} ]; then mkdir -p ${shellQuote(WSI_LAYER_JSON.substringBeforeLast('/'))} && " +
             "printf '%s\\n' ${shellQuote(manifest)} > $json; else rm -f $json; fi"
     }
 

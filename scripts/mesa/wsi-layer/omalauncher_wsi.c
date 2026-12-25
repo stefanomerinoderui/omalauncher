@@ -5,6 +5,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -21,7 +22,7 @@
 #define MAX_SURFACES 64
 #define WSI_MAGIC 0x49535741u
 
-enum { OP_CREATE = 1, OP_PRESENT = 2, OP_RELEASE = 3 };
+enum { OP_CREATE = 1, OP_PRESENT = 2, OP_RELEASE = 3, OP_SHOWN = 4 };
 
 struct message {
     uint32_t magic, op, a, b, c, d, e, f;
@@ -62,7 +63,16 @@ struct message {
 
 #define MEMBER(name) PFN_vk##name name;
 
-typedef VkResult(VKAPI_PTR *wait_for_present2_function)(VkDevice, VkSwapchainKHR, const void *);
+#define PRESENT_ID_2 ((VkStructureType) 1000479001)
+
+struct present_wait2 {
+    VkStructureType type;
+    const void *next;
+    uint64_t id;
+    uint64_t timeout;
+};
+
+typedef VkResult(VKAPI_PTR *wait_for_present2_function)(VkDevice, VkSwapchainKHR, const struct present_wait2 *);
 
 struct instance {
     void *key;
@@ -102,9 +112,14 @@ struct swapchain {
     struct wl_surface *surface;
     int socket;
     int mailbox;
+    int tells_shown;
+    uint64_t shown_id;
     uint32_t count;
     struct image images[MAX_IMAGES];
+    int reading;
+    int closed;
     pthread_mutex_t lock;
+    pthread_cond_t changed;
 };
 
 static struct instance instances[MAX_TABLES];
@@ -153,27 +168,26 @@ static const char *const needed[] = {
 };
 #define NEEDED (sizeof needed / sizeof needed[0])
 
-static int supported(struct instance *in, VkPhysicalDevice physical) {
+static const char *missing(struct instance *in, VkPhysicalDevice physical) {
     VkPhysicalDeviceProperties properties;
     in->GetPhysicalDeviceProperties(physical, &properties);
-    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) return 0;
+    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) return "a GPU";
     uint32_t count = 0;
     in->EnumerateDeviceExtensionProperties(physical, NULL, &count, NULL);
     VkExtensionProperties *all = calloc(count, sizeof *all);
-    if (!all) return 0;
+    if (!all) return "memory";
     in->EnumerateDeviceExtensionProperties(physical, NULL, &count, all);
-    size_t found = 0;
-    for (size_t n = 0; n < NEEDED; n++) {
-        for (uint32_t i = 0; i < count; i++) {
-            if (strcmp(all[i].extensionName, needed[n]) == 0) {
-                found++;
-                break;
-            }
-        }
+    const char *absent = NULL;
+    for (size_t n = 0; n < NEEDED && !absent; n++) {
+        uint32_t i = 0;
+        while (i < count && strcmp(all[i].extensionName, needed[n]) != 0) i++;
+        if (i == count) absent = needed[n];
     }
     free(all);
-    return found == NEEDED;
+    return absent;
 }
+
+static int supported(struct instance *in, VkPhysicalDevice physical) { return missing(in, physical) == NULL; }
 
 static VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo *info, const VkAllocationCallbacks *allocator,
                                                       VkInstance *instance) {
@@ -402,6 +416,7 @@ static void free_swapchain(struct device *d, VkDevice device, struct swapchain *
         if (image->release_fd >= 0) close(image->release_fd);
     }
     if (s->socket >= 0) close(s->socket);
+    pthread_cond_destroy(&s->changed);
     pthread_mutex_destroy(&s->lock);
     free(s);
 }
@@ -490,6 +505,11 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
     struct swapchain *s = calloc(1, sizeof *s);
     if (!s) return VK_ERROR_OUT_OF_HOST_MEMORY;
     pthread_mutex_init(&s->lock, NULL);
+    pthread_condattr_t clock;
+    pthread_condattr_init(&clock);
+    pthread_condattr_setclock(&clock, CLOCK_MONOTONIC);
+    pthread_cond_init(&s->changed, &clock);
+    pthread_condattr_destroy(&clock);
     for (int i = 0; i < MAX_IMAGES; i++) s->images[i].release_fd = -1;
     s->display = surface->display;
     s->surface = surface->surface;
@@ -505,6 +525,7 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
     if (s->socket >= 0 && send_message(s->socket, create, -1)) received = receive_message(s->socket, &reply, fds, MAX_IMAGES);
     VkResult result = received > 0 && (uint32_t) received == reply.a ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
     s->count = result == VK_SUCCESS ? (uint32_t) received : 0;
+    s->tells_shown = reply.c != 0;
     for (uint32_t i = 0; i < s->count && result == VK_SUCCESS; i++) {
         result = import_image(d, device, info, &s->images[i], fds[i], reply.b);
     }
@@ -517,15 +538,30 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
     return VK_SUCCESS;
 }
 
+static const char *refused(struct device *d, const VkSwapchainCreateInfoKHR *info) {
+    static __thread char reason[VK_MAX_EXTENSION_NAME_SIZE + 32];
+    if (!showable(info->imageFormat)) {
+        snprintf(reason, sizeof reason, "image format %d", info->imageFormat);
+        return reason;
+    }
+    if (d->ours) return NULL;
+    struct instance *in = instance_of(d->physical);
+    const char *absent = in ? missing(in, d->physical) : NULL;
+    snprintf(reason, sizeof reason, "the driver lacks %s", absent ? absent : VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    return reason;
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL create_swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
                                                        const VkAllocationCallbacks *allocator, VkSwapchainKHR *swapchain) {
     struct device *d = device_of(device);
     struct surface *surface = surface_of(info->surface);
     VkSwapchainCreateInfoKHR changed = *info;
     if (ours(info->oldSwapchain)) changed.oldSwapchain = VK_NULL_HANDLE;
-    if (d->ours && surface && showable(info->imageFormat)) {
+    if (surface) {
         struct swapchain *s;
-        if (open_swapchain(d, device, info, surface, &s) == VK_SUCCESS) {
+        const char *refusal = refused(d, info);
+        VkResult result = refusal ? VK_ERROR_INITIALIZATION_FAILED : open_swapchain(d, device, info, surface, &s);
+        if (result == VK_SUCCESS) {
             pthread_mutex_lock(&lock);
             s->next = swapchains;
             swapchains = s;
@@ -533,6 +569,9 @@ static VKAPI_ATTR VkResult VKAPI_CALL create_swapchain(VkDevice device, const Vk
             *swapchain = (VkSwapchainKHR) (uintptr_t) s;
             return VK_SUCCESS;
         }
+        if (!refusal) refusal = "the launcher gave no images it can use";
+        fprintf(stderr, "omalauncher: %ux%u swapchain, present mode %d, without the launcher's vsync: %s\n", info->imageExtent.width,
+                info->imageExtent.height, info->presentMode, refusal);
     }
     return d->CreateSwapchainKHR(device, &changed, allocator, swapchain);
 }
@@ -571,9 +610,62 @@ static uint64_t now_ns(void) {
     return (uint64_t) t.tv_sec * 1000000000ull + (uint64_t) t.tv_nsec;
 }
 
+static void handle(struct swapchain *s, const struct message *m, int fd) {
+    if (m->op == OP_RELEASE && m->a < s->count) {
+        struct image *image = &s->images[m->a];
+        if (image->release_fd >= 0) close(image->release_fd);
+        image->release_fd = fd;
+        image->busy = 0;
+        return;
+    }
+    if (m->op == OP_SHOWN) {
+        uint64_t id = (uint64_t) m->b << 32 | m->a;
+        if (id > s->shown_id) s->shown_id = id;
+    }
+    if (fd >= 0) close(fd);
+}
+
+static VkResult next_message(struct swapchain *s, uint64_t deadline) {
+    if (s->closed) return VK_ERROR_OUT_OF_DATE_KHR;
+    uint64_t now = now_ns();
+    if (s->reading) {
+        if (deadline == UINT64_MAX) {
+            pthread_cond_wait(&s->changed, &s->lock);
+            return VK_SUCCESS;
+        }
+        struct timespec until = {(time_t) (deadline / 1000000000ull), (long) (deadline % 1000000000ull)};
+        return pthread_cond_timedwait(&s->changed, &s->lock, &until) == ETIMEDOUT ? VK_TIMEOUT : VK_SUCCESS;
+    }
+    int wait = -1;
+    if (deadline != UINT64_MAX) {
+        uint64_t left = deadline > now ? (deadline - now + 999999) / 1000000 : 0;
+        wait = left > INT32_MAX ? INT32_MAX : (int) left;
+    }
+    s->reading = 1;
+    pthread_mutex_unlock(&s->lock);
+    struct pollfd in = {s->socket, POLLIN, 0};
+    int ready = poll(&in, 1, wait);
+    int interrupted = ready < 0 && errno == EINTR;
+    struct message m;
+    int fd = -1;
+    int got = ready > 0 ? receive_message(s->socket, &m, &fd, 1) : -1;
+    pthread_mutex_lock(&s->lock);
+    s->reading = 0;
+    if (got >= 0) handle(s, &m, fd);
+    else if (ready != 0 && !interrupted) s->closed = 1;
+    pthread_cond_broadcast(&s->changed);
+    if (s->closed) return VK_ERROR_OUT_OF_DATE_KHR;
+    return ready == 0 ? VK_TIMEOUT : VK_SUCCESS;
+}
+
+static uint64_t deadline_after(uint64_t timeout) {
+    uint64_t now = now_ns();
+    return timeout > UINT64_MAX - now ? UINT64_MAX : now + timeout;
+}
+
 static VkResult acquire(struct device *d, VkDevice device, struct swapchain *s, uint64_t timeout, VkSemaphore semaphore, VkFence fence,
                         uint32_t *index) {
-    uint64_t start = now_ns();
+    uint64_t deadline = deadline_after(timeout);
     int release_fd = -1;
     pthread_mutex_lock(&s->lock);
     for (;;) {
@@ -586,33 +678,10 @@ static VkResult acquire(struct device *d, VkDevice device, struct swapchain *s, 
             *index = i;
             break;
         }
-        uint64_t spent = now_ns() - start;
-        int wait = -1;
-        if (timeout != UINT64_MAX) {
-            uint64_t left = spent < timeout ? (timeout - spent) / 1000000 : 0;
-            wait = left > INT32_MAX ? INT32_MAX : (int) left;
-        }
-        struct pollfd in = {s->socket, POLLIN, 0};
-        int ready = poll(&in, 1, wait);
-        if (ready == 0) {
+        VkResult waited = next_message(s, deadline);
+        if (waited != VK_SUCCESS) {
             pthread_mutex_unlock(&s->lock);
-            return timeout ? VK_TIMEOUT : VK_NOT_READY;
-        }
-        struct message m;
-        int fd = -1;
-        int got = ready > 0 ? receive_message(s->socket, &m, &fd, 1) : -1;
-        if (got < 0) {
-            if (ready < 0 && errno == EINTR) continue;
-            pthread_mutex_unlock(&s->lock);
-            return VK_ERROR_OUT_OF_DATE_KHR;
-        }
-        if (m.op == OP_RELEASE && m.a < s->count) {
-            struct image *image = &s->images[m.a];
-            if (image->release_fd >= 0) close(image->release_fd);
-            image->release_fd = got ? fd : -1;
-            image->busy = 0;
-        } else if (got) {
-            close(fd);
+            return waited == VK_TIMEOUT && !timeout ? VK_NOT_READY : waited;
         }
     }
     pthread_mutex_unlock(&s->lock);
@@ -661,8 +730,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL acquire_next_image2(VkDevice device, const
     return acquire(d, device, s, info->timeout, info->semaphore, info->fence, index);
 }
 
-static VkResult present_one(struct device *d, VkQueue queue, struct swapchain *s, uint32_t index, uint32_t wait_count,
-                            const VkSemaphore *waits) {
+static VkResult present_one(struct device *d, VkQueue queue, struct swapchain *s, uint32_t index, uint64_t id,
+                            uint32_t wait_count, const VkSemaphore *waits) {
     struct image *image = &s->images[index];
     VkPipelineStageFlags *stages = calloc(wait_count ? wait_count : 1, sizeof *stages);
     if (!stages) return VK_ERROR_OUT_OF_HOST_MEMORY;
@@ -684,7 +753,7 @@ static VkResult present_one(struct device *d, VkQueue queue, struct swapchain *s
     int fd = -1;
     result = d->GetFenceFdKHR(d->handle, &get, &fd);
     if (result != VK_SUCCESS) return result;
-    struct message present = {WSI_MAGIC, OP_PRESENT, index, 0, 0, 0, 0, 0};
+    struct message present = {WSI_MAGIC, OP_PRESENT, index, (uint32_t) id, (uint32_t) (id >> 32), 0, 0, 0};
     int sent = send_message(s->socket, present, fd);
     if (fd >= 0) close(fd);
     if (!sent) return VK_ERROR_OUT_OF_DATE_KHR;
@@ -699,6 +768,12 @@ static const void *chained(const void *next, VkStructureType type) {
     return p;
 }
 
+static uint64_t present_id(const VkPresentInfoKHR *info, uint32_t swapchain) {
+    const VkPresentIdKHR *ids = chained(info->pNext, VK_STRUCTURE_TYPE_PRESENT_ID_KHR);
+    if (!ids) ids = chained(info->pNext, PRESENT_ID_2);
+    return ids && ids->pPresentIds && swapchain < ids->swapchainCount ? ids->pPresentIds[swapchain] : 0;
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL queue_present(VkQueue queue, const VkPresentInfoKHR *info) {
     struct device *d = device_of(queue);
     uint32_t mine = 0;
@@ -711,7 +786,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL queue_present(VkQueue queue, const VkPrese
         struct swapchain *s = ours(info->pSwapchains[i]);
         VkResult result;
         if (s) {
-            result = present_one(d, queue, s, info->pImageIndices[i], waits, info->pWaitSemaphores);
+            result = present_one(d, queue, s, info->pImageIndices[i], present_id(info, i), waits, info->pWaitSemaphores);
             if (fences && fences->pFences[i]) d->QueueSubmit(queue, 0, NULL, fences->pFences[i]);
         } else {
             VkSwapchainPresentFenceInfoEXT fence = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT, .swapchainCount = 1};
@@ -734,14 +809,24 @@ static VKAPI_ATTR VkResult VKAPI_CALL queue_present(VkQueue queue, const VkPrese
     return worst;
 }
 
-static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present(VkDevice device, VkSwapchainKHR swapchain, uint64_t id, uint64_t timeout) {
-    if (ours(swapchain)) return VK_SUCCESS;
-    return device_of(device)->WaitForPresentKHR(device, swapchain, id, timeout);
+static VkResult wait_shown(struct swapchain *s, uint64_t id, uint64_t timeout) {
+    uint64_t deadline = deadline_after(timeout);
+    VkResult result = VK_SUCCESS;
+    pthread_mutex_lock(&s->lock);
+    while (s->tells_shown && s->shown_id < id && result == VK_SUCCESS) result = next_message(s, deadline);
+    if (s->shown_id >= id) result = VK_SUCCESS;
+    pthread_mutex_unlock(&s->lock);
+    return result;
 }
 
-static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present2(VkDevice device, VkSwapchainKHR swapchain, const void *info) {
-    if (ours(swapchain)) return VK_SUCCESS;
-    return device_of(device)->WaitForPresent2(device, swapchain, info);
+static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present(VkDevice device, VkSwapchainKHR swapchain, uint64_t id, uint64_t timeout) {
+    struct swapchain *s = ours(swapchain);
+    return s ? wait_shown(s, id, timeout) : device_of(device)->WaitForPresentKHR(device, swapchain, id, timeout);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL wait_for_present2(VkDevice device, VkSwapchainKHR swapchain, const struct present_wait2 *info) {
+    struct swapchain *s = ours(swapchain);
+    return s ? wait_shown(s, info->id, info->timeout) : device_of(device)->WaitForPresent2(device, swapchain, info);
 }
 
 static VKAPI_ATTR VkResult VKAPI_CALL release_images(VkDevice device, const VkReleaseSwapchainImagesInfoEXT *info) {

@@ -64,6 +64,8 @@ object Native {
 
     @JvmStatic external fun wsiRelease(swapchain: Long, index: Int, fence: Int)
 
+    @JvmStatic external fun wsiShown(swapchain: Long, id: Long)
+
     @JvmStatic external fun wsiFree(swapchain: Long)
 
     @JvmStatic external fun windowPresent(

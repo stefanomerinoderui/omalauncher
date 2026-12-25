@@ -239,12 +239,14 @@ under `/usr/local`, and both ICD manifests live under
 `/usr/local/share/vulkan/icd.d`, which pacman does not own. A download that
 fails deletes its temp files on the way out. Turning one on also installs
 Mesa and the Vulkan loader with pacman. OpenGL is zink. On both Adreno and Mali the guest
-uses a patched Mesa 26.2.4 (`scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patch`, and
-`0002-zink-acquire-swapchain-resolve-before-use.patch` for zink acquiring a swapchain image it hasn't):
+uses a patched Mesa 26.2.4 (`scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patch`,
+`0002-zink-acquire-swapchain-resolve-before-use.patch` for zink acquiring a swapchain image it hasn't, and
+`0003-egl-default-to-zink.patch`):
 the compositor only offers `wl_shm`, stock Mesa clears zink after the Wayland
 DRM path fails, and the shm buffer stays black while frames still count.
-`MESA_LOADER_DRIVER_OVERRIDE=zink` keeps zink set so kopper presents through
-Vulkan WSI. The patched libraries live under `/usr/local/omalauncher-mesa`,
+The patched EGL takes zink by itself and keeps it, so kopper presents through
+Vulkan WSI. `MESA_LOADER_DRIVER_OVERRIDE=zink` must stay unset: with it GLX insists on DRI3, which
+Xwayland here doesn't have, and X11 programs find no visual. The patched libraries live under `/usr/local/omalauncher-mesa`,
 off the default linker path. Frames still arrive as wl_shm buffers
 (`MESA_VK_WSI_DEBUG=sw`), so the compositor is the same either way.
 
@@ -254,7 +256,11 @@ and hands frames and `SYNC_FD` fences over `$XDG_RUNTIME_DIR/omalauncher-wsi`
 (`wayland/Wsi.kt`). The topmost layer of an opaque window is shown on its own
 `ASurfaceControl` plane; otherwise the renderer copies it. The Mesa script puts
 the layer's manifest in place only when the bundle contains the library, and
-software mode disables it. `OMALAUNCHER_VK_WSI_DISABLE=1` turns it off for one app.
+software mode disables it. `OMALAUNCHER_VK_WSI_DISABLE=1` turns it off for one app. Its folder comes last in
+`XDG_DATA_DIRS`, so overlays such as MangoHud sit above it and see the swapchain calls, which it answers itself.
+Where it can't be used the driver presents without the launcher's pacing, and the program's stderr says why
+(`without the launcher's vsync`); `adb logcat -s wsi` lists the swapchains that use it. A program that waits for a
+present (`VK_KHR_present_wait`) hears from the launcher when that frame was drawn.
 `scripts/latency/measure.py` measures click-to-screen latency and dropped frames
 on a device, with and without the layer.
 

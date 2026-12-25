@@ -254,7 +254,8 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
 
 #define WSI_MAGIC 0x49535741u
 #define WSI_IMAGES 4
-enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3 };
+enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4 };
+#define WSI_TELLS_SHOWN 1u
 
 typedef struct {
     uint32_t magic, op, a, b, c, d, e, f;
@@ -401,7 +402,7 @@ JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint wid
         s->buffers[s->count++] = buffer;
     }
     int ok = wanted > 0 && s->count == wanted;
-    wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_CREATE, ok ? (uint32_t) s->count : 0, stride}, fds, ok ? s->count : 0);
+    wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_CREATE, ok ? (uint32_t) s->count : 0, stride, WSI_TELLS_SHOWN}, fds, ok ? s->count : 0);
     for (int i = 0; i < s->count; i++) close(fds[i]);
     if (ok) return (jlong) (intptr_t) s;
     for (int i = 0; i < s->count; i++) AHardwareBuffer_release(s->buffers[i]);
@@ -411,6 +412,10 @@ JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint wid
 
 JNIEXPORT void JNICALL FN(wsiRelease)(JNIEnv *env, jclass cls, jlong swapchain, jint index, jint fence) {
     swapchain_release((Swapchain *) (intptr_t) swapchain, index, fence);
+}
+
+JNIEXPORT void JNICALL FN(wsiShown)(JNIEnv *env, jclass cls, jlong swapchain, jlong id) {
+    wsi_send(((Swapchain *) (intptr_t) swapchain)->socket, (WsiMessage) {WSI_MAGIC, WSI_SHOWN, (uint32_t) id, (uint32_t) ((uint64_t) id >> 32)}, NULL, 0);
 }
 
 JNIEXPORT void JNICALL FN(wsiFree)(JNIEnv *env, jclass cls, jlong swapchain) {

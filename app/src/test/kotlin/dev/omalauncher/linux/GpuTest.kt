@@ -50,6 +50,15 @@ class GpuTest {
         assertTrue(GpuDrivers.mesaZinkScript().contains(GpuDrivers.WSI_LAYER_JSON))
     }
 
+    @Test fun overlaysComeBeforeTheSwapchainLayer() {
+        for (kind in GpuKind.entries) {
+            val dirs = GpuDrivers.of(kind).env.single { it.startsWith("XDG_DATA_DIRS=") }.substringAfter('=').split(':')
+            assertEquals(listOf("/usr/local/share", "/usr/share"), dirs.dropLast(1))
+            assertTrue(GpuDrivers.WSI_LAYER_JSON.startsWith(dirs.last() + "/vulkan/implicit_layer.d/"))
+        }
+        assertTrue("rm -f '${GpuDrivers.LEGACY_WSI_LAYER_JSON}'" in GpuDrivers.mesaZinkScript())
+    }
+
     @Test fun softwareEnvNamesOnlyLavapipe() {
         val icds = listOf(GpuDrivers.of(GpuKind.MALI).icdPath, GpuDrivers.of(GpuKind.TURNIP).icdPath)
         assertEquals(
@@ -104,8 +113,7 @@ class GpuTest {
         assertTrue(probe.contains("export MESA_VK_WSI_DEBUG='sw';"))
         assertTrue(probe.contains("export GALLIUM_DRIVER='zink';"))
         assertTrue(driver.env.any { it == "GALLIUM_DRIVER=zink" })
-        // Stock Mesa drops zink on the shm path and shows black windows.
-        assertTrue(probe.contains("export MESA_LOADER_DRIVER_OVERRIDE='zink';"))
+        assertFalse("MESA_LOADER_DRIVER_OVERRIDE" in probe)
         assertTrue(probe.contains("export __EGL_VENDOR_LIBRARY_FILENAMES='/usr/local/share/glvnd/egl_vendor.d/50_mesa.json';"))
         assertTrue(script.contains("tar -xJf '/usr/local/share/omalauncher/mesa-zink.tar.xz' -C / &&"))
     }
@@ -175,18 +183,18 @@ class GpuTest {
         assertTrue(probe.contains("export VK_ICD_FILENAMES='/usr/local/share/vulkan/icd.d/freedreno_icd.aarch64.json';"))
         assertTrue(probe.contains("export VK_DRIVER_FILES='/usr/local/share/vulkan/icd.d/freedreno_icd.aarch64.json';"))
         assertTrue(probe.contains("unset LIBGL_ALWAYS_SOFTWARE VK_ICD_FILENAMES VK_DRIVER_FILES"))
-        assertTrue(probe.contains("export MESA_LOADER_DRIVER_OVERRIDE='zink';"))
+        assertFalse("MESA_LOADER_DRIVER_OVERRIDE" in probe)
         assertTrue(probe.contains("export GALLIUM_DRIVER='zink';"))
         assertTrue(probe.contains("export LIBGL_DRIVERS_PATH='/usr/local/omalauncher-mesa/lib/dri';"))
         assertTrue(probe.contains("export __EGL_VENDOR_LIBRARY_FILENAMES='/usr/local/share/glvnd/egl_vendor.d/50_mesa.json';"))
         val extractAt = script.indexOf("tar -xJf '/usr/local/share/omalauncher/mesa-zink.tar.xz' -C / &&")
-        val tarHashAt = script.indexOf("d3c3020d44bc99d6667758952c1736a931703bc03d6d594e30b8a3a293d342b7")
+        val tarHashAt = script.indexOf("c92a02a3f5b16d3b460bf592ff57f087b21966aa13672c2e0ff311457ade410d")
         assertTrue(tarHashAt >= 0 && extractAt > tarHashAt)
         assertFalse(script.contains("--absolute-names"))
         assertTrue(script.contains("! grep -Ev '^usr/local/omalauncher-mesa/'"))
         assertTrue(script.contains("/usr/local/omalauncher-mesa/lib/libEGL_mesa.so"))
-        assertTrue(script.contains("0524563c03821718fe697437ed875ae2d5f32f60f90eaed796e8bda645c5a21b"))
-        assertTrue(script.contains("{ grep -qx 'd3c3020d44bc99d6667758952c1736a931703bc03d6d594e30b8a3a293d342b7' '/usr/local/omalauncher-mesa/bundle.sha256'"))
+        assertTrue(script.contains("20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"))
+        assertTrue(script.contains("{ grep -qx 'c92a02a3f5b16d3b460bf592ff57f087b21966aa13672c2e0ff311457ade410d' '/usr/local/omalauncher-mesa/bundle.sha256'"))
         assertTrue(script.indexOf("> '/usr/local/omalauncher-mesa/bundle.sha256'") > extractAt)
         assertEquals("Adreno", driver.label)
     }
