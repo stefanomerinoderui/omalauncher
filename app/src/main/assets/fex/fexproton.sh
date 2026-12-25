@@ -157,6 +157,14 @@ wineserver_runs() {
   [ -x "$1/files/bin/wineserver" ] && "$1/files/bin/wineserver" -k0 2>/dev/null
 }
 
+create_prefix() {
+  proton_dir=$1
+  [ ! -e "$WINEPREFIX/creation_sync_guard" ] || return 0
+  ! wineserver_runs "$proton_dir" || return 0
+  python3 "$(proton_script "$proton_dir")" getcompatpath / </dev/null >/dev/null 2>&1 || return 1
+  [ ! -x "$proton_dir/files/bin/wineserver" ] || "$proton_dir/files/bin/wineserver" -w || true
+}
+
 set_services_pipe_timeout() {
   proton_dir=$1
   registry="$WINEPREFIX/system.reg"
@@ -303,6 +311,7 @@ ensure_desktop() {
       done
     fi
   fi
+  create_prefix "$proton_dir" || echo "[$(date +%T)] Proton couldn't create $WINEPREFIX" >> "$log"
   set_services_pipe_timeout "$proton_dir"
   echo "$mode" > "$modefile"
   if ! explorer_pid "$prefix" >/dev/null; then
@@ -648,8 +657,7 @@ cmd_rockstar() {
   done
   proton_dir=$(find_proton) || { echo "fexproton: Proton isn't installed: fexproton install" >&2; exit 1; }
   setup_env "$(resolve_prefix "$prefix_arg")" 0
-  mkdir -p "$WINEPREFIX"
-  [ -f "$WINEPREFIX/system.reg" ] || : > "$WINEPREFIX/system.reg"
+  create_prefix "$proton_dir" || { echo "fexproton: Proton couldn't create $WINEPREFIX" >&2; exit 1; }
   set_services_pipe_timeout "$proton_dir"
   build_epic_parent
 }
