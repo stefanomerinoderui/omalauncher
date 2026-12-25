@@ -76,6 +76,16 @@ class Client(
         server.windowManager.clientUnitsChanged(this)
     }
 
+    private var room: Size? = null
+
+    val output: OutputInfo get() = room?.let(server.output::holding) ?: server.output
+
+    fun makeRoom(needed: Size) {
+        val before = output
+        room = needed
+        if (output != before) all(OutputResource::class.java).forEach { it.sendState() }
+    }
+
     var cursorRole: CursorRole? = null
         private set
 
