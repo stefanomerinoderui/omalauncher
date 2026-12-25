@@ -274,6 +274,10 @@ class XdgToplevel(
         if (configuredWidth >= 0) configure(configuredWidth, configuredHeight, configuredActive)
     }
 
+    fun repeatConfigure() {
+        if (configuredWidth >= 0) configure(configuredWidth, configuredHeight, configuredActive, force = true)
+    }
+
     fun configure(
         width: Int,
         height: Int,

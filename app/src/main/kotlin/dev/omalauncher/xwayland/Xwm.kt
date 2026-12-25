@@ -67,7 +67,7 @@ class Xwm(
         var wmClass = ""
         var canDelete = false
         var canPing = false
-        var fixedSize = false
+        var fixedSize: Size? = null
 
         override fun configure(
             width: Int,
@@ -77,11 +77,8 @@ class Xwm(
         ) {
             if (active) lastActive = this
             runCatching {
-                if (fixedSize && !fullscreen) {
-                    connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y, 0, 0))
-                } else {
-                    connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, width, height))
-                }
+                val size = fixedSize.takeUnless { fullscreen } ?: Size(width, height)
+                connection.send(xConfigureWindow(id, XConfigure.X or XConfigure.Y or XConfigure.WIDTH or XConfigure.HEIGHT, 0, 0, size.width, size.height))
                 val state = if (fullscreen) byteArrayOf(atoms.netFullscreen.toByte(), (atoms.netFullscreen shr 8).toByte(), (atoms.netFullscreen shr 16).toByte(), (atoms.netFullscreen shr 24).toByte()) else ByteArray(0)
                 connection.send(xChangeProperty(id, atoms.netState, ATOM_ATOM, 32, state))
             }.onFailure { Log.w(TAG, "configure $id failed", it) }
@@ -247,15 +244,17 @@ class Xwm(
         val wmClass = connection.property(window.id, atoms.wmClass, PROPERTY_SIZE)?.text()?.split('\u0000')?.filter { it.isNotEmpty() }?.lastOrNull().orEmpty()
         val protocols = connection.property(window.id, atoms.protocols, PROPERTY_SIZE)
         val transientFor = connection.property(window.id, ATOM_WM_TRANSIENT_FOR)?.takeIf { it.count > 0 }?.u32(0) ?: 0
-        val fixedSize = connection.property(window.id, ATOM_WM_NORMAL_HINTS)?.let(::hasFixedSize) ?: false
+        val fixedSize = connection.property(window.id, ATOM_WM_NORMAL_HINTS)?.let(::fixedSizeOf)
         synchronized(server) {
             window.transientFor = transientFor
+            val sizeChanged = window.fixedSize != fixedSize
             window.fixedSize = fixedSize
             window.title = title
             window.wmClass = wmClass
             window.canDelete = protocols?.contains(atoms.deleteWindow) == true
             window.canPing = protocols?.contains(atoms.ping) == true
             window.toplevel?.describe(title, wmClass)
+            if (sizeChanged) window.toplevel?.repeatConfigure()
         }
     }
 
@@ -320,12 +319,17 @@ class Xwm(
 private const val HINT_MIN_SIZE = 0x10
 private const val HINT_MAX_SIZE = 0x20
 
-internal fun hasFixedSize(hints: XProperty): Boolean {
-    if (hints.format != 32 || hints.count < 9) return false
+internal data class Size(
+    val width: Int,
+    val height: Int,
+)
+
+internal fun fixedSizeOf(hints: XProperty): Size? {
+    if (hints.format != 32 || hints.count < 9) return null
     val limits = HINT_MIN_SIZE or HINT_MAX_SIZE
-    if (hints.u32(0) and limits != limits) return false
+    if (hints.u32(0) and limits != limits) return null
     val (minWidth, minHeight, maxWidth, maxHeight) = (5..8).map(hints::u32)
-    return minWidth > 0 && minHeight > 0 && minWidth == maxWidth && minHeight == maxHeight
+    return Size(minWidth, minHeight).takeIf { minWidth > 0 && minHeight > 0 && minWidth == maxWidth && minHeight == maxHeight }
 }
 
 private fun XProperty.contains(atom: Int) = (0 until count).any { u32(it) == atom }
