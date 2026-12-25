@@ -179,6 +179,23 @@ class FexProtonScriptTest {
         assertEquals(listOf("run /x/game.exe | WAYLAND=1", "run /x/game.exe | WAYLAND="), logFile.readLines().filter { it.startsWith("run ") })
     }
 
+    @Test fun gamesStartedFromEpicShareTheirLargeDllsToo() {
+        val proton = epicProton()
+        File(proton, "proton").writeText("import os, sys\nopen('${logFile.path}', 'a').write(sys.argv[1] + ' ' + os.environ.get('LD_PRELOAD', '') + ' ' + os.environ.get('PESHARE_DIR', '') + '\\n')\n")
+        assertEquals(0, run("wrap", proton.path).first)
+        val libraries = File(home, ".fex-emu/peshare")
+        for (name in listOf("lib", "lib32")) File(libraries, name).apply { mkdirs() }.resolve("libpeshare.so").createNewFile()
+        val launch = { env: Map<String, String> ->
+            logFile.writeText("")
+            run("_proton-hook", proton.path, "waitforexitandrun", "/games/PlayGTAV.exe", env = env + mapOf("STEAM_COMPAT_DATA_PATH" to "${home.path}/pre", "FEXPROTON_PESHARE_SRC" to "/none"))
+            logFile.readLines().single { it.startsWith("run ") }
+        }
+        val preload = "${libraries.path}/\$LIB/libpeshare.so"
+        assertEquals("run $preload ${libraries.path}/copies", launch(emptyMap()))
+        assertEquals("run  ", launch(mapOf("PESHARE" to "0")))
+        assertEquals("run $preload ", launch(mapOf("LD_PRELOAD" to preload)))
+    }
+
     @Test fun desktopAutostartWritesAndRemovesItsEntry() {
         val (onCode, onOut) = run("desktop", "--prefix", "Sugar", "--wayland", "--autostart", "on")
         assertEquals(onOut, 0, onCode)
