@@ -340,5 +340,7 @@
     <string name="linux_window_keyboard">키보드</string>
     <string name="linux_window_pad">화면 컨트롤러</string>
     <string name="linux_window_float">플로팅 창</string>
+    <string name="licenses_use_pulseaudio">Linux 프로그램의 소리를 재생</string>
+    <string name="licenses_use_pulseaudio_part">PulseAudio의 일부</string>
     <string name="linux_error_not_verified">다운로드한 파일이 Arch Linux ARM에서 온 것인지 확인할 수 없어 압축을 풀지 않았습니다</string>
 </resources>

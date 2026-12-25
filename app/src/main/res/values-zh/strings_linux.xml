@@ -267,6 +267,8 @@
     <string name="linux_window_keyboard">键盘</string>
     <string name="linux_window_pad">屏幕手柄</string>
     <string name="linux_window_float">浮动窗口</string>
+    <string name="licenses_use_pulseaudio">播放 Linux 程序的声音</string>
+    <string name="licenses_use_pulseaudio_part">PulseAudio 的一部分</string>
 
     <string name="settings_system_updating">正在更新系统：%1$s…</string>
     <string name="settings_system_update_failed">系统更新没有完成</string>

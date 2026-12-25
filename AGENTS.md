@@ -25,6 +25,7 @@ file.
 
 ```sh
 ./scripts/fetch-proot.sh      # once per checkout, and again when the build asks; needs bsdtar and python3
+./scripts/fetch-pulse.sh      # PulseAudio for Linux programs' sound, the same way; needs cmake, meson and ninja too
 ./scripts/fetch-ghostty-vt.sh # the built-in terminal's engine, the same way; without it its tests skip
 ./scripts/fetch-sherpa.sh     # voice's sherpa-onnx; the app doesn't compile without it. JAVA_HOME at JDK 17
 ./gradlew :owl:test :app:testFossDebugUnitTest :owl:owlJar
@@ -51,7 +52,8 @@ These are what CI runs (`.github/workflows/ci.yml`), apart from
   `ANDROID_SERIAL`. Use it rather than raw adb and fixed sleeps.
 - `scripts/vm.sh` runs the debug build in an Android emulator, with Arch Linux
   x86_64 instead of ARM (`create`, `start`, `install`, `rootfs`; the libraries
-  come from `TARGET_ARCH=x86_64 ./scripts/fetch-proot.sh`). Use it to test
+  come from `TARGET_ARCH=x86_64 ./scripts/fetch-proot.sh` and
+  `fetch-pulse.sh`). Use it to test
   windows, input and the Linux setup without a phone:
   `eval "$(scripts/vm.sh env)"` points adb and `dev.sh` at it. It has no FEX,
   no fast lane, no phone GPU driver, no voice and no built-in terminal.

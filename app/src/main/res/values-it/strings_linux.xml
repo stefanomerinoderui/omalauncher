@@ -276,6 +276,8 @@
     <string name="linux_window_keyboard">tastiera</string>
     <string name="linux_window_pad">controller sullo schermo</string>
     <string name="linux_window_float">finestra mobile</string>
+    <string name="licenses_use_pulseaudio">riproduce l’audio dei programmi Linux</string>
+    <string name="licenses_use_pulseaudio_part">parte di PulseAudio</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

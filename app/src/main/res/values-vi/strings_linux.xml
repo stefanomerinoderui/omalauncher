@@ -303,5 +303,7 @@
     <string name="linux_window_keyboard">bàn phím</string>
     <string name="linux_window_pad">tay cầm trên màn hình</string>
     <string name="linux_window_float">cửa sổ nổi</string>
+    <string name="licenses_use_pulseaudio">phát âm thanh của chương trình Linux</string>
+    <string name="licenses_use_pulseaudio_part">một phần của PulseAudio</string>
     <string name="linux_error_not_verified">không xác nhận được tệp tải xuống đến từ Arch Linux ARM nên chưa giải nén</string>
 </resources>

@@ -24,6 +24,7 @@ class Proot(
     val tmpDir = File(filesDir, "tmp")
 
     val runtimeDir = File(filesDir, "xdg")
+    val pulseAudio = File(nativeDir, "libpulseaudio.so")
     val waylandSocket = File(runtimeDir, "wayland-0")
     val keymap = File(filesDir, "keymap.xkb")
 
@@ -261,7 +262,7 @@ class Proot(
             val pid = dir.name.toIntOrNull() ?: continue
             val argv0 = runCatching { File(dir, "cmdline").readBytes().takeWhile { it != 0.toByte() }.toByteArray().decodeToString() }.getOrNull()
             val exe = runCatching { android.system.Os.readlink(File(dir, "exe").path) }.getOrNull()
-            if (argv0 == proot || exe == loader) runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
+            if (argv0 == proot || exe == loader || exe == pulseAudio.path) runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
         }
     }
 

@@ -572,6 +572,10 @@ they cover, in `owl/src/test` or `app/src/test`.
   `ProgramProblem` decides from a launch's exit code and output whether it crashed, and
   `wayland/HungWindows.kt` pings the windows on screen every 5 s (`xdg_wm_base.ping`, or `_NET_WM_PING` for X11
   windows that offer it) and reports one after 30 s of silence, until it answers or closes.
+- **Sound from Linux**: `linux/AudioBridge.kt` runs PulseAudio (`libpulseaudio.so`, built by
+  `scripts/fetch-pulse.sh` with its modules linked in) as the launcher's own process, outside proot, and copies
+  what it plays into an `AudioTrack`. Where the library is missing or fails to start, it runs Linux's `pulseaudio`
+  under proot. A new `load-module` needs its module in the script's `MODULES`.
 - **The network Linux sees**: `linux/LinuxDns.kt` writes `resolv.conf` and `linux/LinuxRoutes.kt`
   the `/proc/net/route` and `ipv6_route` that Android hides from apps, both from the phone's
   default network. Wine tells Windows programs there is no internet when it finds no gateway there.

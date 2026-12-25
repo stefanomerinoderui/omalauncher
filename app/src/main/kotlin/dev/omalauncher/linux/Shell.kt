@@ -113,8 +113,10 @@ fun Proot.run(
     script: String,
     keepChildren: Boolean = false,
     onLine: (String) -> Unit = {},
-): Int {
-    val process = process(script, keepChildren).start()
+): Int = process(script, keepChildren).run(onLine)
+
+internal fun ProcessBuilder.run(onLine: (String) -> Unit): Int {
+    val process = start()
     process.inputStream.bufferedReader().use { forEachOutputLine(it, onLine) }
     return process.waitFor()
 }

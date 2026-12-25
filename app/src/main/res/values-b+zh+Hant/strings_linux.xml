@@ -284,5 +284,7 @@
     <string name="linux_window_keyboard">鍵盤</string>
     <string name="linux_window_pad">螢幕手把</string>
     <string name="linux_window_float">浮動視窗</string>
+    <string name="licenses_use_pulseaudio">播放 Linux 程式的聲音</string>
+    <string name="licenses_use_pulseaudio_part">PulseAudio 的一部分</string>
     <string name="linux_error_not_verified">無法確認下載的檔案來自 Arch Linux ARM，因此沒有解壓縮</string>
 </resources>

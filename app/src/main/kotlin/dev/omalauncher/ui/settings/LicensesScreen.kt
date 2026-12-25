@@ -87,6 +87,32 @@ internal val COMPONENTS =
             source = "https://github.com/termux/libandroid-shmem/tree/v0.7",
         ),
         Component(
+            "PulseAudio",
+            R.string.licenses_use_pulseaudio,
+            "lgpl-2.1",
+            "Copyright 2004-2023 Lennart Poettering, Pierre Ossman and the PulseAudio contributors. Built from 17.0 with omalauncher's patches, with its modules linked in.",
+            "https://www.freedesktop.org/wiki/Software/PulseAudio/",
+            source = "https://www.freedesktop.org/software/pulseaudio/releases/pulseaudio-17.0.tar.xz",
+        ),
+        Component(
+            "libsndfile",
+            R.string.licenses_use_pulseaudio_part,
+            "lgpl-2.1",
+            "Copyright (C) 1999-2016 Erik de Castro Lopo. Built from 1.2.2.",
+            "https://libsndfile.github.io/libsndfile/",
+            source = "https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz",
+        ),
+        Component(
+            "SpeexDSP",
+            R.string.licenses_use_pulseaudio_part,
+            "bsd-3-clause",
+            "Copyright 2002-2008 Xiph.org Foundation\nCopyright 2002-2008 Jean-Marc Valin\nCopyright 2005-2007 Analog Devices Inc.\n" +
+                "Copyright 2005-2008 Commonwealth Scientific and Industrial Research Organisation (CSIRO)\n" +
+                "Copyright 1993, 2002, 2006 David Rowe\nCopyright 2003 EpicGames\nCopyright 1992-1994 Jutta Degener, Carsten Bormann",
+            "https://www.speex.org",
+            source = "https://downloads.xiph.org/releases/speex/speexdsp-1.2.1.tar.gz",
+        ),
+        Component(
             "libghostty-vt",
             R.string.licenses_use_ghostty,
             "mit",

@@ -284,5 +284,7 @@
     <string name="linux_window_keyboard">klávesnice</string>
     <string name="linux_window_pad">ovladač na obrazovce</string>
     <string name="linux_window_float">plovoucí okno</string>
+    <string name="licenses_use_pulseaudio">přehrává zvuk linuxových programů</string>
+    <string name="licenses_use_pulseaudio_part">součást PulseAudio</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

@@ -294,5 +294,7 @@
     <string name="linux_window_keyboard">clavier</string>
     <string name="linux_window_pad">manette à l\'écran</string>
     <string name="linux_window_float">fenêtre flottante</string>
+    <string name="licenses_use_pulseaudio">lit le son des programmes Linux</string>
+    <string name="licenses_use_pulseaudio_part">fait partie de PulseAudio</string>
     <string name="linux_error_not_verified">impossible de confirmer que le téléchargement vient d’Arch Linux ARM, il n’a donc pas été décompressé</string>
 </resources>
