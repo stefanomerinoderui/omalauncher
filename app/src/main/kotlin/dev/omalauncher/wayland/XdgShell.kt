@@ -188,6 +188,8 @@ class XdgSurface(
 interface ExternalToplevel {
     val program: Any
 
+    val pid: Int
+
     val minimumSize: Size?
 
     val ownSize: Size
@@ -262,6 +264,8 @@ class XdgToplevel(
     val surface get() = xdg.surface
 
     val program: Any get() = external?.program ?: client
+
+    val pid: Int get() = external?.pid ?: client.pid
 
     private var drewAt = Long.MIN_VALUE / 2
 
