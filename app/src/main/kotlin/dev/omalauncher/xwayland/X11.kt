@@ -235,7 +235,9 @@ internal class XSetup(
     val height: Int,
     val idBase: Int,
     val idMask: Int,
-)
+) {
+    fun owner(id: Int) = id and idMask.inv()
+}
 
 internal fun parseSetup(body: ByteArray): XSetup {
     val buf = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN)
