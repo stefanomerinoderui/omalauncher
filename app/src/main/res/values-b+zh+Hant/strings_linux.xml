@@ -281,5 +281,6 @@
     <string name="linux_alerts_title">當機提醒</string>
     <string name="linux_alerts_on">已開啟 · Linux 程式當機或沒有回應時傳送通知</string>
     <string name="linux_alerts_off">已關閉 · Linux 程式當機時不通知</string>
+    <string name="linux_window_keyboard">鍵盤</string>
     <string name="linux_error_not_verified">無法確認下載的檔案來自 Arch Linux ARM，因此沒有解壓縮</string>
 </resources>

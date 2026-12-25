@@ -296,5 +296,6 @@
     <string name="linux_alerts_title">сповіщення про збої</string>
     <string name="linux_alerts_on">увімк · сповіщення, коли програма Linux падає або перестає відповідати</string>
     <string name="linux_alerts_off">вимк · без сповіщення, коли програма Linux падає</string>
+    <string name="linux_window_keyboard">клавіатура</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

@@ -292,5 +292,6 @@
     <string name="linux_alerts_title">avisos de fallos</string>
     <string name="linux_alerts_on">activados · una notificación cuando un programa de Linux falla o deja de responder</string>
     <string name="linux_alerts_off">desactivados · sin notificación cuando falla un programa de Linux</string>
+    <string name="linux_window_keyboard">teclado</string>
     <string name="linux_error_not_verified">no se puede confirmar que la descarga venga de Arch Linux ARM, así que no se descomprimió</string>
 </resources>

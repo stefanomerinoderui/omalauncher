@@ -1,15 +1,26 @@
 package dev.omalauncher
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,66 +28,122 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.linux.AppOrientation
+import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.theme.Palette
-import dev.omalauncher.ui.Mark
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.wayland.XdgToplevel
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun WindowSettingsOverlay(
     runtime: Runtime,
     window: XdgToplevel,
-    modifier: Modifier = Modifier,
+    fades: Boolean,
+    onKeyboard: () -> Unit,
 ) {
-    val app = runtime.appOf(window) ?: return
-    val display = runtime.linuxApps.displayOf(app)
     var open by remember { mutableStateOf(false) }
-    Column(modifier.padding(12.dp), horizontalAlignment = Alignment.End) {
+    BackHandler(open) { open = false }
+    Box(Modifier.fillMaxSize()) {
         if (open) {
-            Column(Modifier.background(Palette.overlay, RoundedCornerShape(8.dp)).padding(vertical = 4.dp)) {
-                Option(stringResource(R.string.linux_window_auto), display.orientation == null) {
-                    runtime.linuxApps.setDisplay(app, display.copy(orientation = null))
+            Box(Modifier.fillMaxSize().focusProperties { canFocus = false }.clickable(interactionSource = null, indication = null) { open = false })
+            Panel(Modifier.align(Alignment.CenterEnd)) {
+                Option(stringResource(R.string.linux_window_keyboard), active = false) {
+                    open = false
+                    onKeyboard()
                 }
-                Option(stringResource(R.string.linux_window_landscape), display.orientation == AppOrientation.LANDSCAPE) {
-                    runtime.linuxApps.setDisplay(app, display.copy(orientation = AppOrientation.LANDSCAPE))
-                }
-                Option(stringResource(R.string.linux_window_portrait), display.orientation == AppOrientation.PORTRAIT) {
-                    runtime.linuxApps.setDisplay(app, display.copy(orientation = AppOrientation.PORTRAIT))
-                }
-                Option(stringResource(R.string.linux_window_fullscreen), display.fullscreen) {
-                    runtime.linuxApps.setDisplay(app, display.copy(fullscreen = !display.fullscreen))
-                    runtime.wm.setFullscreen(window, !display.fullscreen)
-                }
-                Option(stringResource(R.string.linux_window_stretch), display.stretch) {
-                    runtime.linuxApps.setDisplay(app, display.copy(stretch = !display.stretch))
-                }
-                Option(stringResource(R.string.linux_window_game), display.game) {
-                    runtime.linuxApps.setDisplay(app, display.copy(game = !display.game))
-                }
-                if (runtime.fex.installed) {
-                    val cached = runtime.linuxApps.fexCacheOf(app)
-                    Option(stringResource(R.string.linux_window_fex_cache), cached) {
-                        runtime.linuxApps.setDisplay(app, display.copy(fexCache = !cached))
-                    }
-                }
+                runtime.appOf(window)?.let { AppOptions(runtime, window, it) }
             }
         }
-        Box(
-            Modifier
-                .padding(top = 8.dp)
-                .size(40.dp)
-                .background(Palette.overlay, CircleShape)
-                .focusProperties { canFocus = false }
-                .clickable(onClickLabel = stringResource(R.string.linux_window_settings)) { open = !open },
-            contentAlignment = Alignment.Center,
-        ) {
-            Mark("⚙", "gear", Palette.foreground)
+        EdgeHandle(fades && !open, Modifier.align(Alignment.CenterEnd)) { open = it ?: !open }
+    }
+}
+
+@Composable
+private fun Panel(
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier
+            .padding(vertical = 12.dp)
+            .padding(end = HANDLE_REACH + 4.dp)
+            .background(Palette.overlay, RoundedCornerShape(8.dp))
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+    ) { content() }
+}
+
+@Composable
+private fun AppOptions(
+    runtime: Runtime,
+    window: XdgToplevel,
+    app: LinuxApp,
+) {
+    val display = runtime.linuxApps.displayOf(app)
+    Option(stringResource(R.string.linux_window_auto), display.orientation == null) {
+        runtime.linuxApps.setDisplay(app, display.copy(orientation = null))
+    }
+    Option(stringResource(R.string.linux_window_landscape), display.orientation == AppOrientation.LANDSCAPE) {
+        runtime.linuxApps.setDisplay(app, display.copy(orientation = AppOrientation.LANDSCAPE))
+    }
+    Option(stringResource(R.string.linux_window_portrait), display.orientation == AppOrientation.PORTRAIT) {
+        runtime.linuxApps.setDisplay(app, display.copy(orientation = AppOrientation.PORTRAIT))
+    }
+    Option(stringResource(R.string.linux_window_fullscreen), display.fullscreen) {
+        runtime.linuxApps.setDisplay(app, display.copy(fullscreen = !display.fullscreen))
+        runtime.wm.setFullscreen(window, !display.fullscreen)
+    }
+    Option(stringResource(R.string.linux_window_stretch), display.stretch) {
+        runtime.linuxApps.setDisplay(app, display.copy(stretch = !display.stretch))
+    }
+    Option(stringResource(R.string.linux_window_game), display.game) {
+        runtime.linuxApps.setDisplay(app, display.copy(game = !display.game))
+    }
+    if (runtime.fex.installed) {
+        val cached = runtime.linuxApps.fexCacheOf(app)
+        Option(stringResource(R.string.linux_window_fex_cache), cached) {
+            runtime.linuxApps.setDisplay(app, display.copy(fexCache = !cached))
         }
     }
 }
+
+/** Android takes a swipe from the edge as back, unless the area is excluded. */
+@Composable
+private fun EdgeHandle(
+    fades: Boolean,
+    modifier: Modifier,
+    onOpen: (open: Boolean?) -> Unit,
+) {
+    var faded by remember(fades) { mutableStateOf(false) }
+    LaunchedEffect(fades) {
+        if (!fades) return@LaunchedEffect
+        delay(HANDLE_SHOWN_MS)
+        faded = true
+    }
+    val alpha by animateFloatAsState(if (faded) FADED else 1f, label = "handle")
+    val slide = rememberDraggableState { if (it != 0f) onOpen(it < 0) }
+    Box(
+        modifier
+            .size(HANDLE_REACH, 112.dp)
+            .systemGestureExclusion()
+            .focusProperties { canFocus = false }
+            .draggable(slide, Orientation.Horizontal)
+            .clickable(interactionSource = null, indication = null, onClickLabel = stringResource(R.string.linux_window_settings)) { onOpen(null) }
+            .graphicsLayer { this.alpha = alpha }
+            .padding(end = 3.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(Modifier.size(5.dp, 56.dp).border(1.dp, Palette.background, CircleShape).background(Palette.foreground, CircleShape))
+    }
+}
+
+private val HANDLE_REACH = 20.dp
+private const val HANDLE_SHOWN_MS = 3000L
+private const val FADED = 0.2f
 
 @Composable
 private fun Option(

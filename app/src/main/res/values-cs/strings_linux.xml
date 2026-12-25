@@ -281,5 +281,6 @@
     <string name="linux_alerts_title">upozornění na pády</string>
     <string name="linux_alerts_on">zapnuto · oznámení, když linuxový program spadne nebo přestane odpovídat</string>
     <string name="linux_alerts_off">vypnuto · žádné oznámení, když linuxový program spadne</string>
+    <string name="linux_window_keyboard">klávesnice</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

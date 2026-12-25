@@ -81,7 +81,6 @@ import dev.omalauncher.wayland.BTN_RIGHT
 import dev.omalauncher.wayland.BTN_SIDE
 import dev.omalauncher.wayland.WindowRenderer
 import dev.omalauncher.wayland.XdgToplevel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 class LinuxWindowActivity : LauncherActivity() {
@@ -397,10 +396,7 @@ private fun AppWindow(
                         .linuxCursor(runtime.server, window)
                         .linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() },
                 ) { ConfinedCursor(runtime.server, window) }
-                WindowSettingsOverlay(runtime, window, Modifier.align(Alignment.CenterEnd))
-                if (LauncherStyle.style[Style.KEYBOARD_BUTTON]) {
-                    FadingKeyboardButton(window.fullscreen && keyboard == 0, Modifier.align(Alignment.BottomEnd)) { sink?.toggle() }
-                }
+                WindowSettingsOverlay(runtime, window, fades = window.fullscreen && keyboard == 0) { sink?.toggle() }
             }
             // Only over a docked keyboard: a hardware keyboard's toolbar takes no height.
             if (keyboard > 0) ExtraKeys(runtime, Modifier.background(Palette.background))
@@ -408,31 +404,6 @@ private fun AppWindow(
     }
 }
 
-private const val BUTTON_SHOWN_MS = 3000L
-
-@Composable
-private fun FadingKeyboardButton(
-    fades: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    var shown by remember(fades) { mutableStateOf(true) }
-    LaunchedEffect(fades, shown) {
-        if (fades && shown) {
-            delay(BUTTON_SHOWN_MS)
-            shown = false
-        }
-    }
-    if (shown) {
-        KeyboardButton(modifier, onClick)
-    } else {
-        Box(
-            modifier
-                .padding(12.dp)
-                .size(40.dp)
-                .focusProperties { canFocus = false }
-                .clickable(interactionSource = null, indication = null) { shown = true },
-        )
     }
 }
 

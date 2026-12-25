@@ -342,5 +342,6 @@
     <string name="linux_alerts_title">هشدار خرابی برنامه‌ها</string>
     <string name="linux_alerts_on">روشن · اعلان هنگام ازکارافتادن یا پاسخ ندادن یک برنامهٔ Linux</string>
     <string name="linux_alerts_off">خاموش · بدون اعلان هنگام ازکارافتادن برنامه‌های Linux</string>
+    <string name="linux_window_keyboard">صفحه‌کلید</string>
     <string name="linux_error_not_verified">نمی‌توان تأیید کرد که فایل بارگیری‌شده از ⁨Arch Linux ARM⁩ آمده است، برای همین استخراج نشد</string>
 </resources>

@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">คำแนะนำของแป้นพิมพ์</string>
     <string name="style_keyboard_suggestions_hint">คำแนะนำ การพิมพ์ด้วยการลากนิ้ว และการป้อนตามคำบอก ข้อความจะส่งถึงเทอร์มินัลทีละคำ · มีผลเมื่อเปิดแป้นพิมพ์ครั้งถัดไป</string>
     <string name="style_keyboard_button">ปุ่มแป้นพิมพ์</string>
-    <string name="style_keyboard_button_hint">ปุ่ม ⌨ ที่มุมของเทอร์มินัลและแอป Linux · หากไม่มี ให้แตะบรรทัดของเคอร์เซอร์เพื่อเปิดแป้นพิมพ์</string>
+    <string name="style_keyboard_button_hint">ปุ่ม ⌨ ที่มุมของเทอร์มินัล · หากไม่มี ให้แตะบรรทัดของเคอร์เซอร์เพื่อเปิดแป้นพิมพ์</string>
     <string name="style_terminal_opens_in">เปิดใน</string>
     <string name="style_terminal_built_in_hint">omaterminal: เทอร์มินัลของ Omalauncher เอง ใช้แป้นพิมพ์ของโทรศัพท์ได้เหมือนแอปอื่นๆ · มีผลกับเทอร์มินัลที่เปิดตั้งแต่นี้ไป</string>
     <plurals name="style_terminal_size">
