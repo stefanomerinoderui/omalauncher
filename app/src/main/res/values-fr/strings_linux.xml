@@ -296,4 +296,5 @@
     <string name="linux_window_float">fenêtre flottante</string>
     <string name="licenses_use_pulseaudio">lit le son des programmes Linux</string>
     <string name="licenses_use_pulseaudio_part">fait partie de PulseAudio</string>
+    <string name="linux_window_stats">affichage des performances</string>
 </resources>

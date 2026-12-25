@@ -286,4 +286,5 @@
     <string name="linux_window_float">浮動視窗</string>
     <string name="licenses_use_pulseaudio">播放 Linux 程式的聲音</string>
     <string name="licenses_use_pulseaudio_part">PulseAudio 的一部分</string>
+    <string name="linux_window_stats">效能顯示</string>
 </resources>

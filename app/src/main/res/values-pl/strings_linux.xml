@@ -357,4 +357,5 @@
     <string name="linux_window_float">okno pływające</string>
     <string name="licenses_use_pulseaudio">odtwarza dźwięk programów linuksowych</string>
     <string name="licenses_use_pulseaudio_part">część PulseAudio</string>
+    <string name="linux_window_stats">wskaźnik wydajności</string>
 </resources>

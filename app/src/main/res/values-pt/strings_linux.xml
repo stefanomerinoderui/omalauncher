@@ -297,4 +297,5 @@
     <string name="linux_window_float">janela flutuante</string>
     <string name="licenses_use_pulseaudio">reproduz o som dos programas Linux</string>
     <string name="licenses_use_pulseaudio_part">parte do PulseAudio</string>
+    <string name="linux_window_stats">indicador de desempenho</string>
 </resources>

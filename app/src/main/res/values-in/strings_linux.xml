@@ -287,4 +287,5 @@
     <string name="linux_window_float">jendela mengambang</string>
     <string name="licenses_use_pulseaudio">memutar suara program Linux</string>
     <string name="licenses_use_pulseaudio_part">bagian dari PulseAudio</string>
+    <string name="linux_window_stats">tampilan performa</string>
 </resources>

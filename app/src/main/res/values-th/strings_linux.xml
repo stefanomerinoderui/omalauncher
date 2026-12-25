@@ -272,4 +272,5 @@
     <string name="linux_window_float">หน้าต่างลอย</string>
     <string name="licenses_use_pulseaudio">เล่นเสียงของโปรแกรม Linux</string>
     <string name="licenses_use_pulseaudio_part">ส่วนหนึ่งของ PulseAudio</string>
+    <string name="linux_window_stats">แสดงประสิทธิภาพ</string>
 </resources>

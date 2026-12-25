@@ -40,6 +40,8 @@ class LinuxAppCatalog(
 
     fun floatingOf(app: LinuxApp): Boolean = displayOf(app).floating ?: app.floating
 
+    fun statsOf(app: LinuxApp): Boolean = displayOf(app).stats ?: app.stats
+
     fun setDisplay(
         app: LinuxApp,
         display: AppDisplay,
