@@ -60,6 +60,7 @@ import dev.omalauncher.linux.bundledIcons
 import dev.omalauncher.linux.defaultApps
 import dev.omalauncher.linux.rootFlags
 import dev.omalauncher.linux.matches
+import dev.omalauncher.linux.ofWindow
 import dev.omalauncher.linux.run
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.theme.Style
@@ -786,6 +787,10 @@ class Runtime(
         scope.launch { watchForHungWindows() }
     }
 
+    fun appOf(window: XdgToplevel): LinuxApp? = appOf(window.appId)
+
+    private fun appOf(appId: String): LinuxApp? = linuxApps.apps.ofWindow(appId, launchTracker::lastLaunch)
+
     fun windowOf(app: LinuxApp) = wm.appWindows.firstOrNull { (it.appId.isNotEmpty() && app.matches(it.appId)) || it.title.equals(app.name, ignoreCase = true) }
 
     fun isOpening(app: LinuxApp) = launchTracker.opening(app.id, windowOf(app) != null)
@@ -804,7 +809,7 @@ class Runtime(
         title: String,
     ): String {
         launchedNames[appId]?.let { return it }
-        linuxApps.apps.firstOrNull { it.matches(appId) }?.let { return it.name }
+        appOf(appId)?.let { return it.name }
         return title.ifEmpty { appId.ifEmpty { context.getString(R.string.home_linux_window) } }
     }
 

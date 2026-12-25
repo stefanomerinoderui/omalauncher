@@ -3,6 +3,11 @@ package dev.omalauncher.linux
 import java.io.File
 import java.nio.file.Files
 
+internal fun List<LinuxApp>.ofWindow(
+    appId: String,
+    lastLaunch: (id: String) -> Long,
+): LinuxApp? = filter { it.matches(appId) }.maxWithOrNull(compareBy({ lastLaunch(it.id) }, { it.own }, { !it.x86 }))
+
 private val FIELD_CODE = Regex("%[fFuUdDnNickvm]")
 
 /** A user entry replaces the system one with the same file name (XDG), so a NoDisplay=true file in ~/.local/share/applications hides a package's entry. */
@@ -20,7 +25,7 @@ fun loadLinuxApps(
         files.mapNotNull { file ->
             runCatching {
                 val source = if (file.isFile) file else guestFs.host("/" + file.relativeTo(rootfs).invariantSeparatorsPath)
-                parseDesktopEntry(source, file.nameWithoutExtension)
+                parseDesktopEntry(source, file.nameWithoutExtension)?.copy(own = file.parentFile == applications)
             }.getOrNull()
         }
     val native = withCliApps(entries, files.mapTo(HashSet()) { it.nameWithoutExtension }, rootfs)

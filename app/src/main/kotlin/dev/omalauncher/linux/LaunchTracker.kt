@@ -5,13 +5,18 @@ import androidx.compose.runtime.mutableStateMapOf
 class LaunchTracker {
     private val started = mutableStateMapOf<String, Long>()
 
+    private val latest = mutableStateMapOf<String, Long>()
+
     private var sequence = 0L
 
     fun launched(id: String): Long {
         val stamp = ++sequence
         started[id] = stamp
+        latest[id] = stamp
         return stamp
     }
+
+    fun lastLaunch(id: String): Long = latest[id] ?: 0
 
     fun windowSeen(id: String) {
         started.remove(id)

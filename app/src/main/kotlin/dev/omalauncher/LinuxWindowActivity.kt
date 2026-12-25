@@ -56,7 +56,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import dev.omalauncher.linux.AppOrientation
-import dev.omalauncher.linux.matches
 import dev.omalauncher.ui.ExtraKeys
 import dev.omalauncher.ui.ImagePicker
 import dev.omalauncher.ui.KeyboardSink
@@ -114,7 +113,7 @@ class LinuxWindowActivity : LauncherActivity() {
             }
             LaunchedEffect(window) { snapshotFlow { window.appId }.collect { applyAppDisplay(window) } }
             LaunchedEffect(window) {
-                snapshotFlow { runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) }?.let(runtime.linuxApps::displayOf) }.collect { applyAppDisplay(window) }
+                snapshotFlow { runtime.appOf(window)?.let(runtime.linuxApps::displayOf) }.collect { applyAppDisplay(window) }
             }
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
             LaunchedEffect(window) { snapshotFlow { game || runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
@@ -141,7 +140,7 @@ class LinuxWindowActivity : LauncherActivity() {
     }
 
     private fun applyAppDisplay(window: XdgToplevel) {
-        val app = runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) } ?: return
+        val app = runtime.appOf(window) ?: return
         val display = runtime.linuxApps.displayOf(app)
         runtime.pinOutput(window, display.orientation)
         requestedOrientation =
