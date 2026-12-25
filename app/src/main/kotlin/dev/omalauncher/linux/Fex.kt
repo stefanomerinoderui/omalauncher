@@ -30,6 +30,12 @@ fun x86BasePackages(rootfs: File): Set<String> =
         ?.toSet()
         .orEmpty()
 
+fun isManagedProtonInstalled(home: File): Boolean {
+    if (File(home, ".local/share/omalauncher/proton/current/proton").isFile) return true
+    val runtime = File(home, ".local/share/com.epicgames.eglv2/compat/runtime")
+    return runtime.listFiles { f -> f.isDirectory && f.name.startsWith("GE-Proton") && File(f, "proton").isFile }.orEmpty().isNotEmpty()
+}
+
 private val FEX_COMMIT = Regex("(?m)^COMMIT=(\\w+)$")
 
 fun fexVersion(
@@ -79,10 +85,15 @@ class Fex(
                 Managed.asset(context, "fex/fexyay.sh", proot.hostFile("/usr/local/bin/fexyay"), Policy.Owned, executable = true),
                 Managed.asset(context, "fex/fexwebkit.sh", proot.hostFile("/usr/local/bin/fexwebkit"), Policy.Owned, executable = true),
                 Managed.asset(context, "fex/fexsteam.sh", proot.hostFile("/usr/local/bin/fexsteam"), Policy.Owned, executable = true),
+                Managed.asset(context, "fex/fexproton.sh", proot.hostFile("/usr/local/bin/fexproton"), Policy.Owned, executable = true),
+                Managed.asset(context, "fex/epic-parent.c", proot.hostFile("$STAGE/epic-parent.c"), Policy.Owned),
                 Managed.asset(context, "fex/fexlinks.sh", proot.hostFile("$STAGE/fexlinks.sh"), Policy.Owned),
                 Managed.asset(context, "fex/rootfs-packages", proot.hostFile("$STAGE/rootfs-packages"), Policy.Owned),
             ) + fexCachePresets(proot.home)
         }
+
+    @WorkerThread
+    fun protonInstalled(): Boolean = isManagedProtonInstalled(proot.home)
 
     @WorkerThread
     fun linkProgramsIfMissing() {

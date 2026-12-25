@@ -98,6 +98,9 @@
     <string name="files_replace">แทนที่ %1$s หรือไม่</string>
     <string name="files_replace_message">มีไฟล์ชื่อนี้อยู่แล้ว เนื้อหาเดิมจะหายไป</string>
     <string name="files_replace_confirm">แทนที่</string>
+    <string name="files_install_proton_title">ติดตั้ง Proton ไหม?</string>
+    <string name="files_install_proton_body">%1$s เป็นโปรแกรม Windows ต้องการดาวน์โหลด GE-Proton (ประมาณ 600 MB) เพื่อเปิดใช้งานไหม?</string>
+    <string name="files_install_proton_action">ติดตั้ง</string>
     <string name="files_exists">มี %1$s อยู่แล้ว</string>
     <string name="files_invalid_name">ชื่อไม่ถูกต้อง</string>
     <string name="files_into_itself">ใส่โฟลเดอร์ไว้ในตัวมันเองไม่ได้</string>

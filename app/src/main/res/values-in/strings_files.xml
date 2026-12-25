@@ -101,6 +101,9 @@
     <string name="files_replace">ganti %1$s?</string>
     <string name="files_replace_message">Sudah ada file dengan nama ini. Isinya akan hilang.</string>
     <string name="files_replace_confirm">ganti</string>
+    <string name="files_install_proton_title">pasang Proton?</string>
+    <string name="files_install_proton_body">%1$s adalah program Windows. Unduh GE-Proton (sekitar 600 MB) untuk menjalankannya?</string>
+    <string name="files_install_proton_action">pasang</string>
     <string name="files_exists">%1$s sudah ada</string>
     <string name="files_invalid_name">nama tidak valid</string>
     <string name="files_into_itself">folder tidak bisa dimasukkan ke dalam dirinya sendiri</string>

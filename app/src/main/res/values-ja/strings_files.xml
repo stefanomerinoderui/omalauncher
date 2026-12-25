@@ -101,6 +101,9 @@
     <string name="files_replace">%1$s を置き換えますか？</string>
     <string name="files_replace_message">同じ名前のファイルがすでにあります。その内容は失われます。</string>
     <string name="files_replace_confirm">置き換える</string>
+    <string name="files_install_proton_title">Proton をインストールしますか？</string>
+    <string name="files_install_proton_body">%1$s は Windows プログラムです。実行するために GE-Proton（約 600 MB）をダウンロードしますか？</string>
+    <string name="files_install_proton_action">インストール</string>
     <string name="files_exists">%1$s はすでにあります</string>
     <string name="files_invalid_name">無効な名前です</string>
     <string name="files_into_itself">フォルダをそのフォルダ自体の中には入れられません</string>

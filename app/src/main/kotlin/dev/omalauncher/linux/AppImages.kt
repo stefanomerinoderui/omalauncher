@@ -4,6 +4,7 @@ import androidx.annotation.WorkerThread
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -18,6 +19,47 @@ private const val TYPE_AT = 8
 private const val MACHINE_AT = 18
 private const val EM_386 = 3
 private const val EM_X86_64 = 62
+private const val PE_OFFSET_AT = 0x3C
+private const val PE_HEADER_SIZE = 24
+private const val PE_CHARACTERISTICS_AT = 22
+private const val IMAGE_FILE_DLL = 0x2000
+private const val MAX_PE_OFFSET = 65536
+
+@WorkerThread
+internal fun isWindowsExe(file: File): Boolean =
+    runCatching {
+        if (!file.isFile || file.length() < PE_OFFSET_AT + 4) return false
+        RandomAccessFile(file, "r").use { raf ->
+            val dos = ByteArray(PE_OFFSET_AT + 4)
+            raf.readFully(dos)
+            if (dos[0] != 'M'.code.toByte() || dos[1] != 'Z'.code.toByte()) return false
+            val offset = leInt(dos, PE_OFFSET_AT)
+            if (offset < 64 || offset > MAX_PE_OFFSET || offset.toLong() + PE_HEADER_SIZE > raf.length()) return false
+            raf.seek(offset.toLong())
+            val pe = ByteArray(PE_HEADER_SIZE)
+            raf.readFully(pe)
+            if (pe[0] != 'P'.code.toByte() || pe[1] != 'E'.code.toByte() || pe[2] != 0.toByte() || pe[3] != 0.toByte()) return false
+            val characteristics = (pe[PE_CHARACTERISTICS_AT].toInt() and 0xFF) or ((pe[PE_CHARACTERISTICS_AT + 1].toInt() and 0xFF) shl 8)
+            (characteristics and IMAGE_FILE_DLL) == 0
+        }
+    }.getOrDefault(false)
+
+private fun leInt(
+    bytes: ByteArray,
+    at: Int,
+): Int =
+    (bytes[at].toInt() and 0xFF) or
+        ((bytes[at + 1].toInt() and 0xFF) shl 8) or
+        ((bytes[at + 2].toInt() and 0xFF) shl 16) or
+        ((bytes[at + 3].toInt() and 0xFF) shl 24)
+
+internal fun windowsExeApp(
+    name: String,
+    guestPath: String,
+): LinuxApp {
+    val label = name.substringBeforeLast('.').ifEmpty { name }
+    return LinuxApp(label, "fexproton run ${shellQuote(guestPath)}", terminal = false, id = label, wmClass = null, x86 = true)
+}
 
 @WorkerThread
 internal fun appImageOf(file: File): AppImage? {

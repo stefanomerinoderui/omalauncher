@@ -62,4 +62,45 @@ class AppImagesTest {
         assertEquals(file.length(), copy.length())
         assertEquals(listOf(copy.name), copy.parentFile!!.list()!!.toList())
     }
+
+    private fun pe(
+        name: String,
+        dll: Boolean = false,
+    ): File {
+        val bytes = ByteArray(128)
+        bytes[0] = 'M'.code.toByte()
+        bytes[1] = 'Z'.code.toByte()
+        bytes[0x3C] = 64
+        bytes[64] = 'P'.code.toByte()
+        bytes[65] = 'E'.code.toByte()
+        if (dll) bytes[64 + 23] = 0x20
+        return File(phone, name).apply { writeBytes(bytes) }
+    }
+
+    @Test
+    fun recognizesWindowsExecutablesByHeaderAndSkipsDlls() {
+        assertTrue(isWindowsExe(pe("game.exe")))
+        assertTrue(isWindowsExe(pe("renamed")))
+        assertFalse(isWindowsExe(pe("lib.dll", dll = true)))
+        assertFalse(isWindowsExe(image("tool.AppImage", machine = 62)))
+        assertFalse(isWindowsExe(File(phone, "readme.exe").apply { writeText("not a pe") }))
+    }
+
+    @Test
+    fun windowsExeRunsThroughFexprotonAndChecksManagedOrEpicProton() {
+        val app = windowsExeApp("Setup.exe", "/root/Downloads/Setup.exe")
+        assertEquals("Setup", app.name)
+        assertEquals("fexproton run '/root/Downloads/Setup.exe'", app.exec)
+        assertTrue(app.x86)
+
+        assertFalse(isManagedProtonInstalled(home))
+        val managed = File(home, ".local/share/omalauncher/proton/current/proton").apply { parentFile!!.mkdirs() }
+        managed.writeText("#!/bin/sh\n")
+        assertTrue(isManagedProtonInstalled(home))
+        managed.delete()
+
+        val epicProton = File(home, ".local/share/com.epicgames.eglv2/compat/runtime/GE-Proton11-14/proton").apply { parentFile!!.mkdirs() }
+        epicProton.writeText("#!/bin/sh\n")
+        assertTrue(isManagedProtonInstalled(home))
+    }
 }

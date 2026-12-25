@@ -44,6 +44,8 @@ import dev.omalauncher.Runtime
 import dev.omalauncher.linux.AppImage
 import dev.omalauncher.linux.appImageOf
 import dev.omalauncher.linux.GuestEntry
+import dev.omalauncher.linux.isWindowsExe
+import dev.omalauncher.linux.windowsExeApp
 import dev.omalauncher.linux.portal.FilePick
 import dev.omalauncher.linux.portal.PickRequest
 import dev.omalauncher.linux.shellQuote
@@ -222,6 +224,17 @@ fun FilesScreen(
         }
     }
 
+    suspend fun runExe(entry: GuestEntry) {
+        if (!runtime.fex.installed) return toast(resources.getString(R.string.files_needs_x86, entry.name))
+        val hasProton = withContext(Dispatchers.IO) { runtime.fex.protonInstalled() }
+        if (!hasProton) {
+            dialog = FileDialog.InstallProton(entry)
+            return
+        }
+        toast(resources.getString(R.string.files_starting, entry.name))
+        runtime.launch(windowsExeApp(entry.name, entry.path))
+    }
+
     fun choose(paths: List<String>) {
         scope.launch {
             val reachable = withContext(Dispatchers.IO) { runCatching { fs.reachable(paths) } }
@@ -260,8 +273,10 @@ fun FilesScreen(
                 if (entry.isDir) return@launch navigate(withContext(Dispatchers.IO) { runCatching { fs.resolve(entry.path) }.getOrDefault(entry.path) })
                 val file = hostFile(entry) ?: return@launch
                 val image = withContext(Dispatchers.IO) { appImageOf(file) }
+                val exe = image == null && withContext(Dispatchers.IO) { isWindowsExe(file) }
                 when {
                     image != null -> run(entry, file, image)
+                    exe -> runExe(entry)
                     isImage(entry.name) -> viewing = file
                     withContext(Dispatchers.IO) { isText(entry.name, file) } -> edit(entry)
                     else -> openWithAndroid(file)
@@ -460,6 +475,16 @@ fun FilesScreen(
             TextDialog(stringResource(R.string.files_rename), d.entry.name, stringResource(R.string.files_rename), onDismiss = { dialog = null }) { name ->
                 nameIt({ fs.rename(d.entry.path, name) })
             }
+        is FileDialog.InstallProton ->
+            ConfirmDialog(
+                stringResource(R.string.files_install_proton_title),
+                stringResource(R.string.files_install_proton_body, d.entry.name),
+                stringResource(R.string.files_install_proton_action),
+                onDismiss = { dialog = null },
+            ) {
+                dialog = null
+                runtime.terminal("fexproton install && fexproton run ${shellQuote(d.entry.path)}", d.entry.name)
+            }
         is FileDialog.Delete -> {
             val title =
                 if (d.paths.size == 1) {
@@ -489,6 +514,10 @@ private sealed interface FileDialog {
     ) : FileDialog
 
     data class Rename(
+        val entry: GuestEntry,
+    ) : FileDialog
+
+    data class InstallProton(
         val entry: GuestEntry,
     ) : FileDialog
 

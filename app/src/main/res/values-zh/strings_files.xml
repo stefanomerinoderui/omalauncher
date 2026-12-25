@@ -101,6 +101,9 @@
     <string name="files_replace">替换 %1$s？</string>
     <string name="files_replace_message">这里已有同名文件，其内容将会丢失。</string>
     <string name="files_replace_confirm">替换</string>
+    <string name="files_install_proton_title">安装 Proton？</string>
+    <string name="files_install_proton_body">%1$s 是 Windows 程序。是否下载 GE-Proton（约 600 MB）来运行它？</string>
+    <string name="files_install_proton_action">安装</string>
     <string name="files_exists">%1$s 已存在</string>
     <string name="files_invalid_name">名称无效</string>
     <string name="files_into_itself">不能把文件夹放进它自己里面</string>

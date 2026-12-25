@@ -107,6 +107,9 @@
     <string name="files_replace">замінити %1$s?</string>
     <string name="files_replace_message">Файл із такою назвою тут уже є. Його вміст буде втрачено.</string>
     <string name="files_replace_confirm">замінити</string>
+    <string name="files_install_proton_title">встановити Proton?</string>
+    <string name="files_install_proton_body">%1$s — програма Windows. Завантажити GE-Proton (приблизно 600 МБ), щоб запустити її?</string>
+    <string name="files_install_proton_action">встановити</string>
     <string name="files_exists">%1$s уже існує</string>
     <string name="files_invalid_name">неприпустима назва</string>
     <string name="files_into_itself">не можна помістити папку в неї саму</string>

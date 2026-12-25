@@ -133,6 +133,9 @@
     <string name="files_replace">replace %1$s?</string>
     <string name="files_replace_message">A file with this name is already here. Its content will be lost.</string>
     <string name="files_replace_confirm">replace</string>
+    <string name="files_install_proton_title">install Proton?</string>
+    <string name="files_install_proton_body">%1$s is a Windows program. Download GE-Proton (about 600 MB) to run it?</string>
+    <string name="files_install_proton_action">install</string>
     <!-- A file operation failed: %1$s is the name that is taken. -->
     <string name="files_exists">%1$s already exists</string>
     <!-- The name typed for a file or folder is empty or has a slash. -->

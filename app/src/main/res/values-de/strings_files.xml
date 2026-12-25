@@ -103,6 +103,9 @@
     <string name="files_replace">%1$s ersetzen?</string>
     <string name="files_replace_message">eine datei mit diesem namen gibt es hier schon. ihr inhalt geht verloren.</string>
     <string name="files_replace_confirm">ersetzen</string>
+    <string name="files_install_proton_title">Proton installieren?</string>
+    <string name="files_install_proton_body">%1$s ist ein Windows-Programm. GE-Proton (etwa 600 MB) herunterladen, um es zu starten?</string>
+    <string name="files_install_proton_action">installieren</string>
     <string name="files_exists">%1$s gibt es schon</string>
     <string name="files_invalid_name">ungültiger name</string>
     <string name="files_into_itself">ein ordner kann nicht in sich selbst liegen</string>

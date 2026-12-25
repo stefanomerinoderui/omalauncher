@@ -105,6 +105,9 @@
     <string name="files_replace">¿reemplazar %1$s?</string>
     <string name="files_replace_message">Ya hay un archivo con este nombre. Se perderá su contenido.</string>
     <string name="files_replace_confirm">reemplazar</string>
+    <string name="files_install_proton_title">¿instalar Proton?</string>
+    <string name="files_install_proton_body">%1$s es un programa de Windows. ¿Descargar GE-Proton (unos 600 MB) para ejecutarlo?</string>
+    <string name="files_install_proton_action">instalar</string>
     <string name="files_exists">%1$s ya existe</string>
     <string name="files_invalid_name">nombre no válido</string>
     <string name="files_into_itself">no se puede poner una carpeta dentro de sí misma</string>

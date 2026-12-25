@@ -131,6 +131,9 @@
     <string name="files_replace">%1$s جایگزین شود؟</string>
     <string name="files_replace_message">پرونده‌ای با این نام همین‌جا هست. محتوایش از بین می‌رود.</string>
     <string name="files_replace_confirm">جایگزینی</string>
+    <string name="files_install_proton_title">نصب Proton؟</string>
+    <string name="files_install_proton_body">%1$s یک برنامه ویندوز است. GE-Proton (حدود ۶۰۰ مگابایت) برای اجرای آن دانلود شود؟</string>
+    <string name="files_install_proton_action">نصب</string>
     <string name="files_exists">⁨%1$s⁩ از قبل وجود دارد</string>
     <string name="files_invalid_name">نام نامعتبر است</string>
     <string name="files_into_itself">نمی‌توان پوشه‌ای را درون خودش گذاشت</string>
