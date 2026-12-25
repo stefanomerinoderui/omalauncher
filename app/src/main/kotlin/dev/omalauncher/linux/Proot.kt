@@ -217,7 +217,7 @@ class Proot(
                 "LANG=C.UTF-8",
                 "TZ=${java.util.TimeZone.getDefault().id}",
                 "TERM=xterm-256color",
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/root/.local/bin:/root/.local/share/mise/shims",
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/root/.local/bin:/root/.local/share/mise/shims:${Fex.LINKS}/bin",
                 // mise's default npm installer hardlinks packages out of its store in ~/.cache/mise; under proot
                 // (--link2symlink) those become symlinks into the store, and `mise cache clear` after installs and
                 // updates then breaks them (Grok: "no platform binary installed"). npm copies the files.

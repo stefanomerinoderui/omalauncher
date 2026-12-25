@@ -278,12 +278,17 @@
     <string name="linux_fex_rebuild">biên dịch lại</string>
     <string name="linux_fex_rootfs">đang chuẩn bị hệ thống x86_64</string>
     <string name="linux_fex_building">đang biên dịch FEX (khoảng một giờ)</string>
+    <string name="linux_fex_remove">gỡ FEX</string>
+    <string name="linux_fex_from_file">từ tệp</string>
+    <string name="linux_fex_removing">đang gỡ FEX</string>
     <string name="linux_window_auto">tự xoay</string>
     <string name="linux_window_landscape">ngang</string>
     <string name="linux_window_portrait">dọc</string>
     <string name="linux_window_fullscreen">toàn màn hình</string>
     <string name="linux_window_game">chế độ chơi game</string>
     <string name="linux_window_settings">cài đặt cửa sổ</string>
+    <string name="packages_x86_more">Có thêm nhiều ứng dụng khi hỗ trợ x86.</string>
+    <string name="packages_x86_setup">thiết lập</string>
     <string name="linux_window_stretch">kéo giãn</string>
     <string name="linux_window_fex_cache">bộ nhớ đệm mã FEX</string>
     <string name="linux_alert_channel">Chương trình bị sập hoặc bị treo</string>

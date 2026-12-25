@@ -23,7 +23,65 @@ data class Package(
     val description: String,
     val repo: String?,
     val installed: Boolean,
-)
+    val x86: Boolean = false,
+) {
+    val key get() = if (x86 && repo != AUR) "x86:$name" else name
+}
+
+private const val X86_CLEAN_CACHE = "rm -rf \"${'$'}HOME\"/.fex-emu/pkgcache/*"
+
+internal fun parseSearch(out: String): List<Package> {
+    val results = mutableListOf<Package>()
+    val lines = out.lines()
+    var i = 0
+    while (i < lines.size) {
+        val header = lines[i]
+        // "extra/btop 1.3.2-1 (group) [installed]" followed by an indented description.
+        if (header.isEmpty() || header[0].isWhitespace() || '/' !in header.substringBefore(' ')) {
+            i++
+            continue
+        }
+        val parts = header.split(' ')
+        val description = lines.getOrNull(i + 1)?.takeIf { it.startsWith(" ") }?.trim().orEmpty()
+        results +=
+            Package(
+                name = parts[0].substringAfter('/'),
+                version = parts.getOrElse(1) { "" },
+                description = description,
+                repo = parts[0].substringBefore('/'),
+                installed = "[installed" in header,
+            )
+        i += 2
+    }
+    return results
+}
+
+internal fun mergeSearch(
+    query: String,
+    native: List<Package>,
+    x86: List<Package>,
+    aur: List<Package>,
+    local: Set<String>,
+    x86Local: Set<String>,
+): List<Package> {
+    val names = native.mapTo(HashSet()) { it.name }
+    val fromX86 = x86.filter { it.name !in names && !it.name.startsWith("lib32-") }.map { it.copy(x86 = true) }
+    val fromAur =
+        aur.filter { it.name !in names }.map {
+            val onlyX86 = it.name !in local && it.name in x86Local
+            it.copy(installed = it.name in local || onlyX86, x86 = onlyX86)
+        }
+    val lower = query.lowercase()
+    return (native + fromX86 + fromAur).sortedWith(
+        compareBy<Package>(
+            { it.name != lower },
+            { !it.name.startsWith(lower) },
+            { lower !in it.name },
+            { if (it.repo == AUR) 2 else if (it.x86) 1 else 0 },
+            { it.name },
+        ),
+    )
+}
 
 /** The local database names a package's directory `name-pkgver-pkgrel`, where neither version part may contain a dash. */
 internal fun packageName(dir: String) = dir.substringBeforeLast('-').substringBeforeLast('-')
@@ -44,60 +102,38 @@ class Pacman(
         coroutineScope {
             val q = query.trim()
             val aur = async { Aur.search(q) }
-            val repos = searchRepos(q)
-            val names = repos.mapTo(HashSet()) { it.name }
-            val local = localNames()
-            val fromAur = aur.await().filter { it.name !in names }.map { it.copy(installed = it.name in local) }
-            val lower = q.lowercase()
-            (repos + fromAur)
-                .sortedWith(
-                    compareBy<Package>(
-                        { it.name != lower },
-                        { !it.name.startsWith(lower) },
-                        { lower !in it.name },
-                        { it.repo == AUR },
-                        { it.name },
-                    ),
-                ).take(MAX_RESULTS)
+            val x86Root = withContext(Dispatchers.IO) { x86Rootfs(proot.rootfs) }
+            val x86 = async { if (x86Root == null) emptyList() else searchRepos("fexpacman", q) }
+            val native = searchRepos("pacman", q)
+            val x86Local = withContext(Dispatchers.IO) { x86Root?.let { namesIn(File(it, "var/lib/pacman/local")) }.orEmpty() }
+            mergeSearch(q, native, x86.await(), aur.await(), localNames(), x86Local).take(MAX_RESULTS)
         }
 
-    private suspend fun searchRepos(q: String): List<Package> {
-        if (q.isEmpty()) return emptyList()
-        val out = output("pacman -Ss -- ${shellQuote(q)}")
-        val results = mutableListOf<Package>()
-        val lines = out.lines()
-        var i = 0
-        while (i < lines.size) {
-            val header = lines[i]
-            // "extra/btop 1.3.2-1 (group) [installed]" followed by an indented description.
-            if (header.isEmpty() || header[0].isWhitespace() || '/' !in header.substringBefore(' ')) {
-                i++
-                continue
-            }
-            val parts = header.split(' ')
-            val description = lines.getOrNull(i + 1)?.takeIf { it.startsWith(" ") }?.trim().orEmpty()
-            results +=
-                Package(
-                    name = parts[0].substringAfter('/'),
-                    version = parts.getOrElse(1) { "" },
-                    description = description,
-                    repo = parts[0].substringBefore('/'),
-                    installed = "[installed" in header,
-                )
-            i += 2
-        }
-        return results
-    }
+    private suspend fun searchRepos(
+        command: String,
+        q: String,
+    ): List<Package> = if (q.isEmpty()) emptyList() else parseSearch(output("$command -Ss -- ${shellQuote(q)}"))
 
     private suspend fun localNames(): Set<String> =
         withContext(Dispatchers.IO) { localNamesNow() }
 
     @WorkerThread
-    private fun localNamesNow(): Set<String> = localDb.list().orEmpty().mapTo(HashSet(), ::packageName)
+    private fun localNamesNow(): Set<String> = namesIn(localDb)
+
+    private fun namesIn(db: File): Set<String> = db.list().orEmpty().mapTo(HashSet(), ::packageName)
+
+    fun isCore(pkg: Package) = if (pkg.x86) pkg.name in x86BasePackages(proot.rootfs) else pkg.name in PROTECTED_PACKAGES
 
     suspend fun withoutRemoved(packages: List<String>): List<String> = localNames().let { local -> packages.filter { it !in CorePackages.OPTIONAL || it in local } }
 
-    suspend fun installed(): List<Package> = withContext(Dispatchers.IO) { installedIn(localDb) }
+    suspend fun installed(): List<Package> = withContext(Dispatchers.IO) { (installedIn(localDb) + x86Installed()).sortedBy { it.name } }
+
+    @WorkerThread
+    private fun x86Installed(): List<Package> {
+        val root = x86Rootfs(proot.rootfs) ?: return emptyList()
+        val base = x86BasePackages(proot.rootfs)
+        return installedIn(File(root, "var/lib/pacman/local")).filter { it.name !in base }.map { it.copy(x86 = true) }
+    }
 
     @WorkerThread
     fun addedByUser(): List<String> = installedIn(localDb).map { it.name } - CorePackages.PROTECTED
@@ -123,11 +159,17 @@ class Pacman(
     suspend fun installFromAur(name: String) = run(name, R.string.linux_job_building, "/usr/local/lib/aur/install.sh ${shellQuote(name)}")
 
     suspend fun install(pkg: Package) =
-        if (pkg.repo == AUR) {
-            installFromAur(pkg.name)
-        } else {
-            run(pkg.name, R.string.linux_job_installing, pacmanInstall(listOf(pkg.name)))
+        when {
+            pkg.repo == AUR && isX86OnlyAur(pkg.name) -> run(pkg.key, R.string.linux_job_installing, "fexyay -S ${shellQuote(pkg.name)}")
+            pkg.repo == AUR -> installFromAur(pkg.name)
+            pkg.x86 -> run(pkg.key, R.string.linux_job_installing, "fexpacman -Syu --noconfirm --needed ${shellQuote(pkg.name)} && $X86_CLEAN_CACHE")
+            else -> run(pkg.key, R.string.linux_job_installing, pacmanInstall(listOf(pkg.name)))
         }
+
+    private suspend fun isX86OnlyAur(name: String): Boolean {
+        if (!name.endsWith("-bin") || withContext(Dispatchers.IO) { x86Rootfs(proot.rootfs) } == null) return false
+        return Aur.srcinfo(name)?.let(::onlyForX86) == true
+    }
 
     fun managed(): List<Managed> {
         val dir = File(proot.rootfs, "usr/local/lib/aur")
@@ -140,7 +182,13 @@ class Pacman(
         }
     }
 
-    suspend fun remove(name: String) = run(name, R.string.linux_job_removing, "pacman -Rns --noconfirm ${shellQuote(name)}")
+    suspend fun remove(pkg: Package) = remove(pkg.name, pkg.x86, pkg.key)
+
+    suspend fun remove(
+        name: String,
+        x86: Boolean = false,
+        key: String = if (x86) "x86:$name" else name,
+    ) = run(key, R.string.linux_job_removing, "${if (x86) "fexpacman" else "pacman"} -Rns --noconfirm ${shellQuote(name)}")
 
     private val shell = GuestShell(proot)
 

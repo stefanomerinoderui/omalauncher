@@ -274,12 +274,17 @@
     <string name="linux_fex_rebuild">перезібрати</string>
     <string name="linux_fex_rootfs">налаштування системи x86_64</string>
     <string name="linux_fex_building">збирання FEX (близько години)</string>
+    <string name="linux_fex_remove">видалити FEX</string>
+    <string name="linux_fex_from_file">з файлу</string>
+    <string name="linux_fex_removing">видалення FEX</string>
     <string name="linux_window_auto">автоповорот</string>
     <string name="linux_window_landscape">альбомна</string>
     <string name="linux_window_portrait">портретна</string>
     <string name="linux_window_fullscreen">на весь екран</string>
     <string name="linux_window_game">ігровий режим</string>
     <string name="linux_window_settings">налаштування вікна</string>
+    <string name="packages_x86_more">З підтримкою x86 доступно більше застосунків.</string>
+    <string name="packages_x86_setup">налаштувати</string>
     <string name="linux_window_stretch">розтягнути</string>
     <string name="linux_window_fex_cache">кеш коду FEX</string>
     <string name="linux_alert_channel">Збої та зависання програм</string>

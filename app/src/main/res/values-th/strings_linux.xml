@@ -226,12 +226,17 @@
     <string name="linux_fex_rebuild">สร้างใหม่</string>
     <string name="linux_fex_rootfs">กำลังตั้งค่าระบบ x86_64</string>
     <string name="linux_fex_building">กำลังสร้าง FEX (ประมาณหนึ่งชั่วโมง)</string>
+    <string name="linux_fex_remove">ลบ FEX</string>
+    <string name="linux_fex_from_file">จากไฟล์</string>
+    <string name="linux_fex_removing">กำลังลบ FEX</string>
     <string name="linux_window_auto">หมุนอัตโนมัติ</string>
     <string name="linux_window_landscape">แนวนอน</string>
     <string name="linux_window_portrait">แนวตั้ง</string>
     <string name="linux_window_fullscreen">เต็มหน้าจอ</string>
     <string name="linux_window_game">โหมดเกม</string>
     <string name="linux_window_settings">การตั้งค่าหน้าต่าง</string>
+    <string name="packages_x86_more">มีแอปเพิ่มเติมเมื่อรองรับ x86</string>
+    <string name="packages_x86_setup">ตั้งค่า</string>
     <string name="linux_window_stretch">ยืด</string>
     <string name="linux_window_fex_cache">แคชโค้ด FEX</string>
     <string name="linux_alert_channel">โปรแกรมที่ขัดข้องหรือค้าง</string>

@@ -259,12 +259,17 @@
     <string name="linux_fex_rebuild">再ビルド</string>
     <string name="linux_fex_rootfs">x86_64 システムを準備中</string>
     <string name="linux_fex_building">FEX をビルド中 (約 1 時間)</string>
+    <string name="linux_fex_remove">FEXを削除</string>
+    <string name="linux_fex_from_file">ファイルから</string>
+    <string name="linux_fex_removing">FEXを削除中</string>
     <string name="linux_window_auto">自動回転</string>
     <string name="linux_window_landscape">横向き</string>
     <string name="linux_window_portrait">縦向き</string>
     <string name="linux_window_fullscreen">全画面</string>
     <string name="linux_window_game">ゲームモード</string>
     <string name="linux_window_settings">ウィンドウの設定</string>
+    <string name="packages_x86_more">x86 サポートを追加すると、さらに多くのアプリを利用できます。</string>
+    <string name="packages_x86_setup">設定する</string>
     <string name="linux_window_stretch">引き伸ばす</string>
     <string name="linux_window_fex_cache">FEX コードキャッシュ</string>
     <string name="linux_alert_channel">クラッシュまたは応答しないプログラム</string>

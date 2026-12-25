@@ -1,6 +1,7 @@
 package dev.omalauncher.linux
 
 import java.io.File
+import java.nio.file.Files
 
 private val FIELD_CODE = Regex("%[fFuUdDnNickvm]")
 
@@ -8,6 +9,7 @@ private val FIELD_CODE = Regex("%[fFuUdDnNickvm]")
 fun loadLinuxApps(
     rootfs: File,
     applications: File,
+    x86Root: File? = null,
 ): List<LinuxApp> {
     val guestFs = GuestFs(hostOf = { path -> File(rootfs, path.removePrefix("/")) })
     val files =
@@ -21,9 +23,39 @@ fun loadLinuxApps(
                 parseDesktopEntry(source, file.nameWithoutExtension)
             }.getOrNull()
         }
-    return withCliApps(entries, files.mapTo(HashSet()) { it.nameWithoutExtension }, rootfs)
+    val native = withCliApps(entries, files.mapTo(HashSet()) { it.nameWithoutExtension }, rootfs)
+    return (native + x86Apps(rootfs, x86Root, files.mapTo(HashSet()) { it.name }))
         .distinctBy { it.name }
         .sortedBy { it.name.lowercase() }
+}
+
+private fun x86Apps(
+    rootfs: File,
+    x86Root: File?,
+    taken: Set<String>,
+): List<LinuxApp> =
+    File(x86Root ?: return emptyList(), "usr/share/applications")
+        .listFiles { f -> f.extension == "desktop" && f.name !in taken }
+        .orEmpty()
+        .sortedBy { it.name }
+        .mapNotNull { runCatching { parseDesktopEntry(it) }.getOrNull() }
+        .map { it.copy(exec = x86Exec(rootfs, it.exec), x86 = true) }
+
+private val ENV_ASSIGNMENT = Regex("[A-Za-z_][A-Za-z0-9_]*=.*")
+
+private fun x86Exec(
+    rootfs: File,
+    exec: String,
+): String {
+    val program =
+        exec
+            .split(' ')
+            .firstOrNull { it.isNotEmpty() && it.substringAfterLast('/') != "env" && !ENV_ASSIGNMENT.matches(it) }
+            ?.trim('"')
+            ?.substringAfterLast('/')
+    val link = File(rootfs, "${Fex.LINKS.removePrefix("/")}/bin/$program").toPath()
+    val webkit = runCatching { Files.readSymbolicLink(link).fileName.toString() == "run-webkit" }.getOrDefault(false)
+    return if (webkit) "fexwebkit env $exec" else "FEX /usr/bin/env $exec"
 }
 
 fun autostartCommands(directory: File): List<String> =

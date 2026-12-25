@@ -103,15 +103,7 @@ class SystemUpdates(
             Log.w(TAG, "check failed ($code): ${text.takeLast(300)}")
             return PendingUpdates(pending?.packages.orEmpty(), pending?.tools.orEmpty(), pending?.checkedAt ?: 0L, error = R.string.linux_updates_unreachable)
         }
-        val packages =
-            text
-                .substringAfter("#pacman\n")
-                .substringBefore("#mise")
-                .lines()
-                .map { it.trim() }
-                .filter { it.contains(" -> ") }
-                .map { it.replace(" -> ", " → ") }
-        return PendingUpdates(packages, parseMise(text.substringAfter("#mise\n", "")), now)
+        return PendingUpdates(parsePackages(text), parseMise(text.substringAfter("#mise\n", "")), now)
     }
 
     /** `mise outdated --json`: `{tool: {current, latest, ...}}`, named after the agent it is. */
@@ -166,10 +158,30 @@ class SystemUpdates(
             else
               echo '#pacman-error'
             fi
+            if [ -x /usr/bin/FEX ] && command -v fexpacman >/dev/null; then
+              mkdir -p "${'$'}t/x86"
+              pgrep -x pacman >/dev/null || rm -f "${'$'}t/x86/db.lck"
+              if FEXPACMAN_DB="${'$'}t/x86" fexpacman -Sy --logfile /dev/null >/dev/null 2>&1; then
+                echo '#x86'
+                FEXPACMAN_DB="${'$'}t/x86" fexpacman -Qu 2>/dev/null
+              fi
+            fi
             echo '#mise'
             if command -v mise >/dev/null; then mise outdated --json 2>/dev/null; fi
             true
             """.trimIndent()
+
+        private const val X86_UPDATE =
+            "if [ -x /usr/bin/FEX ] && command -v fexpacman >/dev/null; then " +
+                "fexpacman -Syu --noconfirm && rm -rf \"\$HOME\"/.fex-emu/pkgcache/*; fi"
+
+        internal fun parsePackages(check: String): List<String> {
+            val listed = check.substringAfter("#pacman\n").substringBefore("#mise")
+
+            fun updates(section: String) = section.lines().map { it.trim() }.filter { it.contains(" -> ") }.map { it.replace(" -> ", " → ") }
+
+            return updates(listed.substringBefore("#x86")) + updates(listed.substringAfter("#x86", "")).map { "$it (x86)" }
+        }
 
         /**
          * Databases refreshed (-Syy) even if pacman thinks they're current: mirrors lag each other. The old
@@ -179,6 +191,6 @@ class SystemUpdates(
         val UPDATE_SCRIPT =
             "pacman -Syyu --noconfirm && $CLEAN_PACMAN_CACHE && " +
                 "if command -v mise >/dev/null; then $MISE_SELF_UPDATE && $MISE_NODE_FOR_AGENTS && mise upgrade; " +
-                "ok=\$?; $MISE_PRUNE; $MISE_CLEANUP; [ \$ok -eq 0 ]; fi && $OWN_UPDATES"
+                "ok=\$?; $MISE_PRUNE; $MISE_CLEANUP; [ \$ok -eq 0 ]; fi && $OWN_UPDATES && $X86_UPDATE"
     }
 }
