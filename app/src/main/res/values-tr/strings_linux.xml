@@ -291,5 +291,6 @@
     <string name="linux_window_float">kayan pencere</string>
     <string name="licenses_use_pulseaudio">Linux programlarının sesini çalar</string>
     <string name="licenses_use_pulseaudio_part">PulseAudio’nun parçası</string>
+    <string name="linux_window_stats">performans göstergesi</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

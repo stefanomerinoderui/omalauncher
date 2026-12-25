@@ -113,6 +113,10 @@ private fun AppOptions(
     Option(stringResource(R.string.linux_window_pad), pad) {
         runtime.linuxApps.setDisplay(app, display.copy(pad = !pad))
     }
+    val stats = runtime.linuxApps.statsOf(app)
+    Option(stringResource(R.string.linux_window_stats), stats) {
+        runtime.linuxApps.setDisplay(app, display.copy(stats = !stats))
+    }
     if (runtime.fex.installed) {
         val cached = runtime.linuxApps.fexCacheOf(app)
         Option(stringResource(R.string.linux_window_fex_cache), cached) {

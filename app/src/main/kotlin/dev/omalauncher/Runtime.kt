@@ -57,6 +57,7 @@ import dev.omalauncher.linux.DeviceSync
 import dev.omalauncher.linux.Pacman
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.SessionBus
+import dev.omalauncher.linux.statsEnv
 import dev.omalauncher.linux.SystemUpdates
 import dev.omalauncher.linux.LauncherFont
 import dev.omalauncher.linux.TerminalFont
@@ -802,7 +803,8 @@ class Runtime(
 
     private fun launchEnv(app: LinuxApp): List<String> =
         (if (linuxApps.displayOf(app).game) GAME_ENV else emptyList()) +
-            fexCacheEnv(app)
+            fexCacheEnv(app) +
+            (if (linuxApps.statsOf(app)) statsEnv(proot.rootfs) else emptyList())
 
     private fun fexCacheEnv(app: LinuxApp): List<String> {
         val chosen = linuxApps.displayOf(app).fexCache ?: app.fexCache.takeIf { it } ?: return emptyList()

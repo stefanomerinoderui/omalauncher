@@ -112,6 +112,7 @@ internal fun parseDesktopEntry(
         fexCache = fields["X-Omalauncher-FexCache"] == "true",
         pad = fields["X-Omalauncher-Pad"] == "true",
         floating = fields["X-Omalauncher-Float"] == "true",
+        stats = fields["X-Omalauncher-Stats"] == "true",
     )
 }
 

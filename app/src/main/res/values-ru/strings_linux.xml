@@ -302,5 +302,6 @@
     <string name="linux_window_float">плавающее окно</string>
     <string name="licenses_use_pulseaudio">воспроизводит звук программ Linux</string>
     <string name="licenses_use_pulseaudio_part">часть PulseAudio</string>
+    <string name="linux_window_stats">показатели производительности</string>
     <string name="linux_error_not_verified">не удаётся подтвердить, что загруженный файл получен от Arch Linux ARM, поэтому он не распакован</string>
 </resources>

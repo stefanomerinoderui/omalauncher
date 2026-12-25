@@ -281,5 +281,6 @@
     <string name="linux_window_float">fereastră flotantă</string>
     <string name="licenses_use_pulseaudio">redă sunetul programelor Linux</string>
     <string name="licenses_use_pulseaudio_part">parte din PulseAudio</string>
+    <string name="linux_window_stats">afișaj de performanță</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

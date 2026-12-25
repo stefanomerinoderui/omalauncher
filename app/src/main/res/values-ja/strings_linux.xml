@@ -286,5 +286,6 @@
     <string name="linux_window_float">フローティングウィンドウ</string>
     <string name="licenses_use_pulseaudio">Linux プログラムの音声を再生</string>
     <string name="licenses_use_pulseaudio_part">PulseAudio の一部</string>
+    <string name="linux_window_stats">パフォーマンス表示</string>
     <string name="linux_error_not_verified">ダウンロードしたファイルが Arch Linux ARM のものと確認できないため、展開しませんでした</string>
 </resources>

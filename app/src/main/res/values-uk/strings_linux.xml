@@ -301,5 +301,6 @@
     <string name="linux_window_float">плаваюче вікно</string>
     <string name="licenses_use_pulseaudio">відтворює звук програм Linux</string>
     <string name="licenses_use_pulseaudio_part">частина PulseAudio</string>
+    <string name="linux_window_stats">показники продуктивності</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

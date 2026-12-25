@@ -57,16 +57,19 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
                                   orientation, fullscreen, game, fexCache, pad,
-                                  float}. setting is
+                                  float, stats}. setting is
                                   landscape, portrait, auto, fullscreen, windowed,
                                   game, normal, fexcache, nofexcache, pad,
-                                  nopad, float or nofloat; it is kept for the app and
-                                  applies the next time it opens. game keeps the
+                                  nopad, float, nofloat, stats or nostats; it is
+                                  kept for the app and applies the next time it opens. game keeps the
                                   screen on and favors low latency over battery.
                                   fexcache keeps the code FEX translates, so an
                                   x86 app loads faster the next time. pad shows a
                                   game controller over the window. float opens it
                                   as a floating window, where Android has them.
+                                  stats shows the frame rate and shader compiles
+                                  in Windows games, and with mangohud installed
+                                  the load, memory and heat in any Vulkan game.
                                   app is its name or desktop id
        omalauncher devices        the connected devices (other phones, Omarchy
                                   computers), both ways: [{id, name, follows,

@@ -563,6 +563,9 @@ they cover, in `owl/src/test` or `app/src/test`.
 - **The controller on the screen**: `ui/ScreenPad.kt` draws it when the app's `X-Omalauncher-Pad=true`
   or its switch says so, and feeds the same `GamepadBridge` as real controllers, so programs see one pad.
   It hides once a real controller is used, until the screen is touched.
+- **Numbers over a game** (`omalauncher display <app> stats`, `X-Omalauncher-Stats=true`): `linux/GameStats.kt` turns on
+  DXVK's display and, where it is installed, MangoHud. `linux/PhoneHeat.kt` writes Android's throttling level (0 to 6)
+  and the battery's temperature to `$XDG_RUNTIME_DIR/omalauncher-heat` for it.
 - **FEX's code cache for an app**: the switch in a window's settings gear (or
   `omalauncher display <app> fexcache`) goes with `AppDisplay` and sets `FEX_DISKCACHE` for the
   next launch, over what `~/.fex-emu` says. Programs that share a cache file slow each other down, so

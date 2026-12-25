@@ -295,5 +295,6 @@
     <string name="linux_window_float">schwebendes fenster</string>
     <string name="licenses_use_pulseaudio">spielt den ton von linux-programmen ab</string>
     <string name="licenses_use_pulseaudio_part">teil von PulseAudio</string>
+    <string name="linux_window_stats">leistungsanzeige</string>
     <string name="linux_error_not_verified">kann nicht bestätigen, dass der download von Arch Linux ARM kommt, darum wurde er nicht entpackt</string>
 </resources>
