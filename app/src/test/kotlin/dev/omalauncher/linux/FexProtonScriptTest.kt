@@ -289,6 +289,29 @@ class FexProtonScriptTest {
         assertEquals("2", counter.readText().trim())
     }
 
+    @Test fun cleanEndsOnlyLaunchesWhosePrefixHasNoGame() {
+        val gta = mapOf("STEAM_COMPAT_DATA_PATH" to "/prefixes/gta")
+        val rocket = mapOf("STEAM_COMPAT_DATA_PATH" to "/prefixes/rocket")
+        val launch = arrayOf("waitforexitandrun", "/games/Game.exe")
+        val playing = start("proton", *launch, env = gta)
+        val stale = start("proton", *launch, env = rocket)
+        val rest =
+            listOf(
+                start("Z:\\games\\GTA5.exe", env = gta),
+                start("C:\\windows\\system32\\explorer.exe", "/desktop", env = rocket),
+                start("c:\\windows\\system32\\steam.exe", "/games/Game.exe", env = rocket),
+            )
+        try {
+            val (code, out) = run("clean")
+            assertEquals(out, 0, code)
+            assertTrue("a launch without a game", stale.waitFor(5, TimeUnit.SECONDS))
+            assertTrue("the launch of the running game", playing.isAlive)
+            assertTrue("other processes", rest.all { it.isAlive })
+        } finally {
+            (rest + playing + stale).forEach { it.destroyForcibly() }
+        }
+    }
+
     @Test fun closeEpicStopsEpicAndWebkitHelpersWithoutTouchingOtherProcesses() {
         val epic = start("epic-games-launcher")
         val webkit = start("/root/.fex-emu/native/webkit/WebKitWebProcess")

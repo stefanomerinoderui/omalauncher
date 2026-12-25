@@ -16,6 +16,7 @@ PROC="${FEXPROTON_PROC:-/proc}"
 TMPDIR_PROTON="${FEXPROTON_TMPDIR:-/tmp}"
 DESKTOP_TIMEOUT="${FEXPROTON_DESKTOP_TIMEOUT:-150}"
 DESKTOP_CALM_WAIT="${FEXPROTON_DESKTOP_CALM_WAIT:-2}"
+WINE_HELPERS="cmd.exe conhost.exe epicgameslauncher.exe explorer.exe lsass.exe plugplay.exe reg.exe rpcss.exe services.exe start.exe steam.exe svchost.exe tabtip.exe wineboot.exe winedevice.exe"
 RETRY_COUNT="${FEXPROTON_RETRIES:-3}"
 RETRY_WAIT="${FEXPROTON_RETRY_WAIT:-15}"
 WAYLAND_FLAG_SECONDS=900
@@ -235,6 +236,32 @@ explorer_pid() {
           return 0
         fi
         ;;
+    esac
+  done
+  return 1
+}
+
+prefix_of() {
+  tr '\0' '\n' < "$PROC/$1/environ" 2>/dev/null | sed -n 's/^STEAM_COMPAT_DATA_PATH=//p' | head -n 1
+}
+
+windows_program() {
+  tr '\0' '\n' < "$PROC/$1/cmdline" 2>/dev/null | awk '
+    /^(run|runinprefix|waitforexitandrun|prewarm|_proton-hook)$/ { exit }
+    !program && tolower($0) ~ /\.exe$/ { program = tolower($0); sub(/.*[\/\\]/, "", program) }
+    { last = NR }
+    END { if (program && last == NR) print program }
+  '
+}
+
+prefix_has_game() {
+  for f in "$PROC"/[0-9]*/cmdline; do
+    game_pid=${f#"$PROC"/}
+    game_pid=${game_pid%/cmdline}
+    program=$(windows_program "$game_pid")
+    case " $WINE_HELPERS " in
+      *" ${program:-cmd.exe} "*) ;;
+      *) [ "$(prefix_of "$game_pid")" != "$1" ] || return 0 ;;
     esac
   done
   return 1
@@ -582,10 +609,9 @@ stale_proton_pids() {
     case "$cmd" in
       *proot*) continue ;;
       *proton*waitforexitandrun*)
-        if [ -n "$filter_prefix" ]; then
-          tr '\0' '\n' < "${f%cmdline}environ" 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$filter_prefix" || continue
-        fi
-        echo "$pid"
+        waits_for=$(prefix_of "$pid")
+        [ -z "$filter_prefix" ] || [ "$waits_for" = "$filter_prefix" ] || continue
+        prefix_has_game "$waits_for" || echo "$pid"
         ;;
     esac
   done
