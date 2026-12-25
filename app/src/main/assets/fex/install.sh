@@ -117,6 +117,7 @@ build() {
     version > "$DEST$VERSION"
   fi
   udev_shim
+  peshare
   pack
   [ -n "${FEX_SRC:-}" ] || rm -rf "$HOME/.cache/omalauncher-fex"
 }
@@ -126,7 +127,7 @@ drop_code_cache() {
 }
 
 pack() {
-  (cd "$DEST/" && tar --zstd -cf "$PACKAGE" -T "$DEST$MANIFEST" usr/lib/fex-emu usr/share/fex-emu "${FEX_HOME#/}/udev-shim" "${MANIFEST#/}" "${VERSION#/}" "${SHARE#/}/fex-thunk-uuffff")
+  (cd "$DEST/" && tar --zstd -cf "$PACKAGE" -T "$DEST$MANIFEST" usr/lib/fex-emu usr/share/fex-emu "${FEX_HOME#/}/udev-shim" "${FEX_HOME#/}/peshare" "${MANIFEST#/}" "${VERSION#/}" "${SHARE#/}/fex-thunk-uuffff")
   sha256sum "$PACKAGE" | cut -d ' ' -f 1 > "$PACKAGE.sha256"
 }
 
@@ -146,13 +147,22 @@ remove() {
     while IFS= read -r file; do rm -f "/$file"; done < "$MANIFEST"
   fi
   rm -rf /usr/bin/FEX* /usr/lib/fex-emu /usr/share/fex-emu
-  rm -rf "$MANIFEST" "$VERSION" "$SHARE/fex-thunk-uuffff" "$SHARE/x86" "$FEX_HOME/udev-shim" "$HOME/.cache/omalauncher-fex"
+  rm -rf "$MANIFEST" "$VERSION" "$SHARE/fex-thunk-uuffff" "$SHARE/x86" "$FEX_HOME/udev-shim" "$FEX_HOME/peshare" "$HOME/.cache/omalauncher-fex"
 }
 
 udev_shim() {
   mkdir -p "$DEST$FEX_HOME/udev-shim"
   clang -target x86_64-linux-gnu --sysroot="$ROOTFS" -fuse-ld=lld -shared -fPIC -O2 \
     -Wl,-soname,libudev.so.1 -o "$DEST$FEX_HOME/udev-shim/libudev.so.1" "$HERE/udev-shim.c"
+}
+
+peshare() {
+  for gcc_dir in "$ROOTFS"/usr/lib/gcc/x86_64-pc-linux-gnu/*; do :; done
+  mkdir -p "$DEST$FEX_HOME/peshare/lib" "$DEST$FEX_HOME/peshare/lib32"
+  clang -target x86_64-linux-gnu --sysroot="$ROOTFS" --gcc-install-dir="$gcc_dir" -fuse-ld=lld -shared -fPIC -O2 \
+    -o "$DEST$FEX_HOME/peshare/lib/libpeshare.so" "$HERE/peshare.c"
+  clang -target i686-linux-gnu -m32 --sysroot="$ROOTFS" --gcc-install-dir="$gcc_dir" -fuse-ld=lld -shared -fPIC -O2 \
+    -o "$DEST$FEX_HOME/peshare/lib32/libpeshare.so" "$HERE/peshare.c"
 }
 
 config() {
