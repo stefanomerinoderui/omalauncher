@@ -11,12 +11,12 @@ class LinuxDnsTest {
 
     @Test fun phoneServersReplaceTheFixedOnes() {
         val text = LinuxDns.resolvConf(listOf(ip("100.100.100.100"), ip("192.0.2.53")), null)
-        assertEquals("${LinuxDns.MARKER}\nnameserver 100.100.100.100\nnameserver 192.0.2.53\n", text)
+        assertEquals("${LinuxDns.MARKER}\n${LinuxDns.OPTIONS}\nnameserver 100.100.100.100\nnameserver 192.0.2.53\n", text)
     }
 
     @Test fun noServersFallsBackToPublicOnes() {
         val text = LinuxDns.resolvConf(emptyList(), null)
-        assertEquals("${LinuxDns.MARKER}\nnameserver 8.8.8.8\nnameserver 1.1.1.1\n", text)
+        assertEquals("${LinuxDns.MARKER}\n${LinuxDns.OPTIONS}\nnameserver 8.8.8.8\nnameserver 1.1.1.1\n", text)
     }
 
     @Test fun atMostThreeAndNoLinkLocal() {

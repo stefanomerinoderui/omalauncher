@@ -9,6 +9,7 @@ import dev.omalauncher.upgrade.writeAtomically
 import java.io.File
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.util.concurrent.Executors
 
 /**
  * Keeps the guest's /etc/resolv.conf on the DNS servers of the phone's
@@ -28,8 +29,14 @@ class LinuxDns(
             override fun onLinkPropertiesChanged(
                 network: Network,
                 properties: LinkProperties,
-            ) = write(properties.dnsServers, properties.domains)
+            ) = follow(network, properties.dnsServers, properties.domains)
         }
+
+    private val probes = Executors.newCachedThreadPool { Thread(it, "dns-probe").apply { isDaemon = true } }
+
+    @Volatile
+    private var newest = 0
+    private var followed: Set<InetAddress>? = null
 
     /** Writes the current servers now (the callback fires on registration) and on every change. */
     fun start() {
@@ -39,6 +46,23 @@ class LinuxDns(
             .onFailure { Log.w(TAG, "can't follow the network's DNS", it) }
     }
 
+    private fun follow(
+        network: Network,
+        servers: List<InetAddress>,
+        domains: String?,
+    ) {
+        val change = ++newest
+        val sameServers = servers.toSet() == followed
+        followed = servers.toSet()
+        if (!sameServers || servers.size < 2) write(servers, domains)
+        if (servers.size < 2) return
+        probes.execute {
+            val ordered = answeringFirst(servers, probes) { answersDns(it, network) }
+            synchronized(this) { if (change == newest) write(ordered, domains) }
+        }
+    }
+
+    @Synchronized
     private fun write(
         servers: List<InetAddress>,
         domains: String?,
@@ -57,6 +81,7 @@ class LinuxDns(
         private const val TAG = "dns"
         const val MARKER = "# Written by omalauncher from the phone's DNS servers; remove this line to keep your own."
         private const val OLD_DEFAULT = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n"
+        internal const val OPTIONS = "options timeout:1 attempts:3"
         private val FALLBACK = listOf("8.8.8.8", "1.1.1.1")
 
         internal fun managed(current: String?): Boolean = current == null || current == OLD_DEFAULT || current.lines().firstOrNull() == MARKER
@@ -67,7 +92,7 @@ class LinuxDns(
             domains: String?,
         ): String {
             val usable = servers.filterNot { it is Inet6Address && it.isLinkLocalAddress }.map { it.hostAddress!! }
-            val lines = mutableListOf(MARKER)
+            val lines = mutableListOf(MARKER, OPTIONS)
             (usable.ifEmpty { FALLBACK }).take(3).forEach { lines += "nameserver $it" }
             domains?.split(' ', ',')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { lines += "search " + it.joinToString(" ") }
             return lines.joinToString("\n", postfix = "\n")
