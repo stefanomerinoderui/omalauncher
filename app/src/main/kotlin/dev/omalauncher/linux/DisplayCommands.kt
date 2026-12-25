@@ -16,6 +16,6 @@ class DisplayCommands(
             catalog.setDisplay(app, next)
         }
         val now = catalog.displayOf(app)
-        return PhoneAnswer.Ok(Obj(mapOf("app" to Str(app.id), "name" to Str(app.name), "orientation" to Str(now.orientationWord), "fullscreen" to bool(now.fullscreen), "game" to bool(now.game), "fexCache" to bool(catalog.fexCacheOf(app)), "pad" to bool(catalog.padOf(app)), "float" to bool(catalog.floatingOf(app)), "stats" to bool(catalog.statsOf(app)))))
+        return PhoneAnswer.Ok(Obj(mapOf("app" to Str(app.id), "name" to Str(app.name), "orientation" to Str(now.orientationWord), "fullscreen" to bool(now.fullscreen), "game" to bool(now.game), "fexCache" to bool(catalog.fexCacheOf(app)), "pad" to bool(catalog.padOf(app)), "float" to bool(catalog.floatingOf(app)), "stats" to bool(catalog.statsOf(app)), "fastX87" to bool(catalog.fastX87Of(app)), "fastMemory" to bool(catalog.fastMemoryOf(app)))))
     }
 }

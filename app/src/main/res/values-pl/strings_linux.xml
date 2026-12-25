@@ -361,5 +361,9 @@
     <string name="packages_native">Jest wersja ARM. Działa bez FEX, więc jest szybsza.</string>
     <string name="packages_native_switch">przełącz</string>
     <string name="linux_fex_outdated">zainstalowano, ale ten omalauncher ma do niego nowsze poprawki · przebudowa trwa około godziny</string>
+    <string name="linux_window_fast_x87">szybkie obliczenia x87</string>
+    <string name="linux_window_fast_x87_note">szybciej, może powodować błędy grafiki</string>
+    <string name="linux_window_fast_memory">szybki porządek pamięci</string>
+    <string name="linux_window_fast_memory_note">szybciej, może psuć aplikacje wielowątkowe</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

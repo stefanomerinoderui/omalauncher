@@ -65,11 +65,12 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
                                   orientation, fullscreen, game, fexCache, pad,
-                                  float, stats}. setting is
+                                  float, stats, fastX87, fastMemory}. setting is
                                   landscape, portrait, auto, fullscreen, windowed,
                                   game, normal, fexcache, nofexcache, pad,
-                                  nopad, float, nofloat, stats or nostats; it is
-                                  kept for the app and applies the next time it opens. game keeps the
+                                  nopad, float, nofloat, stats, nostats,
+                                  fastx87, nofastx87, fastmemory or nofastmemory;
+                                  it is kept for the app and applies the next time it opens. game keeps the
                                   screen on and favors low latency over battery.
                                   fexcache keeps the code FEX translates, so an
                                   x86 app loads faster the next time. pad shows a
@@ -78,7 +79,10 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   stats shows the frame rate and shader compiles
                                   in Windows games, and with mangohud installed
                                   the load, memory and heat in any Vulkan game.
-                                  app is its name or desktop id
+                                  fastx87 uses 64-bit math for x87 (faster, can
+                                  cause drawing errors); fastmemory relaxes
+                                  memory ordering (faster, can break programs
+                                  with several threads). app is its name or desktop id
        omalauncher devices        the connected devices (other phones, Omarchy
                                   computers), both ways: [{id, name, follows,
                                   theme, background, widgets}]; follows is "this

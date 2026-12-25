@@ -346,5 +346,9 @@
     <string name="packages_native">ARM 버전이 있습니다. FEX 없이 실행되어 더 빠릅니다.</string>
     <string name="packages_native_switch">전환</string>
     <string name="linux_fex_outdated">설치됨, 하지만 이 omalauncher에 더 새로운 수정이 있습니다 · 다시 빌드하는 데 약 1시간이 걸립니다</string>
+    <string name="linux_window_fast_x87">빠른 x87 연산</string>
+    <string name="linux_window_fast_x87_note">더 빠름, 그래픽 오류 가능</string>
+    <string name="linux_window_fast_memory">빠른 메모리 순서</string>
+    <string name="linux_window_fast_memory_note">더 빠름, 멀티스레드 앱 오류 가능</string>
     <string name="linux_error_not_verified">다운로드한 파일이 Arch Linux ARM에서 온 것인지 확인할 수 없어 압축을 풀지 않았습니다</string>
 </resources>

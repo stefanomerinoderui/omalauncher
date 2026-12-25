@@ -138,6 +138,7 @@ import dev.omalauncher.linux.FloatingWindows
 import dev.omalauncher.linux.GamepadBridge
 import dev.omalauncher.linux.ProgramAlerts
 import dev.omalauncher.linux.ProgramProblem
+import dev.omalauncher.linux.fexOptionsEnv
 import dev.omalauncher.xwayland.XwaylandSession
 import dev.omalauncher.theme.LauncherStyle
 
@@ -149,8 +150,6 @@ private val GAME_ENV =
         "FEX_HALFBARRIERTSOENABLED=1",
         "PULSE_LATENCY_MSEC=60",
     )
-
-private const val FEX_CACHE_ENV = "FEX_DISKCACHE"
 
 class Runtime(
     private val context: Context,
@@ -813,13 +812,8 @@ class Runtime(
 
     private fun launchEnv(app: LinuxApp): List<String> =
         (if (linuxApps.displayOf(app).game) GAME_ENV else emptyList()) +
-            fexCacheEnv(app) +
+            fexOptionsEnv(linuxApps.displayOf(app), app, fex.installed) +
             (if (linuxApps.statsOf(app)) statsEnv(proot.rootfs) else emptyList())
-
-    private fun fexCacheEnv(app: LinuxApp): List<String> {
-        val chosen = linuxApps.displayOf(app).fexCache ?: app.fexCache.takeIf { it } ?: return emptyList()
-        return if (fex.installed) listOf("$FEX_CACHE_ENV=${if (chosen) 1 else 0}") else emptyList()
-    }
 
     val appImages = AppImages(proot.filesDir, proot.home)
 
