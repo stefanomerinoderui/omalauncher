@@ -16,6 +16,8 @@ private class FexCachePreset(
 private val PRESETS =
     listOf(
         FexCachePreset("epic", LAUNCHER_BYTES, listOf("EpicGamesLauncher")),
+        FexCachePreset("steam", LAUNCHER_BYTES, listOf("steam", "steamservice", "steamwebhelper")),
+        FexCachePreset("webkit", LAUNCHER_BYTES, listOf("WebKitNetworkProcess", "WebKitNetworkProcess.x86", "WebKitWebProcess", "WebKitWebProcess.x86")),
         FexCachePreset(
             "wine",
             LAUNCHER_BYTES,

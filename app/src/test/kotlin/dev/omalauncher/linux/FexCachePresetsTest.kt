@@ -12,7 +12,8 @@ class FexCachePresetsTest {
         fexCachePresets(File("/home")).associate { it.file.path.removePrefix("/home/.fex-emu/AppConfig/") to JSONObject(String(it.content())).getJSONObject("Config") }
 
     @Test fun gamesAndLaunchersKeepSeparateCaches() {
-        val folders = listOf("RocketLeague.exe.json", "GTA5.exe.json", "EpicGamesLauncher.json", "Launcher.exe.json", "explorer.exe.json").map { configs.getValue(it).getString("DiskCachePath") }
+        val programs = listOf("RocketLeague.exe.json", "GTA5.exe.json", "EpicGamesLauncher.json", "steamwebhelper.json", "WebKitWebProcess.x86.json", "Launcher.exe.json", "explorer.exe.json")
+        val folders = programs.map { configs.getValue(it).getString("DiskCachePath") }
         assertEquals(folders.size, folders.toSet().size)
         assertEquals("/root/.cache/fex-emu/DiskCache-rocketleague/", folders.first())
     }
