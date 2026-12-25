@@ -220,7 +220,6 @@
 2 app/src/test/kotlin/dev/omalauncher/apps/IconPackTest.kt
 4 app/src/test/kotlin/dev/omalauncher/linux/AgentsTest.kt
 8 app/src/test/kotlin/dev/omalauncher/linux/ComputerLinkTest.kt
-1 app/src/test/kotlin/dev/omalauncher/linux/GpuTest.kt
 2 app/src/test/kotlin/dev/omalauncher/linux/LinkScriptTest.kt
 2 app/src/test/kotlin/dev/omalauncher/linux/OmalauncherScriptTest.kt
 2 app/src/test/kotlin/dev/omalauncher/linux/OutputTailTest.kt
@@ -281,7 +280,7 @@
 25 scripts/fetch-proot.sh
 9 scripts/fetch-theme-colors.sh
 4 scripts/make-icons.sh
-13 scripts/mesa/build-aarch64.sh
+11 scripts/mesa/build-aarch64.sh
 6 scripts/proot-bench/ab.sh
 1 scripts/proot-bench/b.sh
 1 scripts/proot-bench/bench.py

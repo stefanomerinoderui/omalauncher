@@ -291,6 +291,7 @@ class WindowRenderer(
             copied = copies
             redrawAll = collectDirty(painted) && !draw(painted, below)
             showOnPlane(top, layers.lastOrNull())
+            synchronized(server) { images.forEach { it?.tellShown() } }
             if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true } }) requestFrame()
             drawn = painted
             scene = layers

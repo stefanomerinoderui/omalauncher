@@ -20,6 +20,8 @@ private const val WORD_FENCE = 8
 private const val SURFACE_WAIT_MS = 1000
 private const val HIDDEN_FRAME_MS = 100L
 
+internal fun awaitedId(words: IntArray): Long = (words[WORD_B].toLong() and 0xffffffffL) or (words[WORD_C].toLong() shl 32)
+
 class WsiSwapchain(
     val ptr: Long,
     val width: Int,
@@ -41,10 +43,16 @@ class WsiFrame(
     val swapchain: WsiSwapchain,
     val index: Int,
     private var fence: Int,
+    private var awaitedId: Long = 0,
 ) {
     var inPlane = false
 
     fun takeFence(): Int = fence.also { fence = -1 }
+
+    fun tellShown() {
+        if (awaitedId != 0L) Native.wsiShown(swapchain.ptr, awaitedId)
+        awaitedId = 0
+    }
 }
 
 class WsiContent {
@@ -80,11 +88,13 @@ class WsiContent {
     }
 
     private fun drop(frame: WsiFrame) {
+        frame.tellShown()
         Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
         frame.swapchain.unref()
     }
 
     private fun retire(frame: WsiFrame) {
+        frame.tellShown()
         if (!frame.inPlane) Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
         frame.swapchain.unref()
     }
@@ -120,9 +130,10 @@ class WsiServer(
         val height = words[WORD_C]
         val ptr = Native.wsiCreate(fd, width, height, words[WORD_D])
         if (ptr == 0L) return Native.close(fd)
+        Log.i(TAG, "${width}x$height for process ${Native.peerPid(fd)}, ${if (words[WORD_E] != 0) "newest frame" else "every frame"}")
         val swapchain = WsiSwapchain(ptr, width, height, mailbox = words[WORD_E] != 0)
         while (Native.wsiReceive(fd, words)) {
-            if (words[WORD_OP] == PRESENT) present(surface, WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE]))
+            if (words[WORD_OP] == PRESENT) present(surface, WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words)))
         }
         swapchain.unref()
     }
@@ -152,7 +163,7 @@ class WsiServer(
         if (renderer != null) {
             renderer.requestFrame()
         } else {
-            hidden.postDelayed({ synchronized(server) { surface.wsi?.advance() } }, HIDDEN_FRAME_MS)
+            hidden.postDelayed({ synchronized(server) { surface.wsi?.advance()?.tellShown() } }, HIDDEN_FRAME_MS)
         }
     }
 }

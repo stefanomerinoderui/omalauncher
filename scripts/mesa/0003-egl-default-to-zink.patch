@@ -1,0 +1,20 @@
+From 26.2.4. EGL only takes zink from MESA_LOADER_DRIVER_OVERRIDE, and with
+that variable set GLX wants DRI3 from the X server. Xwayland has none here,
+so X11 programs find no GLX visual. Without it GLX uses GALLIUM_DRIVER=zink
+and presents through its software path.
+
+This build has no other driver, so EGL takes zink unless the override names
+another one, and the override can stay unset.
+
+diff --git a/src/egl/main/eglapi.c b/src/egl/main/eglapi.c
+--- a/src/egl/main/eglapi.c
++++ b/src/egl/main/eglapi.c
+@@ -684,7 +684,7 @@ eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+                  "Found 'LIBGL_ALWAYS_SOFTWARE' set, will use a CPU renderer");
+ 
+       const char *env = os_get_option("MESA_LOADER_DRIVER_OVERRIDE");
+-      disp->Options.Zink = env && !strcmp(env, "zink");
++      disp->Options.Zink = !env || !strcmp(env, "zink");
+ 
+       const char *gallium_hud_env = os_get_option("GALLIUM_HUD");
+       disp->Options.GalliumHudWarn =
