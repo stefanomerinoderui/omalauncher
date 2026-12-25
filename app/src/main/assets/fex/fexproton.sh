@@ -116,7 +116,6 @@ setup_env() {
   if [ -d "$FEX_HOME/udev-shim" ]; then
     export LD_LIBRARY_PATH="$FEX_HOME/udev-shim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   fi
-  ensure_peshare
   if [ "$wayland" = 1 ]; then
     export PROTON_ENABLE_WAYLAND=1
     export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
@@ -493,6 +492,10 @@ proton_hook() {
     if close_epic_wanted; then
       schedule_close_epic "$prefix"
     fi
+    case ":${LD_PRELOAD:-}:" in
+      */libpeshare.so:*) ;;
+      *) ensure_peshare ;;
+    esac
   fi
 
   python3 "$(proton_script "$proton_dir")" "$@" >> "$log" 2>&1
