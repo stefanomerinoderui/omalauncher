@@ -85,4 +85,13 @@
     <string name="editor_changed_message">你開啟這個檔案後，它被其他程式改過。覆寫會失去那些變更，重新載入則會放棄你的變更。</string>
     <string name="editor_overwrite">覆寫</string>
     <string name="editor_reload">重新載入</string>
+    <string name="prompt_speech_no_recognizer">這部手機上沒有語音辨識器</string>
+    <string name="prompt_speech_refused">手機的語音辨識器不允許其他應用程式使用</string>
+    <string name="prompt_speech_failed">語音辨識失敗（%1$d）</string>
+    <string name="prompt_speech_language">這種語言無法使用語音輸入</string>
+    <string name="prompt_speech_not_downloaded">這部手機還沒有下載這種語言的語音輸入</string>
+    <string name="prompt_speech_mic_permission">需要麥克風權限</string>
+    <string name="prompt_speech_network">語音辨識需要網路連線</string>
+    <string name="files_needs_x86">%1$s 是 x86 程式：請先在設定 › linux 中設定 x86 支援</string>
+    <string name="files_starting">正在啟動 %1$s</string>
 </resources>

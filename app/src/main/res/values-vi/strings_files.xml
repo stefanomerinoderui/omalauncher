@@ -90,4 +90,14 @@
     <string name="editor_changed_message">Một chương trình khác đã thay đổi tệp này sau khi bạn mở. Ghi đè sẽ làm mất những thay đổi đó, tải lại sẽ bỏ thay đổi của bạn.</string>
     <string name="editor_overwrite">ghi đè</string>
     <string name="editor_reload">tải lại</string>
+    <!-- Speech input errors, in the prompt bar and to widgets. -->
+    <string name="prompt_speech_no_recognizer">điện thoại không có trình nhận dạng giọng nói</string>
+    <string name="prompt_speech_refused">trình nhận dạng giọng nói của điện thoại không cho ứng dụng khác sử dụng</string>
+    <string name="prompt_speech_failed">lỗi nhận dạng giọng nói (%1$d)</string>
+    <string name="prompt_speech_language">không hỗ trợ giọng nói cho ngôn ngữ này</string>
+    <string name="prompt_speech_not_downloaded">chưa tải xuống gói giọng nói cho ngôn ngữ này trên điện thoại</string>
+    <string name="prompt_speech_mic_permission">cần quyền dùng micrô</string>
+    <string name="prompt_speech_network">nhận dạng giọng nói cần kết nối mạng</string>
+    <string name="files_needs_x86">%1$s là chương trình x86: hãy thiết lập hỗ trợ x86 trong cài đặt › linux trước</string>
+    <string name="files_starting">đang khởi động %1$s</string>
 </resources>

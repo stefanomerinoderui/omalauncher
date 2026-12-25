@@ -89,4 +89,13 @@
     <string name="editor_changed_message">Qualcos\'altro ha modificato il file dopo che l\'hai aperto. Se lo sovrascrivi perdi quelle modifiche, se lo ricarichi perdi le tue.</string>
     <string name="editor_overwrite">sovrascrivi</string>
     <string name="editor_reload">ricarica</string>
+    <string name="prompt_speech_no_recognizer">nessun riconoscimento vocale su questo telefono</string>
+    <string name="prompt_speech_refused">il riconoscimento vocale del telefono non si lascia usare da altre app</string>
+    <string name="prompt_speech_failed">riconoscimento vocale non riuscito (%1$d)</string>
+    <string name="prompt_speech_language">il riconoscimento vocale non è disponibile in questa lingua</string>
+    <string name="prompt_speech_not_downloaded">il riconoscimento vocale per questa lingua non è scaricato su questo telefono</string>
+    <string name="prompt_speech_mic_permission">serve l’autorizzazione al microfono</string>
+    <string name="prompt_speech_network">il riconoscimento vocale ha bisogno di una connessione di rete</string>
+    <string name="files_needs_x86">%1$s è un programma x86: configura prima il supporto x86 in impostazioni › linux</string>
+    <string name="files_starting">avvio di %1$s</string>
 </resources>

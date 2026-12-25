@@ -89,4 +89,13 @@
     <string name="editor_changed_message">Outro programa mudou este arquivo depois que você o abriu. Sobrescrever apaga essas alterações; recarregar descarta as suas.</string>
     <string name="editor_overwrite">sobrescrever</string>
     <string name="editor_reload">recarregar</string>
+    <string name="prompt_speech_no_recognizer">não há reconhecimento de fala neste telefone</string>
+    <string name="prompt_speech_refused">o reconhecimento de fala do telefone não deixa outros apps usá-lo</string>
+    <string name="prompt_speech_failed">o reconhecimento de fala falhou (%1$d)</string>
+    <string name="prompt_speech_language">a fala não está disponível neste idioma</string>
+    <string name="prompt_speech_not_downloaded">a fala deste idioma não foi baixada neste telefone</string>
+    <string name="prompt_speech_mic_permission">é preciso a permissão do microfone</string>
+    <string name="prompt_speech_network">o reconhecimento de fala precisa de conexão com a rede</string>
+    <string name="files_needs_x86">%1$s é um programa x86: configure antes o suporte a x86 em configurações › linux</string>
+    <string name="files_starting">iniciando %1$s</string>
 </resources>

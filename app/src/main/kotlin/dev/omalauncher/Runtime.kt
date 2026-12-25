@@ -39,6 +39,7 @@ import dev.omalauncher.linux.LaunchTracker
 import dev.omalauncher.linux.OMATERMINAL_COMMAND
 import dev.omalauncher.linux.TERMINAL_COMMAND
 import dev.omalauncher.linux.VOICE_COMMAND
+import dev.omalauncher.linux.AppImages
 import dev.omalauncher.linux.Gpu
 import dev.omalauncher.linux.InstallCommand
 import dev.omalauncher.linux.LinuxApp
@@ -805,6 +806,8 @@ class Runtime(
         val chosen = linuxApps.displayOf(app).fexCache ?: app.fexCache.takeIf { it } ?: return emptyList()
         return if (fex.installed) listOf("$FEX_CACHE_ENV=${if (chosen) 1 else 0}") else emptyList()
     }
+
+    val appImages = AppImages(proot.filesDir, proot.home)
 
     val launchTracker = LaunchTracker()
 

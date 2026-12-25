@@ -88,4 +88,13 @@
     <string name="editor_changed_message">Soubor po otevření změnilo něco jiného. Přepsáním o tyto změny přijdete, opětovným načtením zahodíte své.</string>
     <string name="editor_overwrite">přepsat</string>
     <string name="editor_reload">načíst znovu</string>
+    <string name="prompt_speech_no_recognizer">v tomto telefonu není rozpoznávání řeči</string>
+    <string name="prompt_speech_refused">rozpoznávání řeči v telefonu nedovoluje použití jinými aplikacemi</string>
+    <string name="prompt_speech_failed">rozpoznávání řeči selhalo (%1$d)</string>
+    <string name="prompt_speech_language">řeč není v tomto jazyce dostupná</string>
+    <string name="prompt_speech_not_downloaded">řeč pro tento jazyk není v telefonu stažená</string>
+    <string name="prompt_speech_mic_permission">je potřeba oprávnění k mikrofonu</string>
+    <string name="prompt_speech_network">rozpoznávání řeči vyžaduje připojení k síti</string>
+    <string name="files_needs_x86">%1$s je program pro x86: nejdřív nastav podporu x86 v nastavení › linux</string>
+    <string name="files_starting">spouští se %1$s</string>
 </resources>

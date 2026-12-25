@@ -117,4 +117,17 @@
     <string name="editor_changed_message">Something else changed this file after you opened it. Overwriting it loses those changes, reloading it drops yours.</string>
     <string name="editor_overwrite">overwrite</string>
     <string name="editor_reload">reload</string>
+    <!-- Speech input errors, in the prompt bar and to widgets. -->
+    <string name="prompt_speech_no_recognizer">no speech recognizer on this phone</string>
+    <string name="prompt_speech_refused">the phone\'s speech recognizer doesn\'t let other apps use it</string>
+    <!-- %1$d is the recognizer's error code. -->
+    <string name="prompt_speech_failed">speech recognition failed (%1$d)</string>
+    <string name="prompt_speech_language">speech isn\'t available in this language</string>
+    <string name="prompt_speech_not_downloaded">speech for this language isn\'t downloaded on this phone</string>
+    <string name="prompt_speech_mic_permission">microphone permission needed</string>
+    <string name="prompt_speech_network">speech recognition needs a network connection</string>
+    <!-- An x86 program was tapped. %1$s is a file name; \"settings › linux\" is the settings page. -->
+    <string name="files_needs_x86">%1$s is an x86 program: set up x86 support in settings › linux first</string>
+    <!-- %1$s is a program file, shown while it starts. -->
+    <string name="files_starting">starting %1$s</string>
 </resources>
