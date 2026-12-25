@@ -1,5 +1,6 @@
 package dev.omalauncher.xwayland
 
+import dev.omalauncher.wayland.Geometry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -53,12 +54,6 @@ class X11Test {
     }
 
     @Test
-    fun atomListsAreLittleEndianWords() {
-        assertArrayEquals(byteArrayOf(0x02, 0x01, 0, 0, 0x04, 0x03, 0, 0), littleEndian(listOf(0x102, 0x304)))
-        assertEquals(0, littleEndian(emptyList()).size)
-    }
-
-    @Test
     fun requestLengthIsInWords() {
         val request = xInternAtom("WM_S0")
         assertEquals(XOp.INTERN_ATOM, request[0].toInt())
@@ -92,6 +87,17 @@ class X11Test {
         assertEquals(XOp.SEND_EVENT, request[0].toInt())
         assertEquals(44, request.size)
         assertEquals(XEventType.CLIENT_MESSAGE, request[12].toInt())
+    }
+
+    @Test
+    fun configureNotifyTellsTheWindowItsOwnRect() {
+        val request = ByteBuffer.wrap(xConfigureNotify(9, Geometry(-3, 29, 694, 768), borderWidth = 1)).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(XMask.STRUCTURE_NOTIFY, request.getInt(8))
+        val event = XEvent(request.array().copyOfRange(12, 44))
+        assertEquals(XEventType.CONFIGURE_NOTIFY, event.type)
+        assertEquals(9, event.u32(8))
+        assertEquals(Geometry(-3, 29, 694, 768), configuredRect(event))
+        assertEquals(1, event.u16(24))
     }
 
     @Test

@@ -87,6 +87,7 @@ class WindowManager : WindowManagerHooks {
             hidden -= toplevel
             suspendHidden()
             if (focused === toplevel) focus(null)
+            if (focused?.client !== toplevel.client) synchronized(server) { toplevel.client.makeRoom(null) }
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.omalauncher.xwayland
 
+import dev.omalauncher.wayland.Geometry
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
@@ -221,13 +222,34 @@ internal fun xClientMessage(
     type: Int,
     vararg data: Int,
 ): ByteArray {
-    val event = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+    val event = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN)
     event.put(XEventType.CLIENT_MESSAGE.toByte()).put(32).putShort(0).putInt(window).putInt(type)
     for (i in 0 until 5) event.putInt(data.getOrElse(i) { 0 })
-    val body = ByteBuffer.allocate(8 + 32).order(ByteOrder.LITTLE_ENDIAN)
-    body.putInt(window).putInt(0).put(event.array())
+    return xSendEvent(window, 0, event.array())
+}
+
+internal fun xConfigureNotify(
+    window: Int,
+    rect: Geometry,
+    borderWidth: Int,
+): ByteArray {
+    val event = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+    event.put(XEventType.CONFIGURE_NOTIFY.toByte()).put(0).putShort(0).putInt(window).putInt(window).putInt(0)
+    for (value in intArrayOf(rect.x, rect.y, rect.width, rect.height, borderWidth)) event.putShort(value.toShort())
+    return xSendEvent(window, XMask.STRUCTURE_NOTIFY, event.array())
+}
+
+private fun xSendEvent(
+    window: Int,
+    mask: Int,
+    event: ByteArray,
+): ByteArray {
+    val body = ByteBuffer.allocate(8 + EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+    body.putInt(window).putInt(mask).put(event)
     return xRequest(XOp.SEND_EVENT, 0, body.array())
 }
+
+private const val EVENT_SIZE = 32
 
 internal class XSetup(
     val root: Int,
