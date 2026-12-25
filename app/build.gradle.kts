@@ -15,6 +15,9 @@ val uploadKey =
     rootProject.file("keystore.properties").takeIf { it.exists() }
         ?.let { f -> Properties().apply { f.inputStream().use(::load) } }
 
+val shippedAbi = "arm64-v8a"
+val targetAbi = providers.gradleProperty("omalauncher.abi").getOrElse(shippedAbi)
+
 android {
     namespace = "dev.omalauncher"
     compileSdk {
@@ -28,7 +31,7 @@ android {
         versionName = "2.4.0"
         minSdk = 29
         targetSdk = 37
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += targetAbi }
     }
 
     buildFeatures { buildConfig = true }
@@ -106,13 +109,18 @@ tasks.withType<Test>().configureEach {
 tasks.matching { it.name.matches(Regex("pre\\w*(Debug|Release)Build")) }.configureEach {
     val release = name.endsWith("ReleaseBuild")
     val root = rootProject.projectDir
-    val libs = file("src/main/jniLibs/arm64-v8a")
+    val libs = file("src/main/jniLibs/$targetAbi")
+    val abi = targetAbi
+    val shipped = shippedAbi
     val ghostty = file("src/main/cpp/ghostty-vt")
     val aar = sherpaAar
     val scripts = listOf(prootScript, ghosttyScript, sherpaScript)
     val prootSources =
         listOf(prootScript) + fileTree(rootProject.file("patches/proot")).files.filter { !it.name.startsWith(".") }.sortedBy { it.relativeTo(root).invariantSeparatorsPath }
     inputs.files(scripts + prootSources)
+    doFirst {
+        check(!release || abi == shipped) { "omalauncher.abi=$abi is for scripts/vm.sh; a release is $shipped only" }
+    }
     doFirst { NativeLibraries.check(release, libs, prootSources, ghostty, scripts[1], aar, scripts[2]) }
 }
 

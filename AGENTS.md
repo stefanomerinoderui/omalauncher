@@ -49,6 +49,12 @@ These are what CI runs (`.github/workflows/ci.yml`), apart from
   its code) and `shot` (waits for the screen to settle, saves a half-size PNG;
   `--crop`, `--out` your scratch folder). It picks the only device, or
   `ANDROID_SERIAL`. Use it rather than raw adb and fixed sleeps.
+- `scripts/vm.sh` runs the debug build in an Android emulator, with Arch Linux
+  x86_64 instead of ARM (`create`, `start`, `install`, `rootfs`; the libraries
+  come from `TARGET_ARCH=x86_64 ./scripts/fetch-proot.sh`). Use it to test
+  windows, input and the Linux setup without a phone:
+  `eval "$(scripts/vm.sh env)"` points adb and `dev.sh` at it. It has no FEX,
+  no fast lane, no phone GPU driver, no voice and no built-in terminal.
 - On a device, `owl-check <file>` compiles a widget and renders a preview PNG.
 
 ## Rules the code doesn't show
