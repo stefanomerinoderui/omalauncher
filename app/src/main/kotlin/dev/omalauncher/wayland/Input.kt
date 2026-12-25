@@ -13,6 +13,9 @@ const val BTN_EXTRA = 0x114
 const val AXIS_SOURCE_WHEEL = 0
 const val AXIS_SOURCE_FINGER = 1
 
+private const val AXIS_VERTICAL = 0
+private const val AXIS_HORIZONTAL = 1
+
 class Input(
     private val server: WaylandServer,
 ) {
@@ -163,6 +166,7 @@ class Input(
         if (captured?.confines == false) return
         val dx = x - pointerX
         val dy = y - pointerY
+        if (surface != null && surface === pointerFocus && dx == 0f && dy == 0f) return
         pointerX = x
         pointerY = y
         if (surface !== pointerFocus) {
@@ -266,19 +270,28 @@ class Input(
         dx: Float,
         dy: Float,
         source: Int,
-        steps: Int = 0,
+        stepsX: Int = 0,
+        stepsY: Int = 0,
     ) {
         val s = pointerFocus ?: return
         val time = now()
         pointersOf(s.client).forEach { p ->
             if (p.version >= 5) p.send(p.event(6).uint(source))
-            if (dy != 0f) {
-                if (p.version >= 5 && steps != 0) p.send(p.event(8).uint(0).int(steps))
-                p.send(p.event(4).uint(time).uint(0).fixed(dy))
-            }
-            if (dx != 0f) p.send(p.event(4).uint(time).uint(1).fixed(dx))
+            p.axis(time, AXIS_VERTICAL, dy, stepsY)
+            p.axis(time, AXIS_HORIZONTAL, dx, stepsX)
             p.frame()
         }
+    }
+
+    private fun PointerResource.axis(
+        time: Int,
+        axis: Int,
+        distance: Float,
+        steps: Int,
+    ) {
+        if (distance == 0f) return
+        if (version >= 5 && steps != 0) send(event(8).uint(axis).int(steps))
+        send(event(4).uint(time).uint(axis).fixed(distance))
     }
 
     fun pointerAxisStop() {
