@@ -217,6 +217,28 @@ class FexProtonScriptTest {
         assertTrue(logFile.readText(), "run ${parentExe.absolutePath} Z:${gta.absolutePath.replace('/', '\\')} -nobattleye" in logFile.readText())
     }
 
+    @Test fun aNewPrefixIsCreatedByProton() {
+        val proton = File(epicProton(), "proton")
+        proton.writeText(
+            """
+            import os, sys
+            pfx = os.environ['STEAM_COMPAT_DATA_PATH'] + '/pfx'
+            os.makedirs(pfx)
+            open(pfx + '/system.reg', 'w').write('WINE REGISTRY Version 2\n')
+            open(pfx + '/creation_sync_guard', 'w')
+            """.trimIndent() + "\n",
+        )
+        val (code, out) = run("rockstar", "--prefix", "new")
+        assertEquals(out, 0, code)
+        val registry = File(home, ".local/share/omalauncher/proton/prefixes/new/pfx/system.reg").readText()
+        assertTrue(registry, registry.startsWith("WINE REGISTRY Version 2\n"))
+        assertTrue(registry, "\"ServicesPipeTimeout\"=\"180000\"" in registry)
+
+        proton.writeText("import sys\nsys.exit(1)\n")
+        assertEquals(1, run("rockstar", "--prefix", "broken").first)
+        assertFalse(File(home, ".local/share/omalauncher/proton/prefixes/broken/pfx/system.reg").exists())
+    }
+
     @Test fun aRunningPrefixGetsTheTimeoutThroughWineAndAStoppedOneInItsRegistryFile() {
         val proton = epicProton()
         recordingProton(File(proton, "proton"))
@@ -224,6 +246,7 @@ class FexProtonScriptTest {
             parentFile!!.mkdirs()
             writeText("WINE REGISTRY Version 2\n")
         }
+        File(registry.parentFile, "creation_sync_guard").createNewFile()
         val wineserver = File(proton, "files/bin/wineserver").apply {
             parentFile!!.mkdirs()
             writeText("#!/bin/sh\nexit 0\n")
