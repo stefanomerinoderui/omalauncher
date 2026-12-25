@@ -288,5 +288,6 @@
     <string name="linux_alerts_off">kapalı · bir Linux programı çöktüğünde bildirim yok</string>
     <string name="linux_window_keyboard">klavye</string>
     <string name="linux_window_pad">ekran kumandası</string>
+    <string name="linux_window_float">kayan pencere</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

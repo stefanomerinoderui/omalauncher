@@ -557,6 +557,9 @@ they cover, in `owl/src/test` or `app/src/test`.
   (`Runtime.runAutostart`, once per app process; `Hidden=true` and
   `X-GNOME-Autostart-enabled=false` skip it). `X-Omalauncher-FexCache=true` in an
   app's `.desktop` file gives its launch `FEX_DISKCACHE=1` when FEX is installed.
+- **Floating windows** (`omalauncher display <app> float`, `X-Omalauncher-Float=true`): where Android has
+  freeform windows, `linux/FloatingWindows.kt` opens the window's task at the size the program chose.
+  A Wayland program is asked for its size first (`WindowManager.letChooseSize`), an X11 window has one when it is mapped.
 - **The controller on the screen**: `ui/ScreenPad.kt` draws it when the app's `X-Omalauncher-Pad=true`
   or its switch says so, and feeds the same `GamepadBridge` as real controllers, so programs see one pad.
   It hides once a real controller is used, until the screen is touched.

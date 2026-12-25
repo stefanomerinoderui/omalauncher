@@ -47,7 +47,7 @@ class AppDisplayTest {
     @Test fun theStoreKeepsWhatWasSetPerApp() {
         val file = Files.createTempDirectory("display").resolve("linux-app-display.json").toFile()
         val store = AppDisplayStore(file)
-        val saved = mapOf("rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true, game = true, stretch = true), "foot" to auto, "epic" to auto.copy(fexCache = true), "vkcube" to auto.copy(fexCache = false), "supertux" to auto.copy(pad = true))
+        val saved = mapOf("rocket-league" to AppDisplay(AppOrientation.LANDSCAPE, true, game = true, stretch = true), "foot" to auto, "epic" to auto.copy(fexCache = true), "vkcube" to auto.copy(fexCache = false), "supertux" to auto.copy(pad = true), "gimp" to auto.copy(floating = true))
         store.write(saved)
         assertEquals(saved, AppDisplayStore(file).read())
     }

@@ -29,6 +29,8 @@ data class OutputInfo(
 interface WindowManagerHooks {
     fun toplevelCreated(toplevel: XdgToplevel)
 
+    fun toplevelMapped(toplevel: XdgToplevel)
+
     fun toplevelDestroyed(toplevel: XdgToplevel)
 
     fun toplevelDrew(toplevel: XdgToplevel)

@@ -299,5 +299,6 @@
     <string name="linux_alerts_off">выкл · без уведомления, когда программа Linux падает</string>
     <string name="linux_window_keyboard">клавиатура</string>
     <string name="linux_window_pad">геймпад на экране</string>
+    <string name="linux_window_float">плавающее окно</string>
     <string name="linux_error_not_verified">не удаётся подтвердить, что загруженный файл получен от Arch Linux ARM, поэтому он не распакован</string>
 </resources>

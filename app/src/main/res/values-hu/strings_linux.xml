@@ -273,5 +273,6 @@
     <string name="linux_alerts_off">ki · nincs értesítés, ha egy Linux-program összeomlik</string>
     <string name="linux_window_keyboard">billentyűzet</string>
     <string name="linux_window_pad">képernyős kontroller</string>
+    <string name="linux_window_float">lebegő ablak</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

@@ -354,5 +354,6 @@
     <string name="linux_alerts_off">wył. · bez powiadomienia, gdy program Linuksa ulegnie awarii</string>
     <string name="linux_window_keyboard">klawiatura</string>
     <string name="linux_window_pad">kontroler na ekranie</string>
+    <string name="linux_window_float">okno pływające</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

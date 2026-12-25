@@ -278,5 +278,6 @@
     <string name="linux_alerts_off">dezactivate · nicio notificare când un program Linux se închide cu eroare</string>
     <string name="linux_window_keyboard">tastatură</string>
     <string name="linux_window_pad">controler pe ecran</string>
+    <string name="linux_window_float">fereastră flotantă</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

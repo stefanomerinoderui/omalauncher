@@ -349,5 +349,6 @@
     <string name="linux_alerts_off">off · no notification when a Linux program crashes</string>
     <string name="linux_window_keyboard">keyboard</string>
     <string name="linux_window_pad">on-screen controller</string>
+    <string name="linux_window_float">floating window</string>
     <string name="linux_error_not_verified">can\'t confirm that the download comes from Arch Linux ARM, so it wasn\'t unpacked</string>
 </resources>
