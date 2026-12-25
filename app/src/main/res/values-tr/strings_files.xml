@@ -87,6 +87,15 @@
     <string name="editor_changed_message">Bu dosyayı açtıktan sonra başka bir şey onu değiştirdi. Üzerine yazarsan o değişiklikler, yeniden yüklersen seninkiler kaybolur.</string>
     <string name="editor_overwrite">üzerine yaz</string>
     <string name="editor_reload">yeniden yükle</string>
+    <string name="prompt_speech_no_recognizer">bu telefonda konuşma tanıyıcı yok</string>
+    <string name="prompt_speech_refused">telefonun konuşma tanıyıcısı diğer uygulamaların onu kullanmasına izin vermiyor</string>
+    <string name="prompt_speech_failed">konuşma tanıma başarısız oldu (%1$d)</string>
+    <string name="prompt_speech_language">konuşma tanıma bu dilde kullanılamıyor</string>
+    <string name="prompt_speech_not_downloaded">bu dil için konuşma tanıma bu telefona indirilmemiş</string>
+    <string name="prompt_speech_mic_permission">mikrofon izni gerekli</string>
+    <string name="prompt_speech_network">konuşma tanıma için ağ bağlantısı gerekli</string>
+    <string name="files_needs_x86">%1$s bir x86 programı: önce ayarlar › linux bölümünden x86 desteğini kur</string>
+    <string name="files_starting">%1$s başlatılıyor</string>
     <string name="files_exists">%1$s zaten var</string>
     <string name="files_invalid_name">geçersiz ad</string>
     <string name="files_into_itself">bir klasör kendi içine konamaz</string>

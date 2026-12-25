@@ -85,6 +85,15 @@
     <string name="editor_changed_message">Ada program lain yang mengubah file ini setelah kamu membukanya. Jika ditimpa, perubahan itu hilang; jika dimuat ulang, perubahanmu yang hilang.</string>
     <string name="editor_overwrite">timpa</string>
     <string name="editor_reload">muat ulang</string>
+    <string name="prompt_speech_no_recognizer">tidak ada pengenal suara di ponsel ini</string>
+    <string name="prompt_speech_refused">pengenal suara ponsel tidak mengizinkan aplikasi lain memakainya</string>
+    <string name="prompt_speech_failed">pengenalan suara gagal (%1$d)</string>
+    <string name="prompt_speech_language">pengenalan suara tidak tersedia untuk bahasa ini</string>
+    <string name="prompt_speech_not_downloaded">pengenalan suara untuk bahasa ini belum diunduh di ponsel ini</string>
+    <string name="prompt_speech_mic_permission">perlu izin mikrofon</string>
+    <string name="prompt_speech_network">pengenalan suara memerlukan koneksi jaringan</string>
+    <string name="files_needs_x86">%1$s adalah program x86: siapkan dulu dukungan x86 di pengaturan › linux</string>
+    <string name="files_starting">memulai %1$s</string>
     <string name="files_exists">%1$s sudah ada</string>
     <string name="files_invalid_name">nama tidak valid</string>
     <string name="files_into_itself">folder tidak bisa dimasukkan ke dalam dirinya sendiri</string>

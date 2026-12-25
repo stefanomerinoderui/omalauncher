@@ -43,6 +43,8 @@ import androidx.core.content.FileProvider
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
+import dev.omalauncher.linux.AppImage
+import dev.omalauncher.linux.appImageOf
 import dev.omalauncher.linux.GuestEntry
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.storage.fileError
@@ -216,6 +218,20 @@ fun FilesScreen(
         }
     }
 
+    suspend fun run(
+        entry: GuestEntry,
+        file: File,
+        image: AppImage,
+    ) {
+        if (image.x86 && !runtime.fex.installed) return toast(resources.getString(R.string.files_needs_x86, entry.name))
+        toast(resources.getString(R.string.files_starting, entry.name))
+        try {
+            runtime.launch(withContext(Dispatchers.IO) { runtime.appImages.program(entry.path, file, image) })
+        } catch (e: IOException) {
+            toast(resources.getString(R.string.files_cant_open, entry.name, e.message))
+        }
+    }
+
     fun open(entry: GuestEntry) {
         if (fs.isPhone(entry.path)) return if (entry.isDir) navigate(fs.resolve(entry.path)) else handOver(entry, share = false)
         if (opening?.isActive == true) return
@@ -223,7 +239,9 @@ fun FilesScreen(
             scope.launch {
                 if (entry.isDir) return@launch navigate(withContext(Dispatchers.IO) { runCatching { fs.resolve(entry.path) }.getOrDefault(entry.path) })
                 val file = hostFile(entry) ?: return@launch
+                val image = withContext(Dispatchers.IO) { appImageOf(file) }
                 when {
+                    image != null -> run(entry, file, image)
                     isImage(entry.name) -> viewing = file
                     withContext(Dispatchers.IO) { isText(entry.name, file) } -> edit(entry)
                     else -> openWithAndroid(file)

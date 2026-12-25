@@ -91,6 +91,15 @@
     <string name="editor_changed_message">Другая программа изменила этот файл после того, как вы его открыли. При перезаписи пропадут её изменения, при повторной загрузке — ваши.</string>
     <string name="editor_overwrite">перезаписать</string>
     <string name="editor_reload">загрузить снова</string>
+    <string name="prompt_speech_no_recognizer">на этом телефоне нет распознавания речи</string>
+    <string name="prompt_speech_refused">распознавание речи на этом телефоне закрыто для других приложений</string>
+    <string name="prompt_speech_failed">ошибка распознавания речи (%1$d)</string>
+    <string name="prompt_speech_language">распознавание речи недоступно для этого языка</string>
+    <string name="prompt_speech_not_downloaded">распознавание речи для этого языка не скачано на телефон</string>
+    <string name="prompt_speech_mic_permission">нужно разрешение на доступ к микрофону</string>
+    <string name="prompt_speech_network">для распознавания речи нужен интернет</string>
+    <string name="files_needs_x86">%1$s — программа для x86: сначала настройте поддержку x86 в настройки › linux</string>
+    <string name="files_starting">запускается %1$s</string>
     <string name="files_exists">%1$s уже существует</string>
     <string name="files_invalid_name">недопустимое имя</string>
     <string name="files_into_itself">нельзя поместить папку в саму себя</string>

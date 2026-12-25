@@ -86,6 +86,15 @@
     <string name="editor_changed_message">Altceva a modificat fișierul după ce l-ai deschis. Dacă îl suprascrii, se pierd acele modificări; dacă îl reîncarci, se pierd ale tale.</string>
     <string name="editor_overwrite">suprascrie</string>
     <string name="editor_reload">reîncarcă</string>
+    <string name="prompt_speech_no_recognizer">telefonul nu are recunoaștere vocală</string>
+    <string name="prompt_speech_refused">recunoașterea vocală a telefonului nu poate fi folosită de alte aplicații</string>
+    <string name="prompt_speech_failed">recunoașterea vocală nu a reușit (%1$d)</string>
+    <string name="prompt_speech_language">recunoașterea vocală nu e disponibilă în limba asta</string>
+    <string name="prompt_speech_not_downloaded">recunoașterea vocală pentru limba asta nu e descărcată pe telefon</string>
+    <string name="prompt_speech_mic_permission">e nevoie de permisiunea pentru microfon</string>
+    <string name="prompt_speech_network">recunoașterea vocală are nevoie de o conexiune la rețea</string>
+    <string name="files_needs_x86">%1$s este un program x86: configurează întâi suportul x86 în setări › linux</string>
+    <string name="files_starting">se pornește %1$s</string>
     <string name="files_exists">%1$s există deja</string>
     <string name="files_invalid_name">nume nevalid</string>
     <string name="files_into_itself">un dosar nu poate fi pus în el însuși</string>

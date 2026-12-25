@@ -118,6 +118,15 @@
     <string name="editor_changed_message">Po otwarciu tego pliku w edytorze zmienił go inny program. Nadpisanie usunie tamte zmiany, a ponowne wczytanie – twoje.</string>
     <string name="editor_overwrite">nadpisz</string>
     <string name="editor_reload">wczytaj ponownie</string>
+    <string name="prompt_speech_no_recognizer">brak rozpoznawania mowy na tym telefonie</string>
+    <string name="prompt_speech_refused">rozpoznawanie mowy w telefonie nie pozwala na użycie przez inne aplikacje</string>
+    <string name="prompt_speech_failed">rozpoznawanie mowy nie powiodło się (%1$d)</string>
+    <string name="prompt_speech_language">mowa nie jest dostępna w tym języku</string>
+    <string name="prompt_speech_not_downloaded">mowa dla tego języka nie jest pobrana na ten telefon</string>
+    <string name="prompt_speech_mic_permission">wymagane uprawnienie do mikrofonu</string>
+    <string name="prompt_speech_network">rozpoznawanie mowy wymaga połączenia z siecią</string>
+    <string name="files_needs_x86">%1$s to program x86: najpierw skonfiguruj obsługę x86 w ustawienia › linux</string>
+    <string name="files_starting">uruchamianie %1$s</string>
     <string name="files_exists">%1$s już istnieje</string>
     <string name="files_invalid_name">nieprawidłowa nazwa</string>
     <string name="files_into_itself">nie można umieścić folderu w nim samym</string>

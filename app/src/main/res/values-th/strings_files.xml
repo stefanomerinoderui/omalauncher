@@ -82,6 +82,15 @@
     <string name="editor_changed_message">มีโปรแกรมอื่นแก้ไขไฟล์นี้หลังจากที่คุณเปิด การเขียนทับจะทำให้การแก้ไขนั้นหายไป ส่วนการโหลดใหม่จะทิ้งการแก้ไขของคุณ</string>
     <string name="editor_overwrite">เขียนทับ</string>
     <string name="editor_reload">โหลดใหม่</string>
+    <string name="prompt_speech_no_recognizer">โทรศัพท์เครื่องนี้ไม่มีระบบจดจำคำพูด</string>
+    <string name="prompt_speech_refused">ระบบจดจำคำพูดของโทรศัพท์ไม่ยอมให้แอปอื่นใช้งาน</string>
+    <string name="prompt_speech_failed">จดจำคำพูดไม่สำเร็จ (%1$d)</string>
+    <string name="prompt_speech_language">การจดจำคำพูดใช้กับภาษานี้ไม่ได้</string>
+    <string name="prompt_speech_not_downloaded">ยังไม่ได้ดาวน์โหลดการจดจำคำพูดของภาษานี้ในโทรศัพท์เครื่องนี้</string>
+    <string name="prompt_speech_mic_permission">ต้องได้รับสิทธิ์ใช้ไมโครโฟน</string>
+    <string name="prompt_speech_network">การจดจำคำพูดต้องเชื่อมต่อเครือข่าย</string>
+    <string name="files_needs_x86">%1$s เป็นโปรแกรม x86: ตั้งค่าการรองรับ x86 ในการตั้งค่า › linux ก่อน</string>
+    <string name="files_starting">กำลังเริ่ม %1$s</string>
     <string name="files_exists">มี %1$s อยู่แล้ว</string>
     <string name="files_invalid_name">ชื่อไม่ถูกต้อง</string>
     <string name="files_into_itself">ใส่โฟลเดอร์ไว้ในตัวมันเองไม่ได้</string>
