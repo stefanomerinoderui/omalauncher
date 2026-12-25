@@ -48,7 +48,7 @@ internal object AgentGuide {
         faster, and needs webkit2gtk-4.1 from pacman in the version fexpacman installed. `fexsteam install` sets up
         Steam's container stand-in and `fexsteam` starts Steam (`steam` and `steam-runtime` route through it).
         `fexproton install` installs pinned GE-Proton, `fexproton run [--wayland] [--close-epic] <exe>` runs
-        Windows `.exe` programs (Files opens `.exe` files and AppImages directly too), `fexproton desktop --prefix
+        Windows `.exe` programs, --close-epic ending Epic once the game's own window is open (Files opens `.exe` files and AppImages directly too), `fexproton desktop --prefix
         <dir> [--wayland] --autostart on` prewarms a Wine desktop, `fexproton clean` clears stale Proton waits, and
         `fexproton rockstar` configures Rockstar's launcher.
 
@@ -109,7 +109,7 @@ internal object AgentGuide {
         `omalauncher notify <title> [text]` puts a notification on the phone, to tell the user something they should
         know while away, such as a long task being done; `omalauncher share <file>...` opens Android's share sheet for files, to send them on
         with an app the user picks. `omalauncher open <app>` opens a Linux app
-        (its name, desktop id or .desktop file) as tapping it in the drawer does. `omalauncher install <package>` installs a program by its exact package name from the first place that has it (native, the AUR, x86 with FEX, x86 from the AUR) and waits until it is done. `omalauncher display <app> [landscape|portrait|auto|fullscreen|windowed|game|normal|fexcache|nofexcache|pad|nopad|float|nofloat|stats|nostats|fastx87|nofastx87|fastmemory|nofastmemory]` shows, or sets for the next start, how a Linux app's window is shown (orientation lock, fullscreen, game mode for sustained performance and freeing idle voice/thumbnail RAM), whether FEX keeps an x86 app's translated code (fexcache) or uses faster, less compatible x87/TSO settings (fastx87, fastmemory), whether a game controller is drawn over it (pad), whether it opens as a floating window (float), and whether a game shows its frame rate, shader compiles and, with the `mangohud` package, load, memory and heat (stats). `omalauncher version` prints the launcher's version and the commands it has.
+        (its name, desktop id or .desktop file) as tapping it in the drawer does. `omalauncher windows` lists the open windows of Linux programs with their process ids. `omalauncher install <package>` installs a program by its exact package name from the first place that has it (native, the AUR, x86 with FEX, x86 from the AUR) and waits until it is done. `omalauncher display <app> [landscape|portrait|auto|fullscreen|windowed|game|normal|fexcache|nofexcache|pad|nopad|float|nofloat|stats|nostats|fastx87|nofastx87|fastmemory|nofastmemory]` shows, or sets for the next start, how a Linux app's window is shown (orientation lock, fullscreen, game mode for sustained performance and freeing idle voice/thumbnail RAM), whether FEX keeps an x86 app's translated code (fexcache) or uses faster, less compatible x87/TSO settings (fastx87, fastmemory), whether a game controller is drawn over it (pad), whether it opens as a floating window (float), and whether a game shows its frame rate, shader compiles and, with the `mangohud` package, load, memory and heat (stats). `omalauncher version` prints the launcher's version and the commands it has.
 
         ## Other devices
 

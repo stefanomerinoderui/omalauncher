@@ -55,6 +55,7 @@ class Xwm(
         val check: Int,
         val supported: Int,
         val wmClass: Int,
+        val netPid: Int,
     )
 
     private inner class XWindow(
@@ -73,6 +74,7 @@ class Xwm(
         var canPing = false
         var fixedSize: Size? = null
         override var minimumSize: Size? = null
+        override var pid = 0
 
         override val ownSize get() = Size(rect.width, rect.height)
 
@@ -145,6 +147,7 @@ class Xwm(
             check = connection.atom("_NET_SUPPORTING_WM_CHECK"),
             supported = connection.atom("_NET_SUPPORTED"),
             wmClass = connection.atom("WM_CLASS"),
+            netPid = connection.atom("_NET_WM_PID"),
         )
 
     private fun becomeWindowManager() {
@@ -284,11 +287,13 @@ class Xwm(
         val wmClass = connection.property(window.id, atoms.wmClass, PROPERTY_SIZE)?.text()?.split('\u0000')?.filter { it.isNotEmpty() }?.lastOrNull().orEmpty()
         val protocols = connection.property(window.id, atoms.protocols, PROPERTY_SIZE)
         val transientFor = connection.property(window.id, ATOM_WM_TRANSIENT_FOR)?.takeIf { it.count > 0 }?.u32(0) ?: 0
+        val pid = connection.property(window.id, atoms.netPid)?.takeIf { it.count > 0 }?.u32(0) ?: 0
         val hints = connection.property(window.id, ATOM_WM_NORMAL_HINTS)
         val fixedSize = hints?.let(::fixedSizeOf)
         val minimumSize = hints?.let(::minimumSizeOf)?.takeIf { fixedSize == null }
         synchronized(server) {
             window.transientFor = transientFor
+            window.pid = pid
             val limitsChanged = window.fixedSize != fixedSize || window.minimumSize != minimumSize
             window.fixedSize = fixedSize
             window.minimumSize = minimumSize

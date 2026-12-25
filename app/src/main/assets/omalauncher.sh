@@ -54,6 +54,8 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher open <app>     opens a Linux app as tapping it in the drawer does,
                                   with its display settings: {app, name}. app is
                                   its name, desktop id or .desktop file
+       omalauncher windows        the open windows of Linux programs: [{pid, app,
+                                  title}]; app is the window's class
        omalauncher install <package>
                                   installs a Linux program by its exact package
                                   name from the first place that has it: Arch's
@@ -212,7 +214,7 @@ while [ $# -gt 0 ]; do
 done
 set -- "$cmd" ${words[@]+"${words[@]}"}
 case $1 in
-  location | battery | environment | steps | version | folders) [ $# -eq 1 ] || usage ;;
+  location | battery | environment | steps | windows | version | folders) [ $# -eq 1 ] || usage ;;
   ls) [ $# -le 2 ] || usage ;;
   calendar) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;

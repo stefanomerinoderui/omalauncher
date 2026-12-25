@@ -34,6 +34,7 @@ class PhoneCommands(
     private val display: DisplayCommands,
     private val open: OpenCommand,
     private val install: InstallCommand,
+    private val windows: WindowsCommand,
     private val screen: () -> ScreenCommands,
 ) {
     val all: Map<String, PhoneCommand> =
@@ -51,6 +52,7 @@ class PhoneCommands(
             "display" to { args -> display.run(args) },
             "open" to { args -> open.run(args) },
             "install" to { args -> install.run(args) },
+            "windows" to { _ -> windows.run() },
             "screen" to { args -> withContext(Dispatchers.Default) { screen().run(args) } },
         )
 

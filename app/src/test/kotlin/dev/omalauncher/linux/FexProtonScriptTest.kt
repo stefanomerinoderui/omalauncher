@@ -343,6 +343,36 @@ class FexProtonScriptTest {
         }
     }
 
+    @Test fun epicClosesOnceTheGamesOwnWindowIsOpenAndNotForItsLauncher() {
+        val proton = epicProton()
+        File(proton, "proton").writeText("import sys, time\nif sys.argv[1] == 'run': time.sleep(12)\n")
+        val prefix = File(home, "pre")
+        val env = mapOf("STEAM_COMPAT_DATA_PATH" to prefix.path)
+        val windows = File(dir.root, "windows.json").apply { writeText("[]") }
+        File(bin, "omalauncher").apply {
+            writeText("#!/bin/sh\ncat '${windows.path}'\n")
+            setExecutable(true)
+        }
+        val epic = start("epic-games-launcher")
+        val launcher = start("C:\\Rockstar\\Launcher.exe", env = env)
+        val launcherPid = proc.list()!!.map { it.toInt() }.max()
+        val game = start("Z:\\games\\GTA5.exe", env = env)
+        val gamePid = proc.list()!!.map { it.toInt() }.max()
+        assertEquals(0, run("close-epic", "on").first)
+        val launch =
+            ProcessBuilder("sh", script.absolutePath, "_proton-hook", proton.path, "run", "/games/PlayGTAV.exe")
+                .apply { environment().putAll(env + mapOf("HOME" to home.path, "PATH" to "${bin.path}:${System.getenv("PATH")}", "FEXPROTON_TMPDIR" to tmp.path, "FEXPROTON_PROC" to proc.path, "FEXPROTON_DESKTOP_TIMEOUT" to "0", "FEXPROTON_WINDOW_CHECK_WAIT" to "1", "FEXPROTON_CLOSE_EPIC_DELAY" to "0")) }
+                .start()
+        try {
+            windows.writeText("""[{"pid":$launcherPid,"app":"launcher.exe","title":"Rockstar"}]""")
+            assertFalse("Epic with only the launcher's window", epic.waitFor(4, TimeUnit.SECONDS))
+            windows.writeText("""[{"pid":$launcherPid},{"pid": $gamePid,"app":"gta5.exe"}]""")
+            assertTrue("Epic after the game's window", epic.waitFor(6, TimeUnit.SECONDS))
+        } finally {
+            listOf(epic, launcher, game, launch).forEach { it.destroyForcibly() }
+        }
+    }
+
     @Test fun closeEpicStopsEpicAndWebkitHelpersWithoutTouchingOtherProcesses() {
         val epic = start("epic-games-launcher")
         val webkit = start("/root/.fex-emu/native/webkit/WebKitWebProcess")

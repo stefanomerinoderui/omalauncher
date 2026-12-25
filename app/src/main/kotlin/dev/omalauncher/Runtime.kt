@@ -50,6 +50,8 @@ import dev.omalauncher.linux.MissingApp
 import dev.omalauncher.linux.MissingApps
 import dev.omalauncher.linux.OpenBridge
 import dev.omalauncher.linux.OpenCommand
+import dev.omalauncher.linux.ProgramWindow
+import dev.omalauncher.linux.WindowsCommand
 import dev.omalauncher.linux.PhoneBridge
 import dev.omalauncher.linux.PhoneHeat
 import dev.omalauncher.linux.ScreenCommands
@@ -219,7 +221,7 @@ class Runtime(
         })
     }
 
-    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps), OpenCommand(linuxApps::find, { app -> launch(app) }), InstallCommand(pacman.sources)) { screenCommands } }
+    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps), OpenCommand(linuxApps::find, { app -> launch(app) }), InstallCommand(pacman.sources), WindowsCommand { wm.appWindows.map { ProgramWindow(it.pid, it.appId, it.title) } }) { screenCommands } }
 
     private val launcherCommands by lazy { LauncherCommands(steps, { widgets.airpods }, { widgets.surroundings }, { computerLink }, { deviceSync }) }
 

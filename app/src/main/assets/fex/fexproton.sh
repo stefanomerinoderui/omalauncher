@@ -20,6 +20,9 @@ WINE_HELPERS="cmd.exe conhost.exe epicgameslauncher.exe explorer.exe lsass.exe p
 RETRY_COUNT="${FEXPROTON_RETRIES:-3}"
 RETRY_WAIT="${FEXPROTON_RETRY_WAIT:-15}"
 WAYLAND_FLAG_SECONDS=900
+GAME_LAUNCHERS="launcher.exe launcherpatcher.exe playgtav.exe rockstarerrorhandler.exe rockstarservice.exe rockstarsteamhelper.exe socialclubhelper.exe"
+WINDOW_CHECK_WAIT="${FEXPROTON_WINDOW_CHECK_WAIT:-5}"
+CLOSE_EPIC_ALWAYS="$FEX_HOME/close-epic"
 CLOSE_EPIC_DELAY="${FEXPROTON_CLOSE_EPIC_DELAY:-5}"
 
 usage() {
@@ -34,7 +37,9 @@ usage: fexproton <command> [options]
   clean [--prefix P] [--wait-for PAT] [-- <cmd...>]
                                            end stale Proton processes and locks, then optionally run and retry <cmd>
   rockstar [--prefix P]                    set ServicesPipeTimeout (REG_SZ 180000) and build EpicGamesLauncher.exe
-  close-epic                               stop the Epic Games launcher and its WebKit helpers to free memory
+  close-epic [on|off]                      stop the Epic Games launcher and its WebKit helpers to free memory;
+                                           on does it for every game once its window is open, as --close-epic does
+                                           for one. Epic then can't sync cloud saves when the game ends
   wrap <proton-dir>                        install the fexproton desktop/parent wrapper on a Proton directory
 EOF
   exit "${1:-2}"
@@ -400,10 +405,31 @@ close_epic() {
   done
 }
 
+game_window_open() {
+  for pid in $(omalauncher windows 2>/dev/null | grep -o '"pid": *[0-9]*' | tr -dc '0-9\n'); do
+    program=$(windows_program "$pid")
+    case " $WINE_HELPERS $GAME_LAUNCHERS " in
+      *" ${program:-cmd.exe} "*) ;;
+      *) [ "$(prefix_of "$pid")" != "$1" ] || return 0 ;;
+    esac
+  done
+  return 1
+}
+
+close_epic_wanted() {
+  [ "${FEXPROTON_CLOSE_EPIC:-0}" = 1 ] || [ -e "$CLOSE_EPIC_ALWAYS" ]
+}
+
 schedule_close_epic() {
   (
-    sleep "$CLOSE_EPIC_DELAY"
-    close_epic
+    while kill -0 "$$" 2>/dev/null; do
+      if game_window_open "$1"; then
+        sleep "$CLOSE_EPIC_DELAY"
+        close_epic
+        break
+      fi
+      sleep "$WINDOW_CHECK_WAIT"
+    done
   ) </dev/null >/dev/null 2>&1 &
 }
 
@@ -464,8 +490,8 @@ proton_hook() {
         fi
         ;;
     esac
-    if [ "${FEXPROTON_CLOSE_EPIC:-0}" = 1 ]; then
-      schedule_close_epic
+    if close_epic_wanted; then
+      schedule_close_epic "$prefix"
     fi
   fi
 
@@ -678,6 +704,15 @@ cmd_clean() {
   return 1
 }
 
+cmd_close_epic() {
+  case "${1:-}" in
+    "") close_epic ;;
+    on) mkdir -p "$FEX_HOME" && touch "$CLOSE_EPIC_ALWAYS" ;;
+    off) rm -f "$CLOSE_EPIC_ALWAYS" ;;
+    *) usage 2 ;;
+  esac
+}
+
 cmd_rockstar() {
   prefix_arg=default
   while [ $# -gt 0 ]; do
@@ -703,7 +738,7 @@ case "$cmd" in
   desktop) cmd_desktop "$@" ;;
   clean) cmd_clean "$@" ;;
   rockstar) cmd_rockstar "$@" ;;
-  close-epic) close_epic ;;
+  close-epic) cmd_close_epic "$@" ;;
   wrap) [ $# -eq 1 ] || usage 2; wrap_proton "$1" ;;
   _proton-hook) proton_hook "$@" ;;
   *) usage 2 ;;
