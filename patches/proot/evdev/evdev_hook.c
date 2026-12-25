@@ -1,13 +1,14 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <linux/ioctl.h>
+#include <linux/input.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "cli/note.h"
 #include "syscall/evdev.h"
 #include "syscall/evdev_hook.h"
 #include "syscall/syscall.h"
@@ -50,18 +51,55 @@ static bool is_stream(const Tracee *tracee, int fd) {
     return strncmp(target, streams, prefix) == 0 && target[prefix] == '/';
 }
 
+static void send_rumble(const struct evdev_rumble *rumble) {
+    const char *streams = getenv("PROOT_EVDEV_STREAMS");
+    char path[PATH_MAX];
+
+    int length = snprintf(path, sizeof path, "%s.rumble", streams);
+    if (length < 0 || (size_t)length >= sizeof path) return;
+    int fd = open(path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return;
+    if (write(fd, rumble, sizeof *rumble) < 0) note(NULL, WARNING, SYSTEM, "can't send rumble");
+    close(fd);
+}
+
+static long upload_effect(Tracee *tracee, word_t arg) {
+    uint8_t effect[RUMBLE_EFFECT_SIZE];
+    struct evdev_rumble rumble;
+
+    if (read_data(tracee, effect, arg, sizeof effect) < 0) return -EFAULT;
+    long result = evdev_upload(effect, &rumble);
+    if (result < 0) return result;
+    if (write_data(tracee, arg, effect, sizeof effect) < 0) return -EFAULT;
+    send_rumble(&rumble);
+    return 0;
+}
+
+static long remove_effect(word_t effect) {
+    const struct evdev_rumble stop = {.effect = (uint16_t)effect};
+    send_rumble(&stop);
+    return 0;
+}
+
+static long answer(Tracee *tracee, word_t cmd, word_t arg) {
+    uint8_t buffer[EVIOC_MAX_SIZE];
+    size_t written = 0;
+    size_t capacity = _IOC_SIZE(cmd);
+
+    if (_IOC_NR(cmd) == _IOC_NR(EVIOCSFF)) return upload_effect(tracee, arg);
+    if (_IOC_NR(cmd) == _IOC_NR(EVIOCRMFF)) return remove_effect(arg);
+    if (capacity > sizeof buffer) capacity = sizeof buffer;
+    long result = evdev_answer(cmd, buffer, capacity, &written);
+    if (written > 0 && write_data(tracee, arg, buffer, written) < 0) return -EFAULT;
+    return result;
+}
+
 bool evdev_handle_ioctl(Tracee *tracee) {
     const word_t cmd = peek_reg(tracee, CURRENT, SYSARG_2);
     const word_t arg = peek_reg(tracee, CURRENT, SYSARG_3);
-    uint8_t buffer[EVIOC_MAX_SIZE];
-    size_t written = 0;
 
     if (_IOC_TYPE(cmd) != EVIOC_TYPE || !is_stream(tracee, (int)peek_reg(tracee, CURRENT, SYSARG_1))) return false;
-    size_t capacity = _IOC_SIZE(cmd);
-    if (capacity > sizeof buffer) capacity = sizeof buffer;
-    long result = evdev_answer(cmd, buffer, capacity, &written);
-    if (written > 0 && write_data(tracee, arg, buffer, written) < 0) result = -EFAULT;
-    poke_reg(tracee, SYSARG_RESULT, (word_t)result);
+    poke_reg(tracee, SYSARG_RESULT, (word_t)answer(tracee, cmd, arg));
     set_sysnum(tracee, PR_void);
     return true;
 }

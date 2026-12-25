@@ -6,6 +6,7 @@ import android.view.MotionEvent
 
 class GamepadBridge(
     private val streams: PadStreams,
+    private val rumble: PadRumble,
 ) {
     private val encoder = PadEncoder()
     private var lastDevice = 0
@@ -35,6 +36,7 @@ class GamepadBridge(
         if (deviceId == lastDevice) return
         release(millis)
         lastDevice = deviceId
+        rumble.deviceId = deviceId
     }
 
     private fun send(length: Int) = streams.send(encoder.bytes, length)

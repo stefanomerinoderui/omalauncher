@@ -78,6 +78,7 @@ class Proot(
     private val padInput = File(filesDir, "pads/input")
 
     val padStreams = PadStreams(File(filesDir, "pads/streams"), padInput)
+    val padRumble = PadRumble(context, File(filesDir, "pads/streams.rumble"))
     private val padSysfs = PadSysfs(File(filesDir, "pads/sysfs"))
 
     private val fixedBinds =
@@ -134,6 +135,7 @@ class Proot(
         LauncherData.deleteTree(runtimeDir)
         runtimeDir.mkdirs()
         padStreams.prepare()
+        padRumble.prepare()
         padSysfs.prepare()
         // proot skips a bind whose host directory is missing, and the guest would then write into the rootfs.
         // The empty mount points make the bound directories show up in listings of their parents.
