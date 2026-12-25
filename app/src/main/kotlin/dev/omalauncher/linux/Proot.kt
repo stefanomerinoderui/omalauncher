@@ -200,7 +200,7 @@ class Proot(
     ): List<String> {
         return listOf(File(nativeDir, "libproot.so").path) +
             (if (keepChildren) emptyList() else listOf("--kill-on-exit")) +
-            listOf("--link2symlink", "-0", "-r", rootfs.path) +
+            listOf("--link2symlink", "--sysvipc", "-0", "-r", rootfs.path) +
             procShim.binds.flatMap { (guest, host) -> listOf("-b", "${host.path}:$guest") } +
             listOf(
                 "-b", "/dev",
