@@ -289,6 +289,37 @@ class FexProtonScriptTest {
         assertEquals("2", counter.readText().trim())
     }
 
+    @Test fun prewarmForTheOtherDisplayRestartsAnIdleDesktopButNotUnderAGame() {
+        val proton = epicProton()
+        recordingProton(File(proton, "proton"))
+        val prefix = File(home, "pre").apply { File(this, "pfx").mkdirs() }
+        File(prefix, "pfx/creation_sync_guard").createNewFile()
+        val env = mapOf("STEAM_COMPAT_DATA_PATH" to prefix.path)
+        val desktop = start("C:\\windows\\system32\\explorer.exe", "/desktop", env = env)
+        val game = start("RocketLeague.exe", env = env)
+        val mode = File(tmp, "proton-mode-pre").apply { writeText("x11\n") }
+        val killed = File(dir.root, "killed")
+        File(proton, "files/bin/wineserver").apply {
+            parentFile!!.mkdirs()
+            writeText("#!/bin/sh\n[ \"\$1\" != -k ] || { touch '${killed.path}'; for p in '${proc.path}'/*; do kill \"\${p##*/}\"; done; }\n[ \"\$1\" != -k0 ]\n")
+            setExecutable(true)
+        }
+        try {
+            assertEquals(0, run("desktop", "--prefix", prefix.path, "--wayland").first)
+            assertFalse(killed.exists())
+            assertEquals("x11", mode.readText().trim())
+
+            game.destroyForcibly().waitFor()
+            assertEquals(0, run("desktop", "--prefix", prefix.path, "--wayland").first)
+            assertTrue(killed.exists())
+            assertEquals("wayland", mode.readText().trim())
+            assertTrue(logFile.readText(), "runinprefix explorer.exe /desktop | WAYLAND=1" in logFile.readText())
+        } finally {
+            desktop.destroyForcibly()
+            game.destroyForcibly()
+        }
+    }
+
     @Test fun cleanEndsOnlyLaunchesWhosePrefixHasNoGame() {
         val gta = mapOf("STEAM_COMPAT_DATA_PATH" to "/prefixes/gta")
         val rocket = mapOf("STEAM_COMPAT_DATA_PATH" to "/prefixes/rocket")

@@ -227,10 +227,10 @@ explorer_pid() {
   target_prefix=$1
   for f in "$PROC"/[0-9]*/cmdline; do
     [ -r "$f" ] || continue
-    case "$(tr '\0' ' ' < "$f" 2>/dev/null || true)" in
+    case "$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)" in
       *system32*explorer.exe*|*explorer.exe*/desktop*)
         envfile="${f%cmdline}environ"
-        if tr '\0' '\n' < "$envfile" 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$target_prefix"; then
+        if { tr '\0' '\n' < "$envfile"; } 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$target_prefix"; then
           p=${f#"$PROC"/}
           echo "${p%/cmdline}"
           return 0
@@ -242,11 +242,11 @@ explorer_pid() {
 }
 
 prefix_of() {
-  tr '\0' '\n' < "$PROC/$1/environ" 2>/dev/null | sed -n 's/^STEAM_COMPAT_DATA_PATH=//p' | head -n 1
+  { tr '\0' '\n' < "$PROC/$1/environ"; } 2>/dev/null | sed -n 's/^STEAM_COMPAT_DATA_PATH=//p' | head -n 1
 }
 
 windows_program() {
-  tr '\0' '\n' < "$PROC/$1/cmdline" 2>/dev/null | awk '
+  { tr '\0' '\n' < "$PROC/$1/cmdline"; } 2>/dev/null | awk '
     /^(run|runinprefix|waitforexitandrun|prewarm|_proton-hook)$/ { exit }
     !program && tolower($0) ~ /\.exe$/ { program = tolower($0); sub(/.*[\/\\]/, "", program) }
     { last = NR }
@@ -326,17 +326,22 @@ ensure_desktop() {
   echo $$ > "$lock/pid"
   trap 'rm -rf "$lock"' EXIT
 
-  if explorer_pid "$prefix" >/dev/null && [ "$(cat "$modefile" 2>/dev/null || true)" != "$mode" ]; then
-    if [ "$mode_verb" != prewarm ]; then
-      if [ -x "$proton_dir/files/bin/wineserver" ]; then
-        WINEPREFIX="$prefix/pfx" "$proton_dir/files/bin/wineserver" -k >> "$log" 2>&1 || true
-      fi
-      j=0
-      while explorer_pid "$prefix" >/dev/null && [ "$j" -lt 30 ]; do
-        sleep 1
-        j=$((j + 1))
-      done
+  current_mode=$(cat "$modefile" 2>/dev/null || true)
+  if [ "$mode_verb" = prewarm ] && [ "${current_mode:-$mode}" != "$mode" ] && prefix_has_game "$prefix"; then
+    echo "[$(date +%T)] prewarm: a game runs on the other display; leaving it alone" >> "$log"
+    rm -rf "$lock"
+    trap - EXIT
+    return 0
+  fi
+  if explorer_pid "$prefix" >/dev/null && [ "$current_mode" != "$mode" ]; then
+    if [ -x "$proton_dir/files/bin/wineserver" ]; then
+      WINEPREFIX="$prefix/pfx" "$proton_dir/files/bin/wineserver" -k >> "$log" 2>&1 || true
     fi
+    j=0
+    while explorer_pid "$prefix" >/dev/null && [ "$j" -lt 30 ]; do
+      sleep 1
+      j=$((j + 1))
+    done
   fi
   create_prefix "$proton_dir" || echo "[$(date +%T)] Proton couldn't create $WINEPREFIX" >> "$log"
   set_services_pipe_timeout "$proton_dir"
@@ -367,7 +372,7 @@ list_epic_pids() {
     pid=${f#"$PROC"/}
     pid=${pid%/cmdline}
     [ "$pid" = "$$" ] && continue
-    cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+    cmd=$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)
     case "$cmd" in
       *proot*) continue ;;
       *epic-games-launcher*|*EpicGamesLauncher*|*native/webkit/WebKit*)
@@ -605,7 +610,7 @@ stale_proton_pids() {
     pid=${f#"$PROC"/}
     pid=${pid%/cmdline}
     [ "$pid" = "$$" ] && continue
-    cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+    cmd=$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)
     case "$cmd" in
       *proot*) continue ;;
       *proton*waitforexitandrun*)
@@ -624,7 +629,7 @@ has_matching_process() {
     pid=${f#"$PROC"/}
     pid=${pid%/cmdline}
     [ "$pid" = "$$" ] && continue
-    cmd=$(tr '\0' ' ' < "$f" 2>/dev/null || true)
+    cmd=$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)
     case "$cmd" in
       *fexproton*) continue ;;
     esac
