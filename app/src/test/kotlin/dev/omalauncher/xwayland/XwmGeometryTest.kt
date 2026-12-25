@@ -4,9 +4,7 @@ import dev.omalauncher.wayland.Geometry
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class XwmGeometryTest {
@@ -42,20 +40,20 @@ class XwmGeometryTest {
 
     @Test
     fun equalSizeLimitsFixTheSize() {
-        assertTrue(hasFixedSize(sizeHints(0x234, 314 to 360, 314 to 360)))
+        assertEquals(Size(314, 360), fixedSizeOf(sizeHints(0x234, 314 to 360, 314 to 360)))
     }
 
     @Test
     fun aWindowWithRoomBetweenItsLimitsCanBeResized() {
-        assertFalse(hasFixedSize(sizeHints(0x30, 314 to 360, 314 to 900)))
-        assertFalse(hasFixedSize(sizeHints(0x30, 0 to 0, 0 to 0)))
+        assertNull(fixedSizeOf(sizeHints(0x30, 314 to 360, 314 to 900)))
+        assertNull(fixedSizeOf(sizeHints(0x30, 0 to 0, 0 to 0)))
     }
 
     @Test
     fun limitsCountOnlyWhenBothAreSet() {
-        assertFalse(hasFixedSize(sizeHints(0x10, 314 to 360, 314 to 360)))
-        assertFalse(hasFixedSize(sizeHints(0x20, 314 to 360, 314 to 360)))
-        assertFalse(hasFixedSize(XProperty(41, 32, xBody(0x30))))
+        assertNull(fixedSizeOf(sizeHints(0x10, 314 to 360, 314 to 360)))
+        assertNull(fixedSizeOf(sizeHints(0x20, 314 to 360, 314 to 360)))
+        assertNull(fixedSizeOf(XProperty(41, 32, xBody(0x30))))
     }
 
     @Test
