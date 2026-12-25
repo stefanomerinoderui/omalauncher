@@ -267,12 +267,25 @@ on a device, with and without the layer.
 `linux/Fex.kt` installs FEX-Emu on request (settings › linux): `assets/fex/install.sh`
 installs the build tools, bootstraps an x86_64 Arch RootFS in `~/.fex-emu/RootFS` with the
 host's pacman (`fexpacman`, no scriptlets or hooks), and builds the pinned FEX commit with
-the patches in `assets/fex/` and its thunks on the phone. Once `/usr/bin/FEX` exists,
-`Proot` sets `PROOT_FOREIGN_RUNNER`, and proot (`patches/proot/foreign`) runs every x86
-or x86_64 ELF through it, so those programs need no wrappers. proot also gives every
-FEX process the fast lane library, however it was started, so a file lookup in Wine takes
-about 20 µs instead of 200-350. `fexpacman`, `fexyay`
-and `fexwebkit` land in `/usr/local/bin` only then.
+the patches in `assets/fex/` and its thunks on the phone (or installs a cross-built arm64
+`fex-prebuilt.tar.zst` with `.sha256` verification from `scripts/fex/build-aarch64.sh`;
+Settings › Linux flags installed builds whose patch list is older than the APK's). Once
+`/usr/bin/FEX` exists, `Proot` sets `PROOT_FOREIGN_RUNNER`, and proot (`patches/proot/foreign`)
+runs every x86 or x86_64 ELF through it, so those programs need no wrappers. proot spreads
+launched processes across fast CPU cores, backs System V shared memory with memfds, and gives
+every FEX process the fast lane library, however it was started, so a file lookup in Wine takes
+about 20 µs instead of 200-350. `fexpacman`, `fexyay`, `fexwebkit`, `fexsteam` and `fexproton`
+land in `/usr/local/bin` only then, while `/usr/local/bin/lsof` (`assets/lsof-shim.c`) is
+installed for all of Linux to answer `lsof -i` TCP queries via `pidfd_getfd` without `/proc/net/tcp`.
+
+`fexsteam` (`assets/fex/fexsteam.sh`) installs and runs the x86 Steam client with its
+namespace-free container stand-in, uid-1000 `id` shim, RootFS `lsof` wrapper, and GPU/CPU toggle
+(`fexlinks.sh` routes `steam` and `steam-runtime` through it). `fexproton`
+(`assets/fex/fexproton.sh`) installs pinned GE-Proton, runs Windows `.exe` programs (also tapped
+directly in Files via `linux/AppImages.kt`, next to AppImages), prewarms Wine desktops on
+autostart, cleans stale Proton waits, configures Rockstar's launcher with `epic-parent.c`, and
+preloads 64-bit and 32-bit `libpeshare.so` (`assets/fex/peshare.c`, via `$LIB`) to share
+non-page-aligned PE sections across processes while pruning stale copies.
 
 x86 apps work without naming FEX. `fexlinks.sh`, run by `fexpacman` after every install or
 removal, links each program of the RootFS packages the user installed into
@@ -573,11 +586,14 @@ they cover, in `owl/src/test` or `app/src/test`.
 - **Numbers over a game** (`omalauncher display <app> stats`, `X-Omalauncher-Stats=true`): `linux/GameStats.kt` turns on
   DXVK's display and, where it is installed, MangoHud. `linux/PhoneHeat.kt` writes Android's throttling level (0 to 6)
   and the battery's temperature to `$XDG_RUNTIME_DIR/omalauncher-heat` for it.
-- **FEX's code cache for an app**: the switch in a window's settings gear (or
-  `omalauncher display <app> fexcache`) goes with `AppDisplay` and sets `FEX_DISKCACHE` for the
-  next launch, over what `~/.fex-emu` says. Programs that share a cache file slow each other down, so
-  `linux/FexCachePresets.kt` seeds one `AppConfig` file per known program with a folder of its own.
-  A preset never turns the cache on: that's the switch's job.
+- **FEX's code cache and per-app FEX options**: the switches in a window's edge panel (or
+  `omalauncher display <app> fexcache|fastx87|fastmemory`) go with `AppDisplay` and set
+  `FEX_DISKCACHE`, `FEX_X87REDUCEDPRECISION` and `FEX_TSOENABLED` for the next launch, over what
+  `~/.fex-emu` says. Programs that share a cache file slow each other down, so
+  `linux/FexCachePresets.kt` seeds one `AppConfig` file per known program (including `steam` and
+  `webkit` presets) with a folder of its own. A preset never turns the cache on: that's the
+  switch's job. Entering game mode also calls `Runtime.trimMemoryForGame()` to drop `Thumbnails`
+  and unload idle `Parakeet` and `SherpaVoice` ONNX models immediately.
 - **Portals** (`linux/portal/`): the launcher answers `org.freedesktop.portal.Desktop` on the guest's session bus
   itself, with a small D-Bus client (`dbus/`): dark mode and accent color, links and files, the file chooser
   (`LinuxPickActivity`, Files in a picking mode), notifications, and keeping the screen on. If a portal backend is
