@@ -17,7 +17,11 @@ cat > "$new/run-webkit" <<'RUN'
 #!/bin/sh
 exec fexwebkit "${0##*/}" "$@"
 RUN
-chmod 755 "$new/run" "$new/run-webkit"
+cat > "$new/run-steam" <<'RUN'
+#!/bin/sh
+exec fexsteam "$@"
+RUN
+chmod 755 "$new/run" "$new/run-webkit" "$new/run-steam"
 
 programs() {
   set -- "$LOCAL"/*/desc
@@ -34,8 +38,9 @@ programs() {
     END {
       for (dir in files) {
         if (dir in dependency || name[dir] in base) continue
+        runner = name[dir] == "steam" ? "run-steam" : (dir in webkit ? "run-webkit" : "run")
         count = split(files[dir], list, " ")
-        for (i = 1; i <= count; i++) print (dir in webkit ? "run-webkit" : "run"), list[i]
+        for (i = 1; i <= count; i++) print runner, list[i]
       }
     }
   ' "$@" "$LOCAL"/*/files

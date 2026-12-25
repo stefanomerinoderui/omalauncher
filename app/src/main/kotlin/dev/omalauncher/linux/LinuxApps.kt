@@ -52,15 +52,15 @@ private fun x86Exec(
     rootfs: File,
     exec: String,
 ): String {
-    val program =
-        exec
-            .split(' ')
-            .firstOrNull { it.isNotEmpty() && it.substringAfterLast('/') != "env" && !ENV_ASSIGNMENT.matches(it) }
-            ?.trim('"')
-            ?.substringAfterLast('/')
+    val tokens = exec.split(' ').filter { it.isNotEmpty() }
+    val index = tokens.indexOfFirst { it.substringAfterLast('/') != "env" && !ENV_ASSIGNMENT.matches(it) }
+    val program = tokens.getOrNull(index)?.trim('"')?.substringAfterLast('/')
     val link = File(rootfs, "${Fex.LINKS.removePrefix("/")}/bin/$program").toPath()
-    val webkit = runCatching { Files.readSymbolicLink(link).fileName.toString() == "run-webkit" }.getOrDefault(false)
-    return if (webkit) "fexwebkit env $exec" else "FEX /usr/bin/env $exec"
+    return when (runCatching { Files.readSymbolicLink(link).fileName.toString() }.getOrNull()) {
+        "run-webkit" -> "fexwebkit env $exec"
+        "run-steam" -> (listOf("fexsteam") + tokens.drop(index + 1)).joinToString(" ")
+        else -> "FEX /usr/bin/env $exec"
+    }
 }
 
 fun autostartCommands(directory: File): List<String> =
