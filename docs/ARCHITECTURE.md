@@ -547,7 +547,13 @@ they cover, in `owl/src/test` or `app/src/test`.
   drawer and strip name them in `strings`.
 - **What runs when Linux starts**: every entry in the guest's `~/.config/autostart`
   (`Runtime.runAutostart`, once per app process; `Hidden=true` and
-  `X-GNOME-Autostart-enabled=false` skip it).
+  `X-GNOME-Autostart-enabled=false` skip it). `X-Omalauncher-FexCache=true` in an
+  app's `.desktop` file gives its launch `FEX_DISKCACHE=1` when FEX is installed.
+- **FEX's code cache for an app**: the switch in a window's settings gear (or
+  `omalauncher display <app> fexcache`) goes with `AppDisplay` and sets `FEX_DISKCACHE` for the
+  next launch, over what `~/.fex-emu` says. Programs that share a cache file slow each other down, so
+  `linux/FexCachePresets.kt` seeds one `AppConfig` file per known program with a folder of its own.
+  A preset never turns the cache on: that's the switch's job.
 - **Alerts about Linux programs** (`linux/ProgramAlerts.kt`, a switch in settings › linux):
   `ProgramProblem` decides from a launch's exit code and output whether it crashed, and
   `wayland/HungWindows.kt` pings the windows on screen every 5 s (`xdg_wm_base.ping`, or `_NET_WM_PING` for X11

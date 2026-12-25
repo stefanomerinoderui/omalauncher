@@ -34,6 +34,8 @@ class LinuxAppCatalog(
 
     fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: AppDisplay(app.orientation, app.fullscreen, app.game)
 
+    fun fexCacheOf(app: LinuxApp): Boolean = displayOf(app).fexCache ?: app.fexCache
+
     fun setDisplay(
         app: LinuxApp,
         display: AppDisplay,

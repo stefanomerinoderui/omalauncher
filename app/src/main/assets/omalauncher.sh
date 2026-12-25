@@ -56,11 +56,14 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   its name, desktop id or .desktop file
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
-                                  orientation, fullscreen, game}. setting is
+                                  orientation, fullscreen, game, fexCache}. setting is
                                   landscape, portrait, auto, fullscreen, windowed,
-                                  game or normal; it is kept for the app and
+                                  game, normal, fexcache or nofexcache; it is
+                                  kept for the app and
                                   applies the next time it opens. game keeps the
                                   screen on and favors low latency over battery.
+                                  fexcache keeps the code FEX translates, so an
+                                  x86 app loads faster the next time.
                                   app is its name or desktop id
        omalauncher devices        the connected devices (other phones, Omarchy
                                   computers), both ways: [{id, name, follows,

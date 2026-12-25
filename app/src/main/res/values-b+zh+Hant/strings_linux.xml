@@ -259,6 +259,14 @@
     <string name="linux_fex_rebuild">重新編譯</string>
     <string name="linux_fex_rootfs">正在設定 x86_64 系統</string>
     <string name="linux_fex_building">正在編譯 FEX（約一小時）</string>
+    <string name="linux_window_auto">自動旋轉</string>
+    <string name="linux_window_landscape">橫向</string>
+    <string name="linux_window_portrait">直向</string>
+    <string name="linux_window_fullscreen">全螢幕</string>
+    <string name="linux_window_game">遊戲模式</string>
+    <string name="linux_window_settings">視窗設定</string>
+    <string name="linux_window_stretch">拉伸</string>
+    <string name="linux_window_fex_cache">FEX 程式碼快取</string>
     <string name="linux_alert_channel">當機和沒有回應的程式</string>
     <string name="linux_alert_stopped">%1$s 意外停止</string>
     <string name="linux_alert_not_started">%1$s 未能啟動</string>

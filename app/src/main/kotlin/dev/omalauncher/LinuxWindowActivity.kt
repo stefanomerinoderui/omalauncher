@@ -1,6 +1,8 @@
 package dev.omalauncher
 
 import android.annotation.SuppressLint
+import android.app.GameManager
+import android.app.GameState
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
@@ -10,6 +12,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.PerformanceHintManager
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -19,6 +22,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,6 +113,9 @@ class LinuxWindowActivity : LauncherActivity() {
                 closeInstantly()
             }
             LaunchedEffect(window) { snapshotFlow { window.appId }.collect { applyAppDisplay(window) } }
+            LaunchedEffect(window) {
+                snapshotFlow { runtime.linuxApps.apps.firstOrNull { it.matches(window.appId) }?.let(runtime.linuxApps::displayOf) }.collect { applyAppDisplay(window) }
+            }
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
             LaunchedEffect(window) { snapshotFlow { game || runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
             val label = runtime.displayName(window.appId, window.title)
@@ -120,7 +127,17 @@ class LinuxWindowActivity : LauncherActivity() {
     private var game by mutableStateOf(false)
 
     private fun applyGameMode(active: Boolean) {
-        runtime.audio.gameMode = active && game
+        val on = active && game
+        runtime.audio.gameMode = on
+        getWindow().setSustainedPerformanceMode(on && getSystemService(PowerManager::class.java).isSustainedPerformanceModeSupported)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) reportGameState(on)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun reportGameState(playing: Boolean) {
+        val state = GameState(false, if (playing) GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE else GameState.MODE_NONE)
+        runCatching { getSystemService(GameManager::class.java)?.setGameState(state) }
+            .onFailure { Log.w(TAG, "game state", it) }
     }
 
     private fun applyAppDisplay(window: XdgToplevel) {
@@ -135,6 +152,8 @@ class LinuxWindowActivity : LauncherActivity() {
             }
         if (display.fullscreen) runtime.wm.setFullscreen(window, true)
         game = display.game
+        window.stretch = display.stretch
+        window.renderer?.requestFrame()
         applyGameMode(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
 
@@ -374,6 +393,7 @@ private fun AppWindow(
             ) {
                 // Over the SurfaceView, which Compose's pointer input doesn't reach.
                 Box(Modifier.fillMaxSize().linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() })
+                WindowSettingsOverlay(runtime, window, Modifier.align(Alignment.CenterEnd))
                 if (LauncherStyle.style[Style.KEYBOARD_BUTTON]) {
                     FadingKeyboardButton(window.fullscreen && keyboard == 0, Modifier.align(Alignment.BottomEnd)) { sink?.toggle() }
                 }

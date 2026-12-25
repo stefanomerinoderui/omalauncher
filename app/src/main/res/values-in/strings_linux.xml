@@ -260,6 +260,14 @@
     <string name="linux_fex_rebuild">bangun ulang</string>
     <string name="linux_fex_rootfs">menyiapkan sistem x86_64</string>
     <string name="linux_fex_building">membangun FEX (sekitar satu jam)</string>
+    <string name="linux_window_auto">putar otomatis</string>
+    <string name="linux_window_landscape">lanskap</string>
+    <string name="linux_window_portrait">potret</string>
+    <string name="linux_window_fullscreen">layar penuh</string>
+    <string name="linux_window_game">mode game</string>
+    <string name="linux_window_settings">pengaturan jendela</string>
+    <string name="linux_window_stretch">regangkan</string>
+    <string name="linux_window_fex_cache">cache kode FEX</string>
     <string name="linux_alert_channel">Program yang macet atau berhenti</string>
     <string name="linux_alert_stopped">%1$s berhenti tiba-tiba</string>
     <string name="linux_alert_not_started">%1$s gagal dimulai</string>
