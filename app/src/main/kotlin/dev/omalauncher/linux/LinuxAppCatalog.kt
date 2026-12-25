@@ -67,6 +67,12 @@ class LinuxAppCatalog(
 
     private val refreshing = Mutex()
 
+    suspend fun find(query: String): LinuxApp? {
+        apps.named(query)?.let { return it }
+        refresh()
+        return apps.named(query)
+    }
+
     suspend fun refresh() = refreshing.withLock { rescan() }
 
     private suspend fun rescan() {

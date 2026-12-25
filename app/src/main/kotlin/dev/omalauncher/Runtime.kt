@@ -44,6 +44,7 @@ import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.MissingApp
 import dev.omalauncher.linux.MissingApps
 import dev.omalauncher.linux.OpenBridge
+import dev.omalauncher.linux.OpenCommand
 import dev.omalauncher.linux.PhoneBridge
 import dev.omalauncher.linux.ScreenCommands
 import dev.omalauncher.system.ScreenApps
@@ -119,6 +120,7 @@ import dev.omalauncher.backup.Backup
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.Fex
+import dev.omalauncher.linux.autostartCommands
 import dev.omalauncher.linux.GamepadBridge
 import dev.omalauncher.linux.ProgramAlerts
 import dev.omalauncher.linux.ProgramProblem
@@ -194,7 +196,7 @@ class Runtime(
         })
     }
 
-    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps)) { screenCommands } }
+    private val phoneCommands by lazy { PhoneCommands(context, proot, location, calendar, phoneFolders, DisplayCommands(linuxApps), OpenCommand(linuxApps::find, { app -> launch(app) })) { screenCommands } }
 
     private val launcherCommands by lazy { LauncherCommands(steps, { widgets.airpods }, { widgets.surroundings }, { computerLink }, { deviceSync }) }
 
@@ -546,6 +548,7 @@ class Runtime(
         deviceSync.linuxChanged(true)
         refreshApps()
         withContext(Dispatchers.IO) { updates.load() }
+        runAutostart()
         scope.launch {
             bootstrap.runBacklog()
             updates.check()
@@ -557,6 +560,15 @@ class Runtime(
 
     fun installFex() {
         if (linux) scope.launch { fex.install() }
+    }
+
+    private var autostarted = false
+
+    private suspend fun runAutostart() {
+        if (autostarted) return
+        autostarted = true
+        val commands = withContext(Dispatchers.IO) { autostartCommands(proot.hostFile("${Proot.GUEST_HOME}/.config/autostart")) }
+        commands.forEach(::launchApp)
     }
 
     fun setGpu(on: Boolean) {

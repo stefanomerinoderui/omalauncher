@@ -545,6 +545,9 @@ they cover, in `owl/src/test` or `app/src/test`.
   window gets its app id. The long-press menu words (`landscape`, `portrait`,
   `autorotate`, `fullscreen`, `windowed`) come from `AppHit.Linux.actionWords`, and the stock
   drawer and strip name them in `strings`.
+- **What runs when Linux starts**: every entry in the guest's `~/.config/autostart`
+  (`Runtime.runAutostart`, once per app process; `Hidden=true` and
+  `X-GNOME-Autostart-enabled=false` skip it).
 - **Alerts about Linux programs** (`linux/ProgramAlerts.kt`, a switch in settings › linux):
   `ProgramProblem` decides from a launch's exit code and output whether it crashed, and
   `wayland/HungWindows.kt` pings the windows on screen every 5 s (`xdg_wm_base.ping`, or `_NET_WM_PING` for X11
