@@ -121,6 +121,64 @@ class FexProtonScriptTest {
         assertTrue(logFile.readText(), "WAYLAND=1" in logFile.readText())
     }
 
+    private fun epicProton() = File(home, ".local/share/com.epicgames.eglv2/compat/runtime/GE-Proton11-14").apply { mkdirs() }
+
+    private fun recordingProton(file: File) =
+        file.writeText(
+            """
+            import os, sys
+            with open('${logFile.absolutePath}', 'a') as f:
+                f.write(' '.join(sys.argv[1:]) + ' | WAYLAND=' + os.environ.get('PROTON_ENABLE_WAYLAND', '') + '\n')
+            """.trimIndent() + "\n",
+        )
+
+    @Test fun epicsProtonAndAHandMadeWrapperStayAsTheyAre() {
+        val proton = epicProton()
+        val wrapper = File(proton, "proton").apply { writeText("#!/bin/sh\necho mine\n") }
+        recordingProton(File(proton, "proton.real"))
+        val exe = File(dir.root, "tool.exe").apply { writeText("MZ") }
+
+        val (code, out) = run("run", exe.path)
+        assertEquals(out, 0, code)
+        assertTrue(logFile.readText(), logFile.readLines().any { it.startsWith("run ${exe.path}") })
+        assertEquals("#!/bin/sh\necho mine\n", wrapper.readText())
+        assertEquals(setOf("proton", "proton.real"), proton.list()!!.toSet())
+
+        val untouched = File(proton.parentFile, "GE-Proton9").apply { mkdirs() }
+        recordingProton(File(untouched, "proton"))
+        proton.deleteRecursively()
+        assertEquals(0, run("run", exe.path).first)
+        assertEquals(listOf("proton"), untouched.list()!!.toList())
+    }
+
+    @Test fun wrapKeepsAHandMadeScriptAndTakesProtonsNewVersion() {
+        val proton = epicProton()
+        val script = File(proton, "proton").apply { writeText("#!/bin/sh\necho mine\n") }
+        assertEquals(1, run("wrap", proton.path).first)
+        assertEquals("#!/bin/sh\necho mine\n", script.readText())
+
+        File(proton, "proton.real").writeText("old proton\n")
+        assertEquals(0, run("wrap", proton.path).first)
+        assertEquals("#!/bin/sh\necho mine\n", File(proton, "proton.before-fexproton").readText())
+        assertTrue("_proton-hook" in script.readText())
+        assertEquals("old proton\n", File(proton, "proton.real").readText())
+
+        script.writeText("#!/usr/bin/env python3\nnew\n")
+        assertEquals(0, run("wrap", proton.path).first)
+        assertEquals("#!/usr/bin/env python3\nnew\n", File(proton, "proton.real").readText())
+    }
+
+    @Test fun theWaylandFlagCountsForOneLaunch() {
+        val proton = epicProton()
+        recordingProton(File(proton, "proton"))
+        assertEquals(0, run("wrap", proton.path).first)
+        val launch = { ProcessBuilder("sh", script.absolutePath, "_proton-hook", proton.path, "waitforexitandrun", "/x/game.exe").apply { environment().putAll(mapOf("HOME" to home.path, "FEXPROTON_TMPDIR" to tmp.path, "FEXPROTON_PROC" to proc.path, "FEXPROTON_DESKTOP_TIMEOUT" to "1", "STEAM_COMPAT_DATA_PATH" to "${home.path}/pre")) }.start().waitFor() }
+        File(tmp, "proton-wayland-next").createNewFile()
+        launch()
+        launch()
+        assertEquals(listOf("run /x/game.exe | WAYLAND=1", "run /x/game.exe | WAYLAND="), logFile.readLines().filter { it.startsWith("run ") })
+    }
+
     @Test fun desktopAutostartWritesAndRemovesItsEntry() {
         val (onCode, onOut) = run("desktop", "--prefix", "Sugar", "--wayland", "--autostart", "on")
         assertEquals(onOut, 0, onCode)

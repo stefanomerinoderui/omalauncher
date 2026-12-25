@@ -18,6 +18,7 @@ DESKTOP_TIMEOUT="${FEXPROTON_DESKTOP_TIMEOUT:-150}"
 DESKTOP_CALM_WAIT="${FEXPROTON_DESKTOP_CALM_WAIT:-2}"
 RETRY_COUNT="${FEXPROTON_RETRIES:-3}"
 RETRY_WAIT="${FEXPROTON_RETRY_WAIT:-15}"
+WAYLAND_FLAG_SECONDS=900
 CLOSE_EPIC_DELAY="${FEXPROTON_CLOSE_EPIC_DELAY:-5}"
 
 usage() {
@@ -168,11 +169,25 @@ build_epic_parent() {
   mv -f "$tmp" "$EPIC_PARENT_EXE"
 }
 
+proton_script() {
+  if [ -f "$1/proton.real" ]; then
+    echo "$1/proton.real"
+  else
+    echo "$1/proton"
+  fi
+}
+
 wrap_proton() {
   dir=$1
   [ -f "$dir/proton" ] || { echo "fexproton: no $dir/proton" >&2; exit 1; }
-  if [ ! -f "$dir/proton.real" ]; then
-    mv "$dir/proton" "$dir/proton.real"
+  if ! grep -q 'fexproton _proton-hook' "$dir/proton"; then
+    if head -n 1 "$dir/proton" | grep -q '^#!.*sh$'; then
+      [ -f "$dir/proton.real" ] || { echo "fexproton: $dir/proton is a script of its own, without a proton.real" >&2; exit 1; }
+      cp -p --backup=numbered "$dir/proton" "$dir/proton.before-fexproton"
+      echo "fexproton: kept your own script as $dir/proton.before-fexproton" >&2
+    else
+      mv -f "$dir/proton" "$dir/proton.real"
+    fi
   fi
   cat > "$dir/proton" <<'WRAP'
 #!/bin/sh
@@ -273,7 +288,7 @@ ensure_desktop() {
   fi
   echo "$mode" > "$modefile"
   if ! explorer_pid "$prefix" >/dev/null; then
-    setsid python3 "$proton_dir/proton.real" runinprefix explorer.exe /desktop </dev/null >> "$log" 2>&1 &
+    setsid python3 "$(proton_script "$proton_dir")" runinprefix explorer.exe /desktop </dev/null >> "$log" 2>&1 &
     j=0
     while ! explorer_pid "$prefix" >/dev/null && [ "$j" -lt "$DESKTOP_TIMEOUT" ]; do
       sleep 1
@@ -284,7 +299,7 @@ ensure_desktop() {
       rm -f "$keep"
       mkfifo "$keep"
       setsid sh -c 'exec 3<>"$1"; rm -f "$1"; shift; exec "$@" <&3 3<&-' sh "$keep" \
-        python3 "$proton_dir/proton.real" runinprefix cmd.exe /c "set /p keep=" </dev/null >> "$log" 2>&1 &
+        python3 "$(proton_script "$proton_dir")" runinprefix cmd.exe /c "set /p keep=" </dev/null >> "$log" 2>&1 &
       wait_desktop_ready "$e" "$prefix" "$log" || true
     fi
   fi
@@ -333,6 +348,14 @@ schedule_close_epic() {
   ) </dev/null >/dev/null 2>&1 &
 }
 
+take_wayland_flag() {
+  flag="$TMPDIR_PROTON/proton-wayland-next"
+  [ -f "$flag" ] || return 1
+  age=$(($(date +%s) - $(stat -c %Y "$flag")))
+  rm -f "$flag"
+  [ "$age" -lt "$WAYLAND_FLAG_SECONDS" ]
+}
+
 proton_hook() {
   proton_dir=$1
   shift
@@ -359,6 +382,9 @@ proton_hook() {
       ;;
   esac
 
+  if [ "$verb" = run ] && take_wayland_flag; then
+    export PROTON_ENABLE_WAYLAND=1
+  fi
   if [ "${PROTON_ENABLE_WAYLAND:-0}" = 1 ]; then
     export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
   fi
@@ -385,7 +411,7 @@ proton_hook() {
     fi
   fi
 
-  python3 "$proton_dir/proton.real" "$@" >> "$log" 2>&1
+  python3 "$(proton_script "$proton_dir")" "$@" >> "$log" 2>&1
 }
 
 cmd_install() {
@@ -450,7 +476,6 @@ cmd_run() {
   done
   [ $# -ge 1 ] || usage 2
   proton_dir=$(find_proton) || { echo "fexproton: Proton isn't installed: fexproton install" >&2; exit 1; }
-  wrap_proton "$proton_dir"
   prefix=$(resolve_prefix "$prefix_arg")
   setup_env "$prefix" "$wayland"
   if [ "$close_epic_flag" = 1 ]; then
@@ -462,7 +487,7 @@ cmd_run() {
     cd "$(dirname "$exe")"
     set -- "$exe" "$@"
   fi
-  exec "$proton_dir/proton" run "$@"
+  proton_hook "$proton_dir" run "$@"
 }
 
 cmd_desktop() {
@@ -505,10 +530,9 @@ DESKTOP
     return 0
   fi
   proton_dir=$(find_proton) || { echo "fexproton: Proton isn't installed: fexproton install" >&2; exit 1; }
-  wrap_proton "$proton_dir"
   prefix=$(resolve_prefix "$prefix_arg")
   setup_env "$prefix" "$wayland"
-  exec "$proton_dir/proton" prewarm
+  proton_hook "$proton_dir" prewarm
 }
 
 clean_stale_locks() {
