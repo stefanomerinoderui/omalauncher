@@ -1256,6 +1256,19 @@ class LangTest {
         assertTrue(compileError("widget {\n meta { owl: 29 }\n Input { font: \"http://x.test/a.ttf\" } }").contains("https only"))
     }
 
+    @Test
+    fun aPopupKnowsWhetherSomethingInItScrolls() {
+        fun scrolls(content: String) =
+            scrollInside(
+                Compiler
+                    .compile("widget {\n meta { owl: 11 }\n state open = false\n component Rows(n) { Column { scroll: true\n Text { text: n } } }\n Box { $content } }")
+                    .root,
+            )
+        assertFalse(scrolls("for i in range(40) { Text { text: i } }"))
+        assertTrue(scrolls("if open { Column { lazy: true\n Text { text: 1 } } }"))
+        assertTrue(scrolls("Rows { n: 1 }"))
+    }
+
     @Test fun popupsNeedOnDismissAndOwl10() {
         val ok = "widget {\n meta { owl: 10 }\n state open = false\n Box { Text { text: \"x\"; onTap: open = true }\n Popup { visible: open; position: above; onDismiss: open = false\n Text { text: \"y\" } } } }"
         Compiler.compile(ok)

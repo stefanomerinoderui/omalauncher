@@ -316,6 +316,18 @@ class Trigger(
     val each: Int? = null,
 )
 
+fun scrollInside(nodes: List<WNode>): Boolean =
+    nodes.any { node ->
+        when (node) {
+            is WNode.Element -> "scroll" in node.props || "lazy" in node.props || scrollInside(node.children)
+            is WNode.If -> scrollInside(node.then) || scrollInside(node.orElse)
+            is WNode.For -> scrollInside(node.body)
+            is WNode.Lets -> scrollInside(node.children)
+            is WNode.Use -> scrollInside(node.body)
+            is WNode.Draw -> false
+        }
+    }
+
 class Program(
     val name: String,
     val meta: Map<String, Value>,
