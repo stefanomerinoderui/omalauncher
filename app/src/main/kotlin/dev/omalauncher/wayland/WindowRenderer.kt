@@ -55,23 +55,33 @@ internal fun fitAspect(
 
 private const val ASPECT_TOLERANCE = 0.02f
 
-internal fun scalesInHardware(
+internal class HardwareScale(
+    val bufferWidth: Int,
+    val bufferHeight: Int,
+    val x: Int,
+    val y: Int,
+)
+
+internal fun hardwareScale(
     layer: IntArray,
-    bufferWidth: Int,
-    bufferHeight: Int,
+    storeWidth: Int,
+    storeHeight: Int,
     viewWidth: Int,
     viewHeight: Int,
-): Boolean {
+): HardwareScale? {
     val (x, y, w, h) = layer
-    if (!nearly(x, 0, viewWidth) || !nearly(y, 0, viewHeight) || !nearly(w, viewWidth, viewWidth) || !nearly(h, viewHeight, viewHeight)) return false
-    return bufferWidth <= viewWidth && bufferHeight <= viewHeight && (bufferWidth < viewWidth || bufferHeight < viewHeight)
+    if (storeWidth <= 0 || storeHeight <= 0 || w <= 0 || h <= 0) return null
+    val scaleX = w.toFloat() / storeWidth
+    val scaleY = h.toFloat() / storeHeight
+    if (scaleX <= 1f || kotlin.math.abs(scaleX - scaleY) > scaleX * ASPECT_TOLERANCE) return null
+    if (x < 0 || y < 0 || x + w > viewWidth + viewWidth / 200 || y + h > viewHeight + viewHeight / 200) return null
+    val originX = (x / scaleX).roundToInt()
+    val originY = (y / scaleX).roundToInt()
+    val bufferWidth = maxOf((viewWidth / scaleX).roundToInt(), originX + storeWidth)
+    val bufferHeight = maxOf((viewHeight / scaleX).roundToInt(), originY + storeHeight)
+    if (bufferWidth > viewWidth || bufferHeight > viewHeight) return null
+    return HardwareScale(bufferWidth, bufferHeight, originX, originY)
 }
-
-private fun nearly(
-    value: Int,
-    target: Int,
-    size: Int,
-) = kotlin.math.abs(value - target) <= size / 200
 
 private fun fixed16(value: Float) = (value * 65536f).roundToInt()
 
@@ -329,18 +339,17 @@ class WindowRenderer(
     private fun fitBuffers(layers: List<Layer>): List<Layer> {
         val only = layers.singleOrNull()?.takeIf { !translucent && it.source == null && visibleBottom() == height }
         val store = only?.store
-        val scaled =
-            store != null && scalesInHardware(intArrayOf(only.x, only.y, only.width, only.height), store.width, store.height, width, height)
-        val w = if (scaled) store.width else width
-        val h = if (scaled) store.height else height
+        val scaled = store?.let { hardwareScale(intArrayOf(only.x, only.y, only.width, only.height), it.width, it.height, width, height) }
+        val w = scaled?.bufferWidth ?: width
+        val h = scaled?.bufferHeight ?: height
         if ((w != bufferWidth || h != bufferHeight) && Native.windowResize(native, w, h)) {
             bufferWidth = w
             bufferHeight = h
             buffers = BufferDamage()
             redrawAll = true
         }
-        if (!scaled || bufferWidth != w || bufferHeight != h) return layers
-        return listOf(only.copy(width = w, height = h))
+        if (scaled == null || only == null || store == null || bufferWidth != w || bufferHeight != h) return layers
+        return listOf(only.copy(x = scaled.x, y = scaled.y, width = store.width, height = store.height))
     }
 
     private fun collectDirty(layers: List<Layer>): Boolean {
