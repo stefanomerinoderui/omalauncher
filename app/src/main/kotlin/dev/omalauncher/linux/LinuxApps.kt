@@ -72,6 +72,7 @@ internal fun parseDesktopEntry(
         orientation = AppOrientation.entries.firstOrNull { it.name.equals(fields["X-Omalauncher-Orientation"], ignoreCase = true) },
         fullscreen = fields["X-Omalauncher-Fullscreen"] == "true",
         game = fields["X-Omalauncher-Game"] == "true",
+        fexCache = fields["X-Omalauncher-FexCache"] == "true",
     )
 }
 

@@ -270,6 +270,14 @@
     <string name="linux_fex_rebuild">recompilar</string>
     <string name="linux_fex_rootfs">preparando el sistema x86_64</string>
     <string name="linux_fex_building">compilando FEX (alrededor de una hora)</string>
+    <string name="linux_window_auto">giro automático</string>
+    <string name="linux_window_landscape">horizontal</string>
+    <string name="linux_window_portrait">vertical</string>
+    <string name="linux_window_fullscreen">pantalla completa</string>
+    <string name="linux_window_game">modo juego</string>
+    <string name="linux_window_settings">ajustes de la ventana</string>
+    <string name="linux_window_stretch">estirar</string>
+    <string name="linux_window_fex_cache">caché de código de FEX</string>
     <string name="linux_alert_channel">Programas que fallan o se cuelgan</string>
     <string name="linux_alert_stopped">%1$s se cerró inesperadamente</string>
     <string name="linux_alert_not_started">%1$s no se inició</string>

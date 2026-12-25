@@ -259,6 +259,14 @@
     <string name="linux_fex_rebuild">再ビルド</string>
     <string name="linux_fex_rootfs">x86_64 システムを準備中</string>
     <string name="linux_fex_building">FEX をビルド中 (約 1 時間)</string>
+    <string name="linux_window_auto">自動回転</string>
+    <string name="linux_window_landscape">横向き</string>
+    <string name="linux_window_portrait">縦向き</string>
+    <string name="linux_window_fullscreen">全画面</string>
+    <string name="linux_window_game">ゲームモード</string>
+    <string name="linux_window_settings">ウィンドウの設定</string>
+    <string name="linux_window_stretch">引き伸ばす</string>
+    <string name="linux_window_fex_cache">FEX コードキャッシュ</string>
     <string name="linux_alert_channel">クラッシュまたは応答しないプログラム</string>
     <string name="linux_alert_stopped">%1$s が予期せず終了しました</string>
     <string name="linux_alert_not_started">%1$s を起動できませんでした</string>

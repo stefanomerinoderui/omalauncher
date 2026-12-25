@@ -320,6 +320,14 @@
     <string name="linux_fex_rebuild">ساخت دوباره</string>
     <string name="linux_fex_rootfs">آماده‌سازی سیستم x86_64</string>
     <string name="linux_fex_building">ساخت FEX (حدود یک ساعت)</string>
+    <string name="linux_window_auto">چرخش خودکار</string>
+    <string name="linux_window_landscape">افقی</string>
+    <string name="linux_window_portrait">عمودی</string>
+    <string name="linux_window_fullscreen">تمام صفحه</string>
+    <string name="linux_window_game">حالت بازی</string>
+    <string name="linux_window_settings">تنظیمات پنجره</string>
+    <string name="linux_window_stretch">کشیدن</string>
+    <string name="linux_window_fex_cache">حافظهٔ کد FEX</string>
     <string name="linux_alert_channel">برنامه‌های ازکارافتاده و بی‌پاسخ</string>
     <string name="linux_alert_stopped">%1$s ناگهان بسته شد</string>
     <string name="linux_alert_not_started">%1$s اجرا نشد</string>

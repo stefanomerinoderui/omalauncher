@@ -249,6 +249,14 @@
     <string name="linux_fex_rebuild">újrafordítás</string>
     <string name="linux_fex_rootfs">az x86_64 rendszer előkészítése</string>
     <string name="linux_fex_building">a FEX fordítása (nagyjából egy óra)</string>
+    <string name="linux_window_auto">automatikus forgatás</string>
+    <string name="linux_window_landscape">fekvő</string>
+    <string name="linux_window_portrait">álló</string>
+    <string name="linux_window_fullscreen">teljes képernyő</string>
+    <string name="linux_window_game">játékmód</string>
+    <string name="linux_window_settings">ablakbeállítások</string>
+    <string name="linux_window_stretch">nyújtás</string>
+    <string name="linux_window_fex_cache">FEX-kódgyorsítótár</string>
     <string name="linux_alert_channel">Összeomlott és lefagyott programok</string>
     <string name="linux_alert_stopped">%1$s váratlanul leállt</string>
     <string name="linux_alert_not_started">%1$s nem indult el</string>

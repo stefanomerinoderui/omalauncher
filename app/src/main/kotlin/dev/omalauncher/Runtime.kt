@@ -137,6 +137,8 @@ private val GAME_ENV =
         "PULSE_LATENCY_MSEC=60",
     )
 
+private const val FEX_CACHE_ENV = "FEX_DISKCACHE"
+
 class Runtime(
     private val context: Context,
 ) {
@@ -749,7 +751,16 @@ class Runtime(
             delay(LaunchTracker.OPENING_MS)
             launchTracker.expire(app.id, stamp)
         }
-        start(app.exec, keepChildren = true, env = if (linuxApps.displayOf(app).game) GAME_ENV else emptyList(), watch = LaunchWatch(app.name) { !launchTracker.opening(app.id, hasWindow = false) })
+        start(app.exec, keepChildren = true, env = launchEnv(app), watch = LaunchWatch(app.name) { !launchTracker.opening(app.id, hasWindow = false) })
+    }
+
+    private fun launchEnv(app: LinuxApp): List<String> =
+        (if (linuxApps.displayOf(app).game) GAME_ENV else emptyList()) +
+            fexCacheEnv(app)
+
+    private fun fexCacheEnv(app: LinuxApp): List<String> {
+        val chosen = linuxApps.displayOf(app).fexCache ?: app.fexCache.takeIf { it } ?: return emptyList()
+        return if (fex.installed) listOf("$FEX_CACHE_ENV=${if (chosen) 1 else 0}") else emptyList()
     }
 
     val launchTracker = LaunchTracker()

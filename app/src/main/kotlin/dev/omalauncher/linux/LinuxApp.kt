@@ -11,6 +11,7 @@ data class LinuxApp(
     val orientation: AppOrientation? = null,
     val fullscreen: Boolean = false,
     val game: Boolean = false,
+    val fexCache: Boolean = false,
 )
 
 enum class AppOrientation { LANDSCAPE, PORTRAIT }

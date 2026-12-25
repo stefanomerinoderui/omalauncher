@@ -264,6 +264,14 @@
     <string name="linux_fex_rebuild">yeniden derle</string>
     <string name="linux_fex_rootfs">x86_64 sistemi hazırlanıyor</string>
     <string name="linux_fex_building">FEX derleniyor (yaklaşık bir saat)</string>
+    <string name="linux_window_auto">otomatik döndür</string>
+    <string name="linux_window_landscape">yatay</string>
+    <string name="linux_window_portrait">dikey</string>
+    <string name="linux_window_fullscreen">tam ekran</string>
+    <string name="linux_window_game">oyun modu</string>
+    <string name="linux_window_settings">pencere ayarları</string>
+    <string name="linux_window_stretch">uzat</string>
+    <string name="linux_window_fex_cache">FEX kod önbelleği</string>
     <string name="linux_alert_channel">Çöken ve donan programlar</string>
     <string name="linux_alert_stopped">%1$s beklenmedik şekilde kapandı</string>
     <string name="linux_alert_not_started">%1$s başlamadı</string>

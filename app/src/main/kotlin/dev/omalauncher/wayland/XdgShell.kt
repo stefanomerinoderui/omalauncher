@@ -240,6 +240,9 @@ class XdgToplevel(
         private set
 
     @Volatile
+    var stretch = false
+
+    @Volatile
     var renderer: WindowRenderer? = null
 
     var external: ExternalToplevel? = null

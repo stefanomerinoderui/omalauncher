@@ -259,6 +259,14 @@
     <string name="linux_fex_rebuild">znovu sestavit</string>
     <string name="linux_fex_rootfs">příprava systému x86_64</string>
     <string name="linux_fex_building">sestavování FEX (asi hodinu)</string>
+    <string name="linux_window_auto">automatické otáčení</string>
+    <string name="linux_window_landscape">na šířku</string>
+    <string name="linux_window_portrait">na výšku</string>
+    <string name="linux_window_fullscreen">celá obrazovka</string>
+    <string name="linux_window_game">herní režim</string>
+    <string name="linux_window_settings">nastavení okna</string>
+    <string name="linux_window_stretch">roztáhnout</string>
+    <string name="linux_window_fex_cache">mezipaměť kódu FEX</string>
     <string name="linux_alert_channel">Spadlé a zamrzlé programy</string>
     <string name="linux_alert_stopped">%1$s neočekávaně skončil</string>
     <string name="linux_alert_not_started">%1$s se nespustil</string>

@@ -472,7 +472,7 @@ class WindowRenderer(
         val crop = surface.bufferSource
         val w = (destination?.first?.toFloat() ?: surface.contentWidth) * scale
         val h = (destination?.second?.toFloat() ?: surface.contentHeight) * scale
-        if (destination != null) {
+        if (destination != null && !window.stretch) {
             val fit = fitAspect(w.roundToInt(), h.roundToInt(), surface.contentWidth, surface.contentHeight)
             layers +=
                 Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second, crop)

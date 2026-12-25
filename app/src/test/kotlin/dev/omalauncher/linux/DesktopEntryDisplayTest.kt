@@ -31,6 +31,12 @@ class DesktopEntryDisplayTest {
         assertEquals(false, app.fullscreen)
     }
 
+    @Test
+    fun readsFexCacheKey() {
+        assertTrue(entry("X-Omalauncher-FexCache=true")!!.fexCache)
+        assertEquals(false, entry("")!!.fexCache)
+    }
+
     private fun autostart(vararg entries: Pair<String, String>): List<String> {
         val dir = File(tmp.root, "autostart").apply { mkdirs() }
         for ((name, body) in entries) File(dir, name).writeText("[Desktop Entry]\nType=Application\n$body\n")
