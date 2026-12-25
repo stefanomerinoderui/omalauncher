@@ -340,12 +340,17 @@
     <string name="linux_fex_rebuild">إعادة البناء</string>
     <string name="linux_fex_rootfs">إعداد نظام x86_64</string>
     <string name="linux_fex_building">بناء FEX (نحو ساعة)</string>
+    <string name="linux_fex_remove">إزالة FEX</string>
+    <string name="linux_fex_from_file">من ملف</string>
+    <string name="linux_fex_removing">جارٍ إزالة FEX</string>
     <string name="linux_window_auto">تدوير تلقائي</string>
     <string name="linux_window_landscape">أفقي</string>
     <string name="linux_window_portrait">عمودي</string>
     <string name="linux_window_fullscreen">ملء الشاشة</string>
     <string name="linux_window_game">وضع الألعاب</string>
     <string name="linux_window_settings">إعدادات النافذة</string>
+    <string name="packages_x86_more">تتوفر تطبيقات أكثر مع دعم x86.</string>
+    <string name="packages_x86_setup">إعداد</string>
     <string name="linux_window_stretch">تمديد</string>
     <string name="linux_window_fex_cache">ذاكرة تعليمات FEX</string>
     <string name="linux_alert_channel">البرامج المتعطلة والمتوقفة عن الاستجابة</string>

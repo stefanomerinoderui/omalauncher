@@ -186,6 +186,7 @@ private fun GpuRow(runtime: Runtime) {
 private fun FexRow(runtime: Runtime) {
     val fex = runtime.fex
     val state = fex.state
+    var confirmRemove by remember { mutableStateOf(false) }
     val status =
         when {
             state is JobState.Working -> stringResource(R.string.linux_job_working, stringResource(state.action))
@@ -206,8 +207,25 @@ private fun FexRow(runtime: Runtime) {
             when {
                 state is JobState.Working -> {}
                 state is JobState.Failed -> BracketAction(stringResource(R.string.linux_retry), Palette.accent, passed, runtime::installFex)
-                fex.installed -> BracketAction(stringResource(R.string.linux_fex_rebuild), Palette.muted, passed, runtime::installFex)
-                else -> BracketAction(stringResource(R.string.linux_fex_install), Palette.accent, passed, runtime::installFex)
+                fex.installed -> {
+                    BracketAction(stringResource(R.string.linux_fex_rebuild), Palette.muted, passed, runtime::installFex)
+                    BracketAction(stringResource(R.string.linux_fex_remove), Palette.red, passed) { confirmRemove = true }
+                }
+                else -> {
+                    if (fex.prebuiltAvailable) {
+                        BracketAction(stringResource(R.string.linux_fex_from_file), Palette.accent, passed, runtime::installFexPrebuilt)
+                    }
+                    BracketAction(stringResource(R.string.linux_fex_install), Palette.accent, passed, runtime::installFex)
+                }
+            }
+        }
+        if (confirmRemove && fex.installed && state !is JobState.Working) {
+            Row {
+                BracketAction(stringResource(R.string.linux_remove_confirm), Palette.red, Modifier.passesKeys()) {
+                    confirmRemove = false
+                    runtime.removeFex()
+                }
+                BracketAction(stringResource(R.string.linux_cancel), Palette.muted, Modifier.passesKeys()) { confirmRemove = false }
             }
         }
         JobLog(state)

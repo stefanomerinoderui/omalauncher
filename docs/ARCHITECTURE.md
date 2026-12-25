@@ -267,6 +267,14 @@ FEX process the fast lane library, however it was started, so a file lookup in W
 about 20 µs instead of 200-350. `fexpacman`, `fexyay`
 and `fexwebkit` land in `/usr/local/bin` only then.
 
+x86 apps work without naming FEX. `fexlinks.sh`, run by `fexpacman` after every install or
+removal, links each program of the RootFS packages the user installed into
+`/usr/local/share/omalauncher/x86/bin`, last on `PATH` so a native program wins; the packages in
+`assets/fex/rootfs-packages`, which the RootFS is made of, get no links. The drawer also lists the
+RootFS's `.desktop` files (`linux/LinuxApps.kt`), unless a native entry has the same file name or
+app name. The Packages screen searches the RootFS's repos next to the native ones, installs an AUR
+`-bin` package built for x86_64 alone with `fexyay`, and system updates cover both.
+
 `fexwebkit <program>` starts an x86_64 WebKitGTK app with the guest's own aarch64 WebKit
 drawing its pages: it swaps the RootFS's `WebKitWebProcess` and `WebKitNetworkProcess` for
 scripts that run copies of the native ones, on every start, since an update of the package

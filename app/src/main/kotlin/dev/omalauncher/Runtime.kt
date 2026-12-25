@@ -539,6 +539,7 @@ class Runtime(
         withContext(Dispatchers.IO) {
             fex.refresh()
             provisioner.sync()
+            fex.linkProgramsIfMissing()
             audio.start()
             sessionBus.start()
             xwayland.start()
@@ -571,6 +572,14 @@ class Runtime(
         autostarted = true
         val commands = withContext(Dispatchers.IO) { autostartCommands(proot.hostFile("${Proot.GUEST_HOME}/.config/autostart")) }
         commands.forEach(::launchApp)
+    }
+
+    fun installFexPrebuilt() {
+        if (linux) scope.launch { fex.installPrebuilt() }
+    }
+
+    fun removeFex() {
+        if (linux) scope.launch { fex.remove() }
     }
 
     fun setGpu(on: Boolean) {
@@ -663,7 +672,7 @@ class Runtime(
         scope.launch {
             val removed =
                 when (removal) {
-                    is AppRemoval.Package -> pacman.remove(removal.name)
+                    is AppRemoval.Package -> pacman.remove(removal.name, removal.x86)
                     is AppRemoval.Program -> withContext(Dispatchers.IO) { removal.file.delete() }
                     is AppRemoval.Entry -> withContext(Dispatchers.IO) { removal.file.delete() }
                 }

@@ -315,12 +315,17 @@
     <string name="linux_fex_rebuild">다시 빌드</string>
     <string name="linux_fex_rootfs">x86_64 시스템 준비 중</string>
     <string name="linux_fex_building">FEX 빌드 중 (약 1시간)</string>
+    <string name="linux_fex_remove">FEX 제거</string>
+    <string name="linux_fex_from_file">파일에서</string>
+    <string name="linux_fex_removing">FEX 제거 중</string>
     <string name="linux_window_auto">자동 회전</string>
     <string name="linux_window_landscape">가로</string>
     <string name="linux_window_portrait">세로</string>
     <string name="linux_window_fullscreen">전체 화면</string>
     <string name="linux_window_game">게임 모드</string>
     <string name="linux_window_settings">창 설정</string>
+    <string name="packages_x86_more">x86 지원을 추가하면 더 많은 앱을 사용할 수 있습니다.</string>
+    <string name="packages_x86_setup">설정</string>
     <string name="linux_window_stretch">늘이기</string>
     <string name="linux_window_fex_cache">FEX 코드 캐시</string>
     <string name="linux_alert_channel">비정상 종료되거나 멈춘 프로그램</string>

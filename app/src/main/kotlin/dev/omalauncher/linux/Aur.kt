@@ -26,6 +26,15 @@ object Aur {
         }
     }
 
+    private const val SRCINFO = "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h="
+
+    suspend fun srcinfo(name: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching { String(httpGet(SRCINFO + URLEncoder.encode(name, "UTF-8"), readTimeout = 15_000)) }
+                .onFailure { Log.w(TAG, "no .SRCINFO for $name", it) }
+                .getOrNull()
+        }
+
     private fun parse(body: String): List<Package> {
         val json = JSONObject(body)
         if (json.optString("type") == "error") {
@@ -48,3 +57,6 @@ object Aur {
 }
 
 const val AUR = "aur"
+
+internal fun onlyForX86(srcinfo: String): Boolean =
+    srcinfo.lines().map { it.trim() }.filter { it.startsWith("arch = ") }.map { it.removePrefix("arch = ") }.toSet() == setOf("x86_64")

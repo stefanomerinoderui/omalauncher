@@ -268,12 +268,17 @@
     <string name="linux_fex_rebuild">neu bauen</string>
     <string name="linux_fex_rootfs">richte das x86_64-system ein</string>
     <string name="linux_fex_building">baue FEX (etwa eine stunde)</string>
+    <string name="linux_fex_remove">fex entfernen</string>
+    <string name="linux_fex_from_file">aus datei</string>
+    <string name="linux_fex_removing">entferne fex</string>
     <string name="linux_window_auto">automatisch drehen</string>
     <string name="linux_window_landscape">querformat</string>
     <string name="linux_window_portrait">hochformat</string>
     <string name="linux_window_fullscreen">vollbild</string>
     <string name="linux_window_game">spielmodus</string>
     <string name="linux_window_settings">fenstereinstellungen</string>
+    <string name="packages_x86_more">mit x86-unterstützung gibt es mehr apps.</string>
+    <string name="packages_x86_setup">einrichten</string>
     <string name="linux_window_stretch">strecken</string>
     <string name="linux_window_fex_cache">FEX-codecache</string>
     <string name="linux_alert_channel">Abgestürzte und hängende Programme</string>

@@ -38,6 +38,7 @@ import dev.omalauncher.linux.AUR
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.MissingApp
 import dev.omalauncher.linux.Package
+import dev.omalauncher.SettingsPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.omalauncher.ui.BracketAction
@@ -52,6 +53,8 @@ import dev.omalauncher.ui.home.SearchField
 import dev.omalauncher.ui.passesKeys
 import dev.omalauncher.ui.takesPassedKeys
 
+private const val X86 = "x86"
+
 @Composable
 fun PackagesScreen(
     runtime: Runtime,
@@ -61,7 +64,8 @@ fun PackagesScreen(
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     val revision = pacman.revision.intValue
-    val loaded by produceState<Pair<String, List<Package>>?>(null, query, revision) {
+    val fexInstalled = runtime.fex.installed
+    val loaded by produceState<Pair<String, List<Package>>?>(null, query, revision, fexInstalled) {
         val q = query.trim()
         if (q.isNotEmpty()) delay(350)
         value = q to (if (q.isEmpty()) pacman.installed() else pacman.search(q))
@@ -111,16 +115,27 @@ fun PackagesScreen(
                 item(key = "status") { statusLine() }
             }
             // pacman lists a package in two repos (one the user added) twice.
-            items(list, key = { "${it.repo}/${it.name}" }) { pkg ->
+            items(list, key = { "${it.repo}/${it.key}" }) { pkg ->
                 PackageRow(
                     pkg = pkg,
-                    core = pkg.name in CorePackages.PROTECTED,
-                    state = pacman.states[pkg.name] ?: JobState.Idle,
+                    core = pacman.isCore(pkg),
+                    state = pacman.states[pkg.key] ?: JobState.Idle,
                     onInstall = { act { pacman.install(pkg) } },
-                    onRemove = { act { pacman.remove(pkg.name) } },
+                    onRemove = { act { pacman.remove(pkg) } },
                 )
             }
+            if (!fexInstalled && query.isNotBlank() && !searching) {
+                item(key = "x86") { X86Offer { runtime.openSettings(SettingsPage.Linux) } }
+            }
         }
+    }
+}
+
+@Composable
+private fun X86Offer(onSetUp: () -> Unit) {
+    Row(Modifier.card(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(stringResource(R.string.packages_x86_more), Modifier.weight(1f), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+        BracketAction(stringResource(R.string.packages_x86_setup), Palette.accent, Modifier.takesPassedKeys().passesKeys(), onSetUp)
     }
 }
 
@@ -183,7 +198,7 @@ private fun PackageRow(
                     BasicText(pkg.name, style = Mono.copy(fontSize = TextSize.Item))
                     Spacer(Modifier.padding(start = 8.dp))
                     BasicText(
-                        listOfNotNull(pkg.repo, pkg.version).joinToString(" "),
+                        listOfNotNull(pkg.repo, pkg.version, X86.takeIf { pkg.x86 }).joinToString(" "),
                         style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

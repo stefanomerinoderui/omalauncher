@@ -69,6 +69,8 @@ class LinuxAppCatalog(
 
     private val refreshing = Mutex()
 
+    private var x86Root: File? = null
+
     suspend fun find(query: String): LinuxApp? {
         apps.named(query)?.let { return it }
         refresh()
@@ -80,7 +82,8 @@ class LinuxAppCatalog(
     private suspend fun rescan() {
         val (loaded, removable) =
             withContext(Dispatchers.IO) {
-                val found = loadLinuxApps(proot.rootfs, proot.applications)
+                x86Root = x86Rootfs(proot.rootfs)
+                val found = loadLinuxApps(proot.rootfs, proot.applications, x86Root)
                 found to appRemovals.of(found)
             }
         removals = removable
@@ -90,7 +93,7 @@ class LinuxAppCatalog(
         }
         listed = true
         val ids = loaded.mapTo(HashSet()) { it.id }
-        val files = withContext(Dispatchers.IO) { loaded.mapNotNull { app -> iconFile(proot.rootfs, app)?.let { app.id to it } }.toMap() }
+        val files = withContext(Dispatchers.IO) { loaded.mapNotNull { app -> iconOf(app)?.let { app.id to it } }.toMap() }
         for (id in iconFiles.filter { (id, file) -> files[id] != file }.keys) {
             icons -= id
             masks -= id
@@ -115,6 +118,8 @@ class LinuxAppCatalog(
             iconFiles[id] = file
         }
     }
+
+    private fun iconOf(app: LinuxApp): File? = x86Root?.takeIf { app.x86 }?.let { iconFile(it, app) } ?: iconFile(proot.rootfs, app)
 
     private fun pixelTile(
         name: String,

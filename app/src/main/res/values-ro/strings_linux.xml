@@ -254,12 +254,17 @@
     <string name="linux_fex_rebuild">recompilează</string>
     <string name="linux_fex_rootfs">se pregătește sistemul x86_64</string>
     <string name="linux_fex_building">se compilează FEX (cam o oră)</string>
+    <string name="linux_fex_remove">elimină FEX</string>
+    <string name="linux_fex_from_file">din fișier</string>
+    <string name="linux_fex_removing">se elimină FEX</string>
     <string name="linux_window_auto">rotire automată</string>
     <string name="linux_window_landscape">peisaj</string>
     <string name="linux_window_portrait">portret</string>
     <string name="linux_window_fullscreen">ecran complet</string>
     <string name="linux_window_game">mod joc</string>
     <string name="linux_window_settings">setările ferestrei</string>
+    <string name="packages_x86_more">Cu suport x86 sunt disponibile mai multe aplicații.</string>
+    <string name="packages_x86_setup">configurează</string>
     <string name="linux_window_stretch">întinde</string>
     <string name="linux_window_fex_cache">cache de cod FEX</string>
     <string name="linux_alert_channel">Programe căzute sau blocate</string>

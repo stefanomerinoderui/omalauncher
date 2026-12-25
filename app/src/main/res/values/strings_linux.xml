@@ -325,12 +325,17 @@
     <string name="linux_fex_rebuild">rebuild</string>
     <string name="linux_fex_rootfs">setting up the x86_64 system</string>
     <string name="linux_fex_building">building FEX (about an hour)</string>
+    <string name="linux_fex_remove">remove FEX</string>
+    <string name="linux_fex_from_file">from file</string>
+    <string name="linux_fex_removing">removing FEX</string>
     <string name="linux_window_auto">auto rotate</string>
     <string name="linux_window_landscape">landscape</string>
     <string name="linux_window_portrait">portrait</string>
     <string name="linux_window_fullscreen">fullscreen</string>
     <string name="linux_window_game">game mode</string>
     <string name="linux_window_settings">window settings</string>
+    <string name="packages_x86_more">More apps are available with x86 support.</string>
+    <string name="packages_x86_setup">set up</string>
     <string name="linux_window_stretch">stretch</string>
     <!-- In a Linux window\'s settings: FEX keeps the code it translated, so the app loads faster the next time. -->
     <string name="linux_window_fex_cache">FEX code cache</string>

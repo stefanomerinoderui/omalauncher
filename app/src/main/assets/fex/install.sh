@@ -6,6 +6,9 @@ COMMIT=9e48af430ede0a47ed31fad0d76e1aebe8e1549e
 SRC="$HOME/.cache/omalauncher-fex/src"
 BUILD="$HOME/.cache/omalauncher-fex/build"
 PREFIX="${FEX_PREFIX:-/usr}"
+SHARE=/usr/local/share/omalauncher
+MANIFEST="$SHARE/fex-files"
+PACKAGE="${FEX_PACKAGE:-$HOME/fex-prebuilt.tar.zst}"
 JOBS="${FEX_JOBS:-4}"
 
 rootfs_name() {
@@ -46,10 +49,7 @@ CONF
     pacman-key --gpgdir "$FEX_HOME/pacman-gpg" --init
     pacman-key --gpgdir "$FEX_HOME/pacman-gpg" --populate archlinux
   fi
-  sh "$HERE/fexpacman.sh" -Sy --needed --noconfirm \
-    filesystem glibc lib32-glibc gcc-libs lib32-gcc-libs bash coreutils \
-    gcc vulkan-headers wayland lib32-wayland libx11 lib32-libx11 libxcb libdrm lib32-libdrm \
-    mesa libglvnd alsa-lib lib32-alsa-lib libxshmfence
+  xargs sh "$HERE/fexpacman.sh" -Sy --needed --noconfirm < "$HERE/rootfs-packages"
 }
 
 toolchain() {
@@ -76,6 +76,7 @@ fetch_source() {
   fi
   git -C "$SRC" fetch origin "$COMMIT"
   git -C "$SRC" checkout -f "$COMMIT"
+  git -C "$SRC" clean -fdq
   git -C "$SRC" submodule update --init --recursive --depth 1
   git -C "$SRC" submodule foreach --recursive git checkout -f -q .
   for patch in "$HERE"/0*.patch; do
@@ -95,15 +96,43 @@ build() {
     -DBUILD_THUNKS=ON -DENABLE_CLANG_THUNKS=ON -DX86_DEV_ROOTFS="$ROOTFS" \
     -DX86_64_TOOLCHAIN_FILE="$BUILD/toolchain_x86_64.cmake" \
     -DX86_32_TOOLCHAIN_FILE="$BUILD/toolchain_x86_32.cmake" \
-    -DBUILD_TESTING=OFF -DBUILD_FEXCONFIG=OFF -DENABLE_LTO=OFF -DENABLE_CCACHE=OFF \
+    -DBUILD_TESTING=OFF -DBUILD_FEXCONFIG=OFF -DENABLE_LTO=ON -DUSE_LINKER=lld -DENABLE_CCACHE=OFF \
+    -DENABLE_OFFLINE_TELEMETRY=OFF -DENABLE_GDB_SYMBOLS=OFF \
     -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
   ninja -C "$BUILD" -j"$JOBS"
   ninja -C "$BUILD" install
+  drop_code_cache
   if [ "$PREFIX" = /usr ]; then
-    mkdir -p /usr/local/share/omalauncher
-    touch /usr/local/share/omalauncher/fex-thunk-uuffff
+    mkdir -p "$SHARE"
+    sed 's|^/||' "$BUILD/install_manifest.txt" > "$MANIFEST"
+    touch "$SHARE/fex-thunk-uuffff"
   fi
   udev_shim
+  pack
+  rm -rf "$HOME/.cache/omalauncher-fex"
+}
+
+drop_code_cache() {
+  rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/fex-emu/DiskCache"*
+}
+
+pack() {
+  (cd / && tar --zstd -cf "$PACKAGE" -T "$MANIFEST" usr/lib/fex-emu usr/share/fex-emu "${FEX_HOME#/}/udev-shim" "${SHARE#/}/fex-files" "${SHARE#/}/fex-thunk-uuffff")
+}
+
+prebuilt() {
+  [ -f "$PACKAGE" ] || { echo "no $PACKAGE" >&2; exit 1; }
+  tar --zstd -tf "$PACKAGE" | grep -qx 'usr/bin/FEX' || { echo "$PACKAGE has no usr/bin/FEX" >&2; exit 1; }
+  tar --zstd -xf "$PACKAGE" -C /
+  drop_code_cache
+}
+
+remove() {
+  if [ -f "$MANIFEST" ]; then
+    while IFS= read -r file; do rm -f "/$file"; done < "$MANIFEST"
+  fi
+  rm -rf /usr/bin/FEX* /usr/lib/fex-emu /usr/share/fex-emu
+  rm -rf "$MANIFEST" "$SHARE/fex-thunk-uuffff" "$SHARE/x86" "$FEX_HOME/udev-shim" "$HOME/.cache/omalauncher-fex"
 }
 
 udev_shim() {
@@ -131,6 +160,8 @@ case "${1:-}" in
   deps) deps ;;
   rootfs) rootfs ;;
   build) build ;;
-  config) config ;;
-  *) echo "usage: $0 deps|rootfs|build|config" >&2; exit 2 ;;
+  prebuilt) prebuilt ;;
+  config) config; sh "$HERE/fexlinks.sh" ;;
+  remove) remove ;;
+  *) echo "usage: $0 deps|rootfs|build|prebuilt|config|remove" >&2; exit 2 ;;
 esac

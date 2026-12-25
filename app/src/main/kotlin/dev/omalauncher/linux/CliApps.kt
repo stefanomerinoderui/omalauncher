@@ -125,6 +125,7 @@ internal fun withCliApps(
 sealed interface AppRemoval {
     data class Package(
         val name: String,
+        val x86: Boolean = false,
     ) : AppRemoval
 
     data class Program(
@@ -145,11 +146,20 @@ class AppRemovals(
 ) {
     private val localDb = File(rootfs, "var/lib/pacman/local")
 
-    private var read: Triple<Set<String>, Set<String>, Map<String, String>>? = null
+    private val read = HashMap<File, Triple<Set<String>, Set<String>, Map<String, String>>>()
 
     fun of(apps: List<LinuxApp>): Map<String, AppRemoval> {
-        val owners = owners(apps.flatMapTo(HashSet()) { listOf(it.entryPath, it.programPath) })
-        return apps.mapNotNull { app -> removal(app, owners)?.let { app.id to it } }.toMap()
+        val (x86, native) = apps.partition { it.x86 }
+        val owners = owners(localDb, native.flatMapTo(HashSet()) { listOf(it.entryPath, it.programPath) })
+        return (native.mapNotNull { app -> removal(app, owners)?.let { app.id to it } } + x86Removals(x86)).toMap()
+    }
+
+    private fun x86Removals(apps: List<LinuxApp>): List<Pair<String, AppRemoval>> {
+        if (apps.isEmpty()) return emptyList()
+        val db = File(x86Rootfs(rootfs) ?: return emptyList(), "var/lib/pacman/local")
+        val owners = owners(db, apps.mapTo(HashSet()) { it.entryPath })
+        val base = x86BasePackages(rootfs)
+        return apps.mapNotNull { app -> owners[app.entryPath]?.takeIf { it !in base }?.let { app.id to AppRemoval.Package(it, x86 = true) } }
     }
 
     private val LinuxApp.entryPath get() = "usr/share/applications/$id.desktop"
@@ -170,15 +180,18 @@ class AppRemovals(
     }
 
     @Synchronized
-    private fun owners(paths: Set<String>): Map<String, String> {
+    private fun owners(
+        localDb: File,
+        paths: Set<String>,
+    ): Map<String, String> {
         val packages = localDb.list().orEmpty().toSet()
-        read?.let { (db, asked, found) -> if (db == packages && asked == paths) return found }
+        read[localDb]?.let { (db, asked, found) -> if (db == packages && asked == paths) return found }
         val found = HashMap<String, String>()
         for (dir in packages) {
             val files = File(localDb, "$dir/files").takeIf { it.isFile } ?: continue
             files.forEachLine { if (it in paths) found[it] = packageName(dir) }
         }
-        read = Triple(packages, paths, found)
+        read[localDb] = Triple(packages, paths, found)
         return found
     }
 }
