@@ -285,7 +285,10 @@ namespace-free container stand-in, uid-1000 `id` shim, RootFS `lsof` wrapper, an
 directly in Files via `linux/AppImages.kt`, next to AppImages), prewarms Wine desktops on
 autostart, cleans stale Proton waits, configures Rockstar's launcher with `epic-parent.c`, and
 preloads 64-bit and 32-bit `libpeshare.so` (`assets/fex/peshare.c`, via `$LIB`) to share
-non-page-aligned PE sections across processes while pruning stale copies.
+non-page-aligned PE sections across processes while pruning stale copies. Its hooks sit in the
+`proton` script of the GE-Proton it installed, so games Epic starts with that Proton get them too; a
+Proton it didn't install runs unchanged unless `fexproton wrap` is asked for. `fexproton close-epic on`
+ends Epic once `omalauncher windows` (`linux/WindowsCommand.kt`) lists a window of the game's own process.
 
 x86 apps work without naming FEX. `fexlinks.sh`, run by `fexpacman` after every install or
 removal, links each program of the RootFS packages the user installed into
