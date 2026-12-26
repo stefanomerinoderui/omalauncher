@@ -84,4 +84,16 @@
     <string name="editor_changed_message">Noe annet har endret filen etter at du åpnet den. Overskriver du den, forsvinner de endringene. Laster du den inn på nytt, forsvinner dine.</string>
     <string name="editor_overwrite">overskriv</string>
     <string name="editor_reload">last inn på nytt</string>
+    <string name="files_needs_x86">%1$s er et x86-program: sett opp x86-støtte i innstillinger › linux først</string>
+    <string name="files_starting">starter %1$s</string>
+    <string name="files_pick_title">velg en fil</string>
+    <string name="files_pick_open">åpne</string>
+    <string name="files_pick_folder">velg denne mappen</string>
+    <string name="files_pick_save">lagre her</string>
+    <string name="files_replace">erstatte %1$s?</string>
+    <string name="files_replace_message">Det ligger allerede en fil med dette navnet her. Innholdet går tapt.</string>
+    <string name="files_replace_confirm">erstatt</string>
+    <string name="files_install_proton_title">installere Proton?</string>
+    <string name="files_install_proton_body">%1$s er et Windows-program. Laste ned GE-Proton (ca. 600 MB) for å kjøre det?</string>
+    <string name="files_install_proton_action">installer</string>
 </resources>

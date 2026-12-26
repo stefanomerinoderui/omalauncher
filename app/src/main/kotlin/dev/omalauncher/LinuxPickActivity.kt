@@ -7,7 +7,7 @@ import dev.omalauncher.linux.portal.FilePick
 import dev.omalauncher.ui.files.FilesScreen
 import kotlinx.coroutines.flow.first
 
-class LinuxPickActivity : InstantActivity() {
+class LinuxPickActivity : LauncherActivity() {
     private var pick: FilePick? = null
 
     override fun create(savedInstanceState: Bundle?) {

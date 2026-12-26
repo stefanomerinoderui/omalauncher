@@ -435,9 +435,6 @@ private fun AppWindow(
     }
 }
 
-    }
-}
-
 private class WindowSurfaceView(
     context: Context,
     private val runtime: Runtime,

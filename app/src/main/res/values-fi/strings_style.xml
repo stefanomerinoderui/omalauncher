@@ -102,7 +102,7 @@
     <string name="style_keyboard_suggestions">ehdotukset</string>
     <string name="style_keyboard_suggestions_hint">ehdotukset, liukukirjoitus ja sanelu; teksti tulee päätteeseen sana kerrallaan · voimassa, kun näppäimistö seuraavan kerran avautuu</string>
     <string name="style_keyboard_button">⌨-painike</string>
-    <string name="style_keyboard_button_hint">⌨ päätteiden ja Linux-sovellusten kulmassa · ilman sitä näppäimistö avautuu napauttamalla kohdistimen riviä</string>
+    <string name="style_keyboard_button_hint">⌨ päätteiden kulmassa · ilman sitä näppäimistö avautuu napauttamalla kohdistimen riviä</string>
     <string name="style_terminal_opens_in">avataan</string>
     <string name="style_terminal_built_in_hint">omaterminal: Omalauncherin oma pääte, jossa puhelimen näppäimistö toimii kuten muissakin sovelluksissa · tästä lähtien avatuille päätteille</string>
     <plurals name="style_terminal_size">

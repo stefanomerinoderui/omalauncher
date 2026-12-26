@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">tastaturforslag</string>
     <string name="style_keyboard_suggestions_hint">forslag, sveiping og diktering; teksten når terminalen ett ord om gangen · fra neste gang tastaturet åpnes</string>
     <string name="style_keyboard_button">tastaturknapp</string>
-    <string name="style_keyboard_button_hint">⌨ i hjørnet av terminaler og Linux-apper · uten den åpner du tastaturet ved å trykke på linjen med markøren</string>
+    <string name="style_keyboard_button_hint">⌨ i hjørnet av terminaler · uten den åpner du tastaturet ved å trykke på linjen med markøren</string>
     <string name="style_terminal_opens_in">åpnes i</string>
     <string name="style_terminal_built_in_hint">omaterminal: Omalaunchers egen terminal, med tastaturet på telefonen som i alle apper · for terminaler som åpnes fra nå av</string>
     <plurals name="style_terminal_size">

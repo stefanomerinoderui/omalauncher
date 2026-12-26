@@ -165,7 +165,6 @@ private fun handleMouse(
         }
         else -> Unit
     }
-    }
     val buttons =
         (if (event.buttons.isPrimaryPressed) 1 else 0) or
             (if (event.buttons.isSecondaryPressed) 2 else 0) or

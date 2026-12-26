@@ -123,7 +123,6 @@
     <string name="style_keyboard_suggestions">podpowiedzi klawiatury</string>
     <string name="style_keyboard_suggestions_hint">podpowiedzi, pisanie gestami i dyktowanie; tekst trafia do terminala po jednym słowie · od następnego otwarcia klawiatury</string>
     <string name="style_keyboard_button">przycisk klawiatury</string>
-    <string name="style_keyboard_button_hint">⌨ w rogu terminali i aplikacji Linuksa · bez niego dotknij wiersza z kursorem, aby otworzyć klawiaturę</string>
     <string name="style_keyboard_button_hint">⌨ w rogu terminali · bez niego dotknij wiersza z kursorem, aby otworzyć klawiaturę</string>
     <string name="style_terminal_opens_in">otwieraj w</string>
     <string name="style_terminal_built_in_hint">omaterminal: własny terminal Omalaunchera, z klawiaturą telefonu jak w każdej aplikacji · dla terminali otwieranych od teraz</string>

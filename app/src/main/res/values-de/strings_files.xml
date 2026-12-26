@@ -87,13 +87,6 @@
     <string name="editor_changed_message">Etwas anderes hat die Datei geändert, nachdem du sie geöffnet hast. Beim Überschreiben gehen diese Änderungen verloren, beim Neuladen deine.</string>
     <string name="editor_overwrite">überschreiben</string>
     <string name="editor_reload">neu laden</string>
-    <string name="prompt_speech_no_recognizer">keine spracherkennung auf diesem smartphone</string>
-    <string name="prompt_speech_refused">die spracherkennung des smartphones lässt andere apps nicht ran</string>
-    <string name="prompt_speech_failed">spracherkennung hat nicht geklappt (%1$d)</string>
-    <string name="prompt_speech_language">spracheingabe gibt\'s in dieser sprache nicht</string>
-    <string name="prompt_speech_not_downloaded">spracheingabe für diese sprache ist auf diesem telefon nicht geladen</string>
-    <string name="prompt_speech_mic_permission">mikrofon-berechtigung fehlt</string>
-    <string name="prompt_speech_network">spracherkennung braucht eine netzwerkverbindung</string>
     <string name="files_needs_x86">%1$s ist ein x86-programm: richte erst die x86-unterstützung in einstellungen › linux ein</string>
     <string name="files_starting">%1$s startet</string>
     <string name="files_pick_title">datei wählen</string>

@@ -46,6 +46,8 @@ interface WindowKeys {
         pressed: Boolean,
     )
 
+    fun repeat(code: Int)
+
     fun typeCodePoint(cp: Int)
 
     fun insertText(text: String)
@@ -247,7 +249,7 @@ class KeyboardBridge(
             key(code, false)
             key(code, true)
         } else if (code in down) {
-            wm.server.postInput { keyRepeat(code) }
+            windows?.repeat(code)
         }
     }
 

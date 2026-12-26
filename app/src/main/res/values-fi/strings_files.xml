@@ -86,4 +86,16 @@
     <string name="editor_changed_message">Jokin muu muutti tiedostoa sen jälkeen, kun avasit sen. Korvaaminen hävittää ne muutokset, uudelleenlataus omasi.</string>
     <string name="editor_overwrite">korvaa</string>
     <string name="editor_reload">lataa uudelleen</string>
+    <string name="files_needs_x86">%1$s on x86-ohjelma: ota x86-tuki ensin käyttöön kohdassa asetukset › linux</string>
+    <string name="files_starting">käynnistetään %1$s</string>
+    <string name="files_pick_title">valitse tiedosto</string>
+    <string name="files_pick_open">avaa</string>
+    <string name="files_pick_folder">valitse tämä kansio</string>
+    <string name="files_pick_save">tallenna tähän</string>
+    <string name="files_replace">korvataanko %1$s?</string>
+    <string name="files_replace_message">Tässä on jo samanniminen tiedosto. Sen sisältö katoaa.</string>
+    <string name="files_replace_confirm">korvaa</string>
+    <string name="files_install_proton_title">asennetaanko Proton?</string>
+    <string name="files_install_proton_body">%1$s on Windows-ohjelma. Ladataanko GE-Proton (noin 600 Mt) sen suorittamiseen?</string>
+    <string name="files_install_proton_action">asenna</string>
 </resources>

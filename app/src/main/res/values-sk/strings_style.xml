@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">návrhy klávesnice</string>
     <string name="style_keyboard_suggestions_hint">návrhy, písanie ťahom a diktovanie; text ide do terminálu po slovách · od ďalšieho otvorenia klávesnice</string>
     <string name="style_keyboard_button">tlačidlo klávesnice</string>
-    <string name="style_keyboard_button_hint">⌨ v rohu terminálov a linuxových aplikácií · bez neho otvoríte klávesnicu klepnutím na riadok s kurzorom</string>
+    <string name="style_keyboard_button_hint">⌨ v rohu terminálov · bez neho otvoríte klávesnicu klepnutím na riadok s kurzorom</string>
     <string name="style_terminal_opens_in">otvárať v</string>
     <string name="style_terminal_built_in_hint">omaterminal: vlastný terminál Omalaunchera, s klávesnicou telefónu ako v každej inej aplikácii · pre novootvorené terminály</string>
     <plurals name="style_terminal_size">

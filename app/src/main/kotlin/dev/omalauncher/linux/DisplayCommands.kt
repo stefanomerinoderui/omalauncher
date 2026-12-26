@@ -1,6 +1,5 @@
 package dev.omalauncher.linux
 
-import dev.omalauncher.linux.PhoneBridge.PhoneAnswer
 import dev.omalauncher.widgets.lang.Obj
 import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.lang.bool

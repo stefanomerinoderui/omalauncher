@@ -10,6 +10,8 @@ class WaylandKeys(
         pressed: Boolean,
     ) = wm.server.postInput { key(code, pressed) }
 
+    override fun repeat(code: Int) = wm.server.postInput { keyRepeat(code) }
+
     override fun typeCodePoint(cp: Int) = wm.server.postInput { typeCodePoint(cp) }
 
     override fun insertText(text: String) = wm.server.insertText(text)
