@@ -231,6 +231,7 @@ class Xwm(
         window.startsFullscreen = connection.property(id, atoms.netState)?.contains(atoms.netFullscreen) == true
         connection.send(xMapWindow(id))
         synchronized(server) {
+            window.overrideRedirect = false
             window.mapRequested = true
             attach(window)
         }
