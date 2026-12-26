@@ -875,6 +875,15 @@ class Runtime(
 
     fun iconNamed(name: String): ImageBitmap? = linuxApps.apps.firstOrNull { it.name == name }?.let { linuxApps.icon(it.id, mono = false) }
 
+    fun windowIcon(
+        window: XdgToplevel,
+        label: String,
+    ): ImageBitmap? {
+        agentOf(window.appId, label)?.let { return iconNamed(it.name) }
+        val app = appOf(window.appId.ifEmpty { window.title })
+        return app?.let { linuxApps.icon(it.id, mono = false) } ?: iconNamed(label)
+    }
+
     fun openSettings(
         page: SettingsPage = SettingsPage.Settings,
         homePage: Int? = null,
