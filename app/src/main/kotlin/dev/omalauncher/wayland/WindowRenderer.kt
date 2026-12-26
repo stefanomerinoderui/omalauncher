@@ -470,7 +470,7 @@ class WindowRenderer(
         for (sub in surface.stack.below) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
         val store = surface.store
         val destination = surface.destination
-        val crop = surface.bufferSource
+        val crop = if (store == null) surface.bufferSource else surface.bufferSource?.within(store.width, store.height)
         val w = (destination?.first?.toFloat() ?: surface.contentWidth) * scale
         val h = (destination?.second?.toFloat() ?: surface.contentHeight) * scale
         if (destination != null && !window.stretch) {
