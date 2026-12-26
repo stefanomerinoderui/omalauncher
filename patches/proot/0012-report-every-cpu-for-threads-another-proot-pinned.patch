@@ -1,0 +1,71 @@
+Report every CPU for threads another proot keeps on its own
+
+The pinning of 0002 is hidden from sched_getaffinity() only for threads
+the asked proot traces itself. Each program the launcher starts has its
+own proot, and they share /tmp and processes can reach each other: Wine's
+server, started ahead by one, reads the affinity of the programs another
+one starts, takes "one CPU" as their process affinity and hands it on to
+every child. GTA V then made no worker threads for some of its job queues
+and never finished loading the story.
+
+When the thread asked about isn't ours and the answer is a single CPU,
+look at its tracer: if another process traces it and is kept on that same
+CPU, it is a pinning proot, and every CPU is reported. A mask the thread
+chose itself stays as it is, unless it chose exactly its proot's CPU.
+
+--- a/src/GNUmakefile
++++ b/src/GNUmakefile
+@@ -56,6 +56,7 @@
+ 	tracee/reg.o		\
+ 	tracee/event.o		\
+ 	tracee/affinity.o	\
++	tracee/pinned_elsewhere.o	\
+ 	tracee/fastpath.o	\
+ 	syscall/evdev.o		\
+ 	syscall/evdev_hook.o	\
+--- a/src/tracee/affinity.c
++++ b/src/tracee/affinity.c
+@@ -42,6 +42,7 @@
+ #include <errno.h>     /* errno, */
+ 
+ #include "tracee/affinity.h"
++#include "tracee/pinned_elsewhere.h"
+ #include "tracee/tracee.h"
+ #include "tracee/reg.h"
+ #include "tracee/mem.h"
+@@ -325,6 +326,22 @@
+ 	foreach_tracee(check_tracee, &now);
+ }
+ 
++/* A thread of another proot, as Wine's server asks about one, has no
++ * Tracee here: whether it is pinned shows in its tracer's affinity.  */
++static void report_pinned_elsewhere(Tracee *tracee, pid_t pid, size_t size)
++{
++	word_t address = peek_reg(tracee, ORIGINAL, SYSARG_3);
++	cpu_set_t answer;
++
++	if (size > sizeof(answer))
++		size = sizeof(answer);
++	CPU_ZERO(&answer);
++	if (read_data(tracee, &answer, address, size) < 0)
++		return;
++	if (pinned_elsewhere(pid, &answer))
++		(void) write_data(tracee, address, &all_set, size);
++}
++
+ /* The guest sees and sets affinities as if nothing were pinned: a pinned
+  * thread reports every CPU (nproc, make -j, thread pools), and a thread
+  * whose affinity the guest set is left alone from then on.  */
+@@ -338,8 +355,11 @@
+ 
+ 	pid = (pid_t) peek_reg(tracee, ORIGINAL, SYSARG_1);
+ 	target = pid == 0 ? tracee : get_tracee(tracee, pid, false);
+-	if (target == NULL)
++	if (target == NULL) {
++		if (sysnum == PR_sched_getaffinity && result > 0)
++			report_pinned_elsewhere(tracee, pid, (size_t) result);
+ 		return;
++	}
+ 
+ 	if (sysnum == PR_sched_setaffinity) {
+ 		target->affinity.known = true;

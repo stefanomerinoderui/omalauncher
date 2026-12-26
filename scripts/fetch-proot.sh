@@ -57,6 +57,7 @@ fi
 
 cp "$ROOT"/patches/proot/evdev/evdev.h "$ROOT"/patches/proot/evdev/evdev.c \
   "$ROOT"/patches/proot/evdev/evdev_hook.h "$ROOT"/patches/proot/evdev/evdev_hook.c "$SRC/src/syscall/"
+cp "$ROOT"/patches/proot/affinity/pinned_elsewhere.h "$ROOT"/patches/proot/affinity/pinned_elsewhere.c "$SRC/src/tracee/"
 cp "$ROOT"/patches/proot/foreign/foreign_elf.h "$ROOT"/patches/proot/foreign/foreign_elf.c \
   "$ROOT"/patches/proot/foreign/foreign_runner.h "$ROOT"/patches/proot/foreign/foreign_runner.c "$SRC/src/syscall/"
 
