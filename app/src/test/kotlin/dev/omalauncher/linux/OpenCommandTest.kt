@@ -17,14 +17,14 @@ class OpenCommandTest {
         for (query in listOf("rocket-league", "ROCKET league", "rocket-league.desktop", "/usr/share/applications/rocket-league.desktop")) {
             opened.clear()
             val answer = run(query)
-            assertTrue(query, answer is PhoneBridge.Answer.Ok)
+            assertTrue(query, answer is PhoneAnswer.Ok)
             assertEquals(query, listOf(game), opened)
         }
     }
 
     @Test fun anUnknownAppOpensNothing() {
-        assertTrue(run("steam") is PhoneBridge.Answer.Error)
-        assertTrue(run() is PhoneBridge.Answer.Usage)
+        assertTrue(run("steam") is PhoneAnswer.Error)
+        assertTrue(run() is PhoneAnswer.Usage)
         assertEquals(emptyList<LinuxApp>(), opened)
     }
 }

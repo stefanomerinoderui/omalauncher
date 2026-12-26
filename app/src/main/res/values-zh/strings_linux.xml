@@ -231,9 +231,9 @@
     <string name="linux_app_uninstall_failed">无法卸载 %1$s</string>
     <string name="licenses_use_digital_eye">动态壁纸，作者 daniil43ru</string>
     <string name="licenses_use_jetbrains_mono">digital eye 壁纸中的数字</string>
-    <string name="packages_missing">缺少 (%1$d)</string>
-    <string name="packages_missing_about">来自你的导入，或你的小部件需要。</string>
-    <string name="packages_missing_forget">忽略此列表</string>
+    <string name="packages_missing">缺少（%1$d）</string>
+    <string name="packages_missing_about">来自你导入的文件，或是你的小组件需要的。</string>
+    <string name="packages_missing_forget">清除列表</string>
     <string name="linux_fex_title">x86_64 应用 (FEX)</string>
     <string name="linux_fex_offer">实验性 · 在手机上编译 FEX 以运行 x86_64 的 Linux 和 Windows 程序；约需一小时和数 GB 空间</string>
     <string name="linux_fex_on">已安装 · x86_64 程序可直接按名称运行；用 fexpacman 安装其软件包</string>

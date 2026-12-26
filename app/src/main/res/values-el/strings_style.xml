@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">προτάσεις πληκτρολογίου</string>
     <string name="style_keyboard_suggestions_hint">προτάσεις, πληκτρολόγηση με ολίσθηση και υπαγόρευση. το κείμενο φτάνει στο τερματικό λέξη προς λέξη · από την επόμενη φορά που ανοίγει το πληκτρολόγιο</string>
     <string name="style_keyboard_button">κουμπί πληκτρολογίου</string>
-    <string name="style_keyboard_button_hint">το ⌨ στη γωνία των τερματικών και των εφαρμογών Linux · χωρίς αυτό, πάτα τη γραμμή του δρομέα για να ανοίξει το πληκτρολόγιο</string>
+    <string name="style_keyboard_button_hint">το ⌨ στη γωνία των τερματικών · χωρίς αυτό, πάτα τη γραμμή του δρομέα για να ανοίξει το πληκτρολόγιο</string>
     <string name="style_terminal_opens_in">άνοιγμα σε</string>
     <string name="style_terminal_built_in_hint">omaterminal: το τερματικό του ίδιου του Omalauncher, με το πληκτρολόγιο του τηλεφώνου όπως σε κάθε εφαρμογή · για τερματικά που ανοίγεις από εδώ και πέρα</string>
     <plurals name="style_terminal_size">

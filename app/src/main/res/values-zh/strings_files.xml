@@ -85,13 +85,6 @@
     <string name="editor_changed_message">你打开这个文件后，它被其他程序改过。覆盖会丢失那些更改，重新加载则会放弃你的更改。</string>
     <string name="editor_overwrite">覆盖</string>
     <string name="editor_reload">重新加载</string>
-    <string name="prompt_speech_no_recognizer">这台手机上没有语音识别器</string>
-    <string name="prompt_speech_refused">手机的语音识别器不允许其他应用使用</string>
-    <string name="prompt_speech_failed">语音识别失败（%1$d）</string>
-    <string name="prompt_speech_language">这种语言无法使用语音输入</string>
-    <string name="prompt_speech_not_downloaded">这部手机还没有下载这种语言的语音输入</string>
-    <string name="prompt_speech_mic_permission">需要麦克风权限</string>
-    <string name="prompt_speech_network">语音识别需要网络连接</string>
     <string name="files_needs_x86">%1$s 是 x86 程序：请先在设置 › linux 中设置 x86 支持</string>
     <string name="files_starting">正在启动 %1$s</string>
     <string name="files_pick_title">选择文件</string>

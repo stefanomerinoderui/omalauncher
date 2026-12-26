@@ -1,6 +1,5 @@
 package dev.omalauncher.linux
 
-import dev.omalauncher.linux.PhoneBridge.Answer
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -35,7 +34,7 @@ class InstallCommandTest {
 
     private fun Sources.run(vararg args: String) = runBlocking { InstallCommand(this@run).run(args.toList()) }
 
-    private fun Answer.field(name: String): String = JSONObject(text.removePrefix("ok\n")).getString(name)
+    private fun PhoneAnswer.field(name: String): String = JSONObject(text.removePrefix("ok\n")).getString(name)
 
     private fun assertComesFrom(
         from: String,
@@ -77,8 +76,8 @@ class InstallCommandTest {
 
     @Test
     fun onlyAPackageNameIsTaken() {
-        assertTrue(Sources().run() is Answer.Usage)
-        assertTrue(Sources().run("-Rns") is Answer.Usage)
-        assertTrue(Sources().run("a b") is Answer.Usage)
+        assertTrue(Sources().run() is PhoneAnswer.Usage)
+        assertTrue(Sources().run("-Rns") is PhoneAnswer.Usage)
+        assertTrue(Sources().run("a b") is PhoneAnswer.Usage)
     }
 }

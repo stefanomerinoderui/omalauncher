@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">tangentbordsförslag</string>
     <string name="style_keyboard_suggestions_hint">förslag, svepskrivning och diktering; texten når terminalen ett ord i taget · från nästa gång tangentbordet öppnas</string>
     <string name="style_keyboard_button">tangentbordsknapp</string>
-    <string name="style_keyboard_button_hint">⌨ i hörnet av terminaler och Linux-appar · utan den trycker du på markörens rad för att öppna tangentbordet</string>
+    <string name="style_keyboard_button_hint">⌨ i hörnet av terminaler · utan den trycker du på markörens rad för att öppna tangentbordet</string>
     <string name="style_terminal_opens_in">öppnas i</string>
     <string name="style_terminal_built_in_hint">omaterminal: Omalaunchers egen terminal, med telefonens tangentbord som i vilken app som helst · för terminaler som öppnas från och med nu</string>
     <plurals name="style_terminal_size">

@@ -217,7 +217,7 @@
     <string name="licenses_use_jetbrains_mono">ตัวเลขในวอลเปเปอร์ digital eye</string>
     <string name="packages_missing">ขาด (%1$d)</string>
     <string name="packages_missing_about">มาจากการนำเข้า หรือจำเป็นสำหรับวิดเจ็ตของคุณ</string>
-    <string name="packages_missing_forget">ลืมรายการ</string>
+    <string name="packages_missing_forget">ล้างรายการนี้</string>
     <string name="linux_fex_title">แอป x86_64 (FEX)</string>
     <string name="linux_fex_offer">ทดลอง · สร้าง FEX บนโทรศัพท์เพื่อรันโปรแกรม x86_64 ของ Linux และ Windows ใช้เวลาประมาณหนึ่งชั่วโมงและหลาย GB</string>
     <string name="linux_fex_on">ติดตั้งแล้ว · รันโปรแกรม x86_64 ได้ด้วยชื่อ ติดตั้งแพ็กเกจด้วย fexpacman</string>

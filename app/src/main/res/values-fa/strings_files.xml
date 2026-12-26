@@ -115,13 +115,6 @@
     <string name="editor_changed_message">پس از باز کردن این فایل، برنامه دیگری آن را تغییر داده است. با بازنویسی، آن تغییرها از بین می‌روند و با بار کردن دوباره، تغییرهای شما.</string>
     <string name="editor_overwrite">بازنویسی</string>
     <string name="editor_reload">بار کردن دوباره</string>
-    <string name="prompt_speech_no_recognizer">این تلفن تشخیص گفتار ندارد</string>
-    <string name="prompt_speech_refused">تشخیص گفتار تلفن به برنامه‌های دیگر اجازه استفاده نمی‌دهد</string>
-    <string name="prompt_speech_failed">تشخیص گفتار ناموفق بود (%1$d)</string>
-    <string name="prompt_speech_language">گفتار در این زبان در دسترس نیست</string>
-    <string name="prompt_speech_not_downloaded">گفتار این زبان روی این تلفن بارگیری نشده</string>
-    <string name="prompt_speech_mic_permission">مجوز میکروفون لازم است</string>
-    <string name="prompt_speech_network">تشخیص گفتار به اتصال شبکه نیاز دارد</string>
     <string name="files_needs_x86">%1$s برنامه‌ای x86 است: اول پشتیبانی x86 را در تنظیمات › linux راه بینداز</string>
     <string name="files_starting">در حال اجرای %1$s</string>
     <string name="files_pick_title">یک پرونده انتخاب کن</string>

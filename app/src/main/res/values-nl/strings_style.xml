@@ -96,7 +96,7 @@
     <string name="style_keyboard_suggestions">toetsenbordsuggesties</string>
     <string name="style_keyboard_suggestions_hint">suggesties, glijdend typen en dicteren; tekst komt woord voor woord in de terminal · vanaf de volgende keer dat het toetsenbord opent</string>
     <string name="style_keyboard_button">toetsenbordknop</string>
-    <string name="style_keyboard_button_hint">de ⌨ in de hoek van terminals en Linux-apps · staat hij uit, tik dan op de regel van de cursor om het toetsenbord te openen</string>
+    <string name="style_keyboard_button_hint">de ⌨ in de hoek van terminals · staat hij uit, tik dan op de regel van de cursor om het toetsenbord te openen</string>
     <string name="style_terminal_opens_in">opent in</string>
     <string name="style_terminal_built_in_hint">omaterminal: de eigen terminal van Omalauncher, met het toetsenbord van de telefoon zoals in elke app · voor terminals die je vanaf nu opent</string>
     <plurals name="style_terminal_size">
