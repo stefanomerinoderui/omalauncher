@@ -118,7 +118,7 @@ class LinuxWindowActivity : LauncherActivity() {
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
             LaunchedEffect(window) { snapshotFlow { game || runtime.programKeepsScreenOn || runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
             val label = runtime.displayName(window.appId, window.title)
-            val appIcon = runtime.iconNamed(runtime.agentOf(window.appId, label)?.name ?: label)
+            val appIcon = runtime.windowIcon(window, label)
             LaunchedEffect(label, appIcon, Palette.accent) { describeTask(label, appIcon?.asAndroidBitmap()) }
         }
     }
