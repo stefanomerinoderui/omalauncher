@@ -46,6 +46,7 @@ internal data class GpuDriver(
         "LIBGL_DRIVERS_PATH=/usr/local/omalauncher-mesa/lib/dri",
         "__EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
     ),
+    val driverEnv: List<String> = emptyList(),
     val retryEnv: List<String> = emptyList(),
 ) {
     val env: List<String> =
@@ -57,7 +58,7 @@ internal data class GpuDriver(
             "MESA_SHADER_CACHE_MAX_SIZE=2G",
             "OMALAUNCHER_VK_WSI=1",
             "XDG_DATA_DIRS=/usr/local/share:/usr/share:${GpuDrivers.WSI_LAYER_DATA}",
-        ) + openGlEnv
+        ) + openGlEnv + driverEnv
 
     val librarySha256: String
         get() = when (val payload = payload) {
@@ -135,6 +136,8 @@ internal object GpuDrivers {
      */
     const val MESA_ZINK_STAMP = "/usr/local/omalauncher-mesa/bundle.sha256"
 
+    private const val BASE_MEM_COHERENT_SYSTEM = "0x400"
+
     private val mali = GpuDriver(
         kind = GpuKind.MALI,
         probeId = "DRIVER_ID_MESA_PANVK",
@@ -148,6 +151,7 @@ internal object GpuDrivers {
         driverPath = "/usr/local/lib64/libvulkan_panfrost.so",
         icdPath = "/usr/local/share/vulkan/icd.d/panfrost_icd.aarch64.json",
         apiVersion = "1.4.363",
+        driverEnv = listOf("PANVK_KBASE_IMPORT_CLEAR=$BASE_MEM_COHERENT_SYSTEM"),
         retryEnv = listOf("PANVK_KBASE_TILER_IR=0"),
     )
 
