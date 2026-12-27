@@ -823,7 +823,16 @@ class Runtime(
     private fun launchEnv(app: LinuxApp): List<String> =
         (if (linuxApps.displayOf(app).game) GAME_ENV else emptyList()) +
             fexOptionsEnv(linuxApps.displayOf(app), app, fex.installed) +
-            (if (linuxApps.statsOf(app)) statsEnv(proot.rootfs) else emptyList())
+            hudEnv(app)
+
+    private fun hudEnv(app: LinuxApp): List<String> {
+        val display = linuxApps.displayOf(app)
+        val shown = linuxApps.statsOf(app)
+        val env = if (shown) statsEnv(proot.rootfs) else emptyList()
+        val chosen = shown || display.stats != null || display.hudTextSize != null
+        if (!chosen || !linuxApps.hud.installed) return env
+        return env + linuxApps.hud.start(app.id, display.stats != false, display.hudTextSize)
+    }
 
     val appImages = AppImages(proot.filesDir, proot.home)
 

@@ -360,5 +360,10 @@
     <string name="linux_window_fast_x87_note">faster, can cause drawing errors</string>
     <string name="linux_window_fast_memory">fast memory order</string>
     <string name="linux_window_fast_memory_note">faster, can break multithreaded apps</string>
+    <string name="linux_window_stats_show">show</string>
+    <string name="linux_window_stats_restart_note">a program started without it needs a restart</string>
+    <string name="linux_window_stats_text_size">text size %1$d</string>
+    <string name="linux_window_stats_bigger">bigger text</string>
+    <string name="linux_window_stats_smaller">smaller text</string>
     <string name="linux_error_not_verified">can\'t confirm that the download comes from Arch Linux ARM, so it wasn\'t unpacked</string>
 </resources>

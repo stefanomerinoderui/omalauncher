@@ -309,5 +309,10 @@
     <string name="linux_window_fast_x87_note">швидше, можливі помилки графіки</string>
     <string name="linux_window_fast_memory">швидкий порядок пам\'яті</string>
     <string name="linux_window_fast_memory_note">швидше, може зламати багатопотокові програми</string>
+    <string name="linux_window_stats_show">показувати</string>
+    <string name="linux_window_stats_restart_note">програму, запущену без них, треба перезапустити</string>
+    <string name="linux_window_stats_text_size">розмір тексту %1$d</string>
+    <string name="linux_window_stats_bigger">більший текст</string>
+    <string name="linux_window_stats_smaller">менший текст</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

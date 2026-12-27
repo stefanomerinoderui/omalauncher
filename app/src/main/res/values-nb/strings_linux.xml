@@ -283,5 +283,10 @@
     <string name="linux_window_fast_x87_note">raskere, kan gi tegnefeil</string>
     <string name="linux_window_fast_memory">rask minnerekkefølge</string>
     <string name="linux_window_fast_memory_note">raskere, kan ødelegge flertrådede apper</string>
+    <string name="linux_window_stats_show">vis</string>
+    <string name="linux_window_stats_restart_note">et program startet uten den må startes på nytt</string>
+    <string name="linux_window_stats_text_size">tekststørrelse %1$d</string>
+    <string name="linux_window_stats_bigger">større tekst</string>
+    <string name="linux_window_stats_smaller">mindre tekst</string>
     <string name="linux_error_not_verified">kan ikke bekrefte at nedlastingen kommer fra Arch Linux ARM, så den ble ikke pakket ut</string>
 </resources>

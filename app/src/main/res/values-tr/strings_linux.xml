@@ -299,5 +299,10 @@
     <string name="linux_window_fast_x87_note">daha hızlı, çizim hatalarına yol açabilir</string>
     <string name="linux_window_fast_memory">hızlı bellek sırası</string>
     <string name="linux_window_fast_memory_note">daha hızlı, çok iş parçacıklı uygulamaları bozabilir</string>
+    <string name="linux_window_stats_show">göster</string>
+    <string name="linux_window_stats_restart_note">onsuz başlatılan programın yeniden başlatılması gerekir</string>
+    <string name="linux_window_stats_text_size">metin boyutu %1$d</string>
+    <string name="linux_window_stats_bigger">daha büyük metin</string>
+    <string name="linux_window_stats_smaller">daha küçük metin</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

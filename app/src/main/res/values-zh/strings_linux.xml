@@ -277,6 +277,11 @@
     <string name="linux_window_fast_x87_note">更快，可能导致画面错误</string>
     <string name="linux_window_fast_memory">快速内存顺序</string>
     <string name="linux_window_fast_memory_note">更快，可能导致多线程程序出错</string>
+    <string name="linux_window_stats_show">显示</string>
+    <string name="linux_window_stats_restart_note">未开启时启动的程序需要重新启动</string>
+    <string name="linux_window_stats_text_size">文字大小 %1$d</string>
+    <string name="linux_window_stats_bigger">放大文字</string>
+    <string name="linux_window_stats_smaller">缩小文字</string>
 
     <string name="settings_system_updating">正在更新系统：%1$s…</string>
     <string name="settings_system_update_failed">系统更新没有完成</string>

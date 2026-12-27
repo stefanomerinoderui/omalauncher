@@ -294,5 +294,10 @@
     <string name="linux_window_fast_x87_note">高速化・描画崩れの恐れあり</string>
     <string name="linux_window_fast_memory">高速メモリ順序</string>
     <string name="linux_window_fast_memory_note">高速化・マルチスレッドで不具合の恐れ</string>
+    <string name="linux_window_stats_show">表示する</string>
+    <string name="linux_window_stats_restart_note">表示なしで起動したプログラムは再起動が必要です</string>
+    <string name="linux_window_stats_text_size">文字サイズ %1$d</string>
+    <string name="linux_window_stats_bigger">文字を大きく</string>
+    <string name="linux_window_stats_smaller">文字を小さく</string>
     <string name="linux_error_not_verified">ダウンロードしたファイルが Arch Linux ARM のものと確認できないため、展開しませんでした</string>
 </resources>

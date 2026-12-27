@@ -305,5 +305,10 @@
     <string name="linux_window_fast_x87_note">más rápido, puede causar errores de dibujo</string>
     <string name="linux_window_fast_memory">orden de memoria rápido</string>
     <string name="linux_window_fast_memory_note">más rápido, puede fallar con varios hilos</string>
+    <string name="linux_window_stats_show">mostrar</string>
+    <string name="linux_window_stats_restart_note">un programa abierto sin él necesita reiniciarse</string>
+    <string name="linux_window_stats_text_size">tamaño del texto %1$d</string>
+    <string name="linux_window_stats_bigger">texto más grande</string>
+    <string name="linux_window_stats_smaller">texto más pequeño</string>
     <string name="linux_error_not_verified">no se puede confirmar que la descarga venga de Arch Linux ARM, así que no se descomprimió</string>
 </resources>

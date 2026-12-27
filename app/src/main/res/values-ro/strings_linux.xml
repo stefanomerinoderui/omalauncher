@@ -289,5 +289,10 @@
     <string name="linux_window_fast_x87_note">mai rapid, poate cauza erori de afișare</string>
     <string name="linux_window_fast_memory">ordine rapidă a memoriei</string>
     <string name="linux_window_fast_memory_note">mai rapid, poate strica aplicațiile cu mai multe fire</string>
+    <string name="linux_window_stats_show">afișează</string>
+    <string name="linux_window_stats_restart_note">un program pornit fără el trebuie repornit</string>
+    <string name="linux_window_stats_text_size">dimensiunea textului %1$d</string>
+    <string name="linux_window_stats_bigger">text mai mare</string>
+    <string name="linux_window_stats_smaller">text mai mic</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

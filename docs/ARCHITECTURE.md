@@ -587,7 +587,9 @@ they cover, in `owl/src/test` or `app/src/test`.
   or its switch says so, and feeds the same `GamepadBridge` as real controllers, so programs see one pad.
   It hides once a real controller is used, until the screen is touched.
 - **Numbers over a game** (`omalauncher display <app> stats`, `X-Omalauncher-Stats=true`): `linux/GameStats.kt` turns on
-  DXVK's display and, where it is installed, MangoHud. `linux/PhoneHeat.kt` writes Android's throttling level (0 to 6)
+  DXVK's display and, where it is installed, MangoHud. The window's edge panel has a submenu for it (show, text size).
+  MangoHud gets one settings file per program in `~/.config/omalauncher/mangohud`, a copy of `MangoHud.conf` with
+  those two choices, and rereads it while the program runs; 0.8.4 showed every row twice after a rewrite in place, so the file is renamed over. It has to be loaded at launch to be shown later. `linux/PhoneHeat.kt` writes Android's throttling level (0 to 6)
   and the battery's temperature to `$XDG_RUNTIME_DIR/omalauncher-heat` for it.
 - **FEX's code cache and per-app FEX options**: the switches in a window's edge panel (or
   `omalauncher display <app> fexcache|fastx87|fastmemory`) go with `AppDisplay` and set

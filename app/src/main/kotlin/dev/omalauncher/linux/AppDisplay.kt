@@ -16,6 +16,7 @@ data class AppDisplay(
     val stats: Boolean? = null,
     val fastX87: Boolean? = null,
     val fastMemory: Boolean? = null,
+    val hudTextSize: Int? = null,
 ) {
     fun with(setting: String): AppDisplay? =
         when (setting) {
@@ -93,14 +94,14 @@ class AppDisplayStore(
 ) {
     fun read(): Map<String, AppDisplay> =
         Versioned.readFile(file, VERSION)?.mapEntries { _, o ->
-            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"), o.switch("stats"), o.switch("fastX87"), o.switch("fastMemory"))
+            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"), o.switch("stats"), o.switch("fastX87"), o.switch("fastMemory"), if (o.has("hudTextSize")) o.optInt("hudTextSize") else null)
         } ?: emptyMap()
 
     private fun JSONObject.switch(name: String): Boolean? = if (has(name)) optBoolean(name) else null
 
     fun write(all: Map<String, AppDisplay>) {
         val data = JSONObject()
-        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating).putOpt("stats", d.stats).putOpt("fastX87", d.fastX87).putOpt("fastMemory", d.fastMemory))
+        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating).putOpt("stats", d.stats).putOpt("fastX87", d.fastX87).putOpt("fastMemory", d.fastMemory).putOpt("hudTextSize", d.hudTextSize))
         Versioned.writeFile(file, VERSION, data)
     }
 
