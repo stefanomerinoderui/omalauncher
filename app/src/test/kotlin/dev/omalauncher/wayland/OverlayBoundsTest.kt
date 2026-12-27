@@ -34,7 +34,7 @@ class OverlayBoundsTest {
     }
 }
 
-private object NoopWindowHooks : WindowManagerHooks {
+internal object NoopWindowHooks : WindowManagerHooks {
     override fun toplevelCreated(toplevel: XdgToplevel) = Unit
 
     override fun toplevelMapped(toplevel: XdgToplevel) = Unit

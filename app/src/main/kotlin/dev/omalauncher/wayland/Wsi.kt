@@ -129,11 +129,22 @@ class WsiContent {
     }
 }
 
+internal fun advanceHidden(
+    server: WaylandServer,
+    surface: Surface,
+): Boolean {
+    if (server.toplevelOf(surface)?.renderer != null) return false
+    val content = surface.wsi ?: return false
+    content.advance()?.tellShown()
+    return content.waiting
+}
+
 class WsiServer(
     private val server: WaylandServer,
     private val socketPath: String,
 ) {
     private val hidden by lazy { Handler(HandlerThread("wsi-hidden").apply { start() }.looper) }
+    private val presenting = HashMap<Surface, Int>()
 
     fun start() {
         val listener = Native.wsiListen(socketPath)
@@ -168,12 +179,16 @@ class WsiServer(
         if (x11) synchronized(server) { if (!surface.destroyed) surface.attachExternalWsi() }
         Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(words[WORD_A])}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}")
         val swapchain = WsiSwapchain(ptr, width, height, mailbox = mailbox)
+        synchronized(server) { presenting.merge(surface, 1, Int::plus) }
         try {
             while (Native.wsiReceive(fd, words, modifiers)) {
                 if (words[WORD_OP] == PRESENT) present(surface, WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words)))
             }
         } finally {
-            if (x11) synchronized(server) { surface.detachExternalWsi() }
+            synchronized(server) {
+                presenting.computeIfPresent(surface) { _, swapchains -> (swapchains - 1).takeIf { it > 0 } }
+                if (x11) surface.detachExternalWsi()
+            }
             swapchain.unref()
         }
     }
@@ -214,7 +229,14 @@ class WsiServer(
         if (renderer != null) {
             renderer.requestFrame()
         } else {
-            hidden.postDelayed({ synchronized(server) { surface.wsi?.advance()?.tellShown() } }, HIDDEN_FRAME_MS)
+            advanceWhileHidden(surface)
         }
+    }
+
+    fun rendererLeft(window: XdgToplevel) =
+        synchronized(server) { presenting.keys.filter { server.toplevelOf(it) === window } }.forEach(::advanceWhileHidden)
+
+    private fun advanceWhileHidden(surface: Surface) {
+        hidden.postDelayed({ if (synchronized(server) { advanceHidden(server, surface) }) advanceWhileHidden(surface) }, HIDDEN_FRAME_MS)
     }
 }
