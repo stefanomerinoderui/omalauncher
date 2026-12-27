@@ -1,7 +1,10 @@
+#define VK_USE_PLATFORM_ANDROID_KHR
+#define VK_NO_PROTOTYPES
 #include <jni.h>
 #include <android/hardware_buffer.h>
 #include <android/surface_control.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -18,6 +21,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <vulkan/vulkan.h>
 
 #define TAG "wlbridge"
 #define MAX_FDS 28
@@ -254,7 +258,9 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
 
 #define WSI_MAGIC 0x49535741u
 #define WSI_IMAGES 4
-enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4 };
+#define WSI_MAX_MODIFIERS 16
+#define WSI_MAX_PLANES 4
+enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4, WSI_CREATE_V2 = 5 };
 #define WSI_TELLS_SHOWN 1u
 
 typedef struct {
@@ -262,9 +268,23 @@ typedef struct {
 } WsiMessage;
 
 typedef struct {
+    uint32_t magic, op, target_id, width, height, count, flags, vk_format, modifier_count, reserved;
+    uint64_t modifiers[WSI_MAX_MODIFIERS];
+} WsiCreateReq;
+
+typedef struct {
+    uint32_t magic, op, count, flags, plane_count, linear;
+    uint64_t modifier;
+    uint32_t offsets[WSI_MAX_PLANES];
+    uint32_t pitches[WSI_MAX_PLANES];
+} WsiCreateResp;
+
+typedef struct {
     atomic_int refs;
     int socket;
     int count, width, height;
+    int linear;
+    uint64_t modifier;
     AHardwareBuffer *buffers[WSI_IMAGES];
 } Swapchain;
 
@@ -275,8 +295,8 @@ static void swapchain_unref(Swapchain *s) {
     free(s);
 }
 
-static void wsi_send(int fd, WsiMessage m, const int *fds, int count) {
-    struct iovec part = {&m, sizeof m};
+static void wsi_send_bytes(int fd, const void *bytes, size_t size, const int *fds, int count) {
+    struct iovec part = {(void *) bytes, size};
     char control[CMSG_SPACE(sizeof(int) * WSI_IMAGES)] = {0};
     struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1};
     if (count > 0) {
@@ -291,6 +311,10 @@ static void wsi_send(int fd, WsiMessage m, const int *fds, int count) {
     if (sendmsg(fd, &header, MSG_NOSIGNAL | MSG_DONTWAIT) < 0) __android_log_print(ANDROID_LOG_WARN, TAG, "wsi send: %s", strerror(errno));
 }
 
+static void wsi_send(int fd, WsiMessage m, const int *fds, int count) {
+    wsi_send_bytes(fd, &m, sizeof m, fds, count);
+}
+
 static void swapchain_release(Swapchain *s, int index, int fence) {
     wsi_send(s->socket, (WsiMessage) {WSI_MAGIC, WSI_RELEASE, (uint32_t) index}, &fence, fence >= 0);
     if (fence >= 0) close(fence);
@@ -300,6 +324,7 @@ static int buffer_dmabuf(AHardwareBuffer *buffer, size_t size) {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) return -1;
     int result = -1;
+    off_t best = 0;
     if (AHardwareBuffer_sendHandleToUnixSocket(buffer, pair[0]) == 0) {
         char data[4096];
         char control[CMSG_SPACE(sizeof(int) * 32)];
@@ -312,8 +337,14 @@ static int buffer_dmabuf(AHardwareBuffer *buffer, size_t size) {
                 for (int i = 0; i < count; i++) {
                     int fd;
                     memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
-                    if (result < 0 && lseek(fd, 0, SEEK_END) >= (off_t) size) result = fd;
-                    else close(fd);
+                    off_t end = lseek(fd, 0, SEEK_END);
+                    if (end >= (off_t) size && (result < 0 || end > best)) {
+                        if (result >= 0) close(result);
+                        result = fd;
+                        best = end;
+                    } else {
+                        close(fd);
+                    }
                 }
             }
         }
@@ -321,6 +352,251 @@ static int buffer_dmabuf(AHardwareBuffer *buffer, size_t size) {
     close(pair[0]);
     close(pair[1]);
     return result;
+}
+
+typedef struct {
+    int tried, ok;
+    void *lib;
+    VkInstance instance;
+    VkPhysicalDevice physical;
+    VkDevice device;
+    PFN_vkGetPhysicalDeviceFormatProperties2 GetPhysicalDeviceFormatProperties2;
+    PFN_vkGetAndroidHardwareBufferPropertiesANDROID GetAndroidHardwareBufferPropertiesANDROID;
+    PFN_vkCreateImage CreateImage;
+    PFN_vkDestroyImage DestroyImage;
+    PFN_vkAllocateMemory AllocateMemory;
+    PFN_vkFreeMemory FreeMemory;
+    PFN_vkBindImageMemory BindImageMemory;
+    PFN_vkGetImageDrmFormatModifierPropertiesEXT GetImageDrmFormatModifierPropertiesEXT;
+    PFN_vkGetImageSubresourceLayout GetImageSubresourceLayout;
+} HostVk;
+
+static HostVk host_vk;
+static pthread_mutex_t host_vk_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int has_ext(const VkExtensionProperties *exts, uint32_t count, const char *name) {
+    for (uint32_t i = 0; i < count; i++) {
+        if (strcmp(exts[i].extensionName, name) == 0) return 1;
+    }
+    return 0;
+}
+
+static int host_vk_ready(void) {
+    if (host_vk.tried) return host_vk.ok;
+    host_vk.tried = 1;
+    host_vk.lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    if (!host_vk.lib) return 0;
+    PFN_vkGetInstanceProcAddr gipa = (PFN_vkGetInstanceProcAddr) dlsym(host_vk.lib, "vkGetInstanceProcAddr");
+    if (!gipa) return 0;
+    PFN_vkCreateInstance create_instance = (PFN_vkCreateInstance) gipa(VK_NULL_HANDLE, "vkCreateInstance");
+    if (!create_instance) return 0;
+    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_1};
+    VkInstanceCreateInfo ici = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app};
+    if (create_instance(&ici, NULL, &host_vk.instance) != VK_SUCCESS) return 0;
+
+    PFN_vkEnumeratePhysicalDevices enum_devs = (PFN_vkEnumeratePhysicalDevices) gipa(host_vk.instance, "vkEnumeratePhysicalDevices");
+    PFN_vkEnumerateDeviceExtensionProperties enum_exts =
+        (PFN_vkEnumerateDeviceExtensionProperties) gipa(host_vk.instance, "vkEnumerateDeviceExtensionProperties");
+    PFN_vkCreateDevice create_dev = (PFN_vkCreateDevice) gipa(host_vk.instance, "vkCreateDevice");
+    PFN_vkGetDeviceProcAddr gdpa = (PFN_vkGetDeviceProcAddr) gipa(host_vk.instance, "vkGetDeviceProcAddr");
+    host_vk.GetPhysicalDeviceFormatProperties2 =
+        (PFN_vkGetPhysicalDeviceFormatProperties2) gipa(host_vk.instance, "vkGetPhysicalDeviceFormatProperties2");
+    if (!enum_devs || !enum_exts || !create_dev || !gdpa || !host_vk.GetPhysicalDeviceFormatProperties2) return 0;
+
+    VkPhysicalDevice devs[8];
+    uint32_t dev_count = 8;
+    if (enum_devs(host_vk.instance, &dev_count, devs) < 0 || dev_count == 0) return 0;
+    static const char *const req_exts[] = {
+        VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
+        VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
+        VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
+        VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME,
+        VK_KHR_DEDICATED_ALLOCATION_EXTENSION_NAME,
+        VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME,
+        VK_KHR_BIND_MEMORY_2_EXTENSION_NAME,
+        VK_KHR_SAMPLER_YCBCR_CONVERSION_EXTENSION_NAME,
+        VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME,
+    };
+    const uint32_t req_count = (uint32_t) (sizeof req_exts / sizeof req_exts[0]);
+
+    for (uint32_t d = 0; d < dev_count; d++) {
+        uint32_t ext_count = 0;
+        if (enum_exts(devs[d], NULL, &ext_count, NULL) != VK_SUCCESS || ext_count == 0) continue;
+        VkExtensionProperties *exts = calloc(ext_count, sizeof *exts);
+        if (!exts) continue;
+        int match = enum_exts(devs[d], NULL, &ext_count, exts) == VK_SUCCESS;
+        for (uint32_t r = 0; match && r < req_count; r++) match = has_ext(exts, ext_count, req_exts[r]);
+        free(exts);
+        if (!match) continue;
+        float prio = 1.0f;
+        VkDeviceQueueCreateInfo qci = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueCount = 1, .pQueuePriorities = &prio};
+        VkDeviceCreateInfo dci = {
+            .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+            .queueCreateInfoCount = 1,
+            .pQueueCreateInfos = &qci,
+            .enabledExtensionCount = req_count,
+            .ppEnabledExtensionNames = req_exts,
+        };
+        if (create_dev(devs[d], &dci, NULL, &host_vk.device) == VK_SUCCESS) {
+            host_vk.physical = devs[d];
+            break;
+        }
+    }
+    if (!host_vk.device) return 0;
+    host_vk.GetAndroidHardwareBufferPropertiesANDROID =
+        (PFN_vkGetAndroidHardwareBufferPropertiesANDROID) gdpa(host_vk.device, "vkGetAndroidHardwareBufferPropertiesANDROID");
+    host_vk.CreateImage = (PFN_vkCreateImage) gdpa(host_vk.device, "vkCreateImage");
+    host_vk.DestroyImage = (PFN_vkDestroyImage) gdpa(host_vk.device, "vkDestroyImage");
+    host_vk.AllocateMemory = (PFN_vkAllocateMemory) gdpa(host_vk.device, "vkAllocateMemory");
+    host_vk.FreeMemory = (PFN_vkFreeMemory) gdpa(host_vk.device, "vkFreeMemory");
+    host_vk.BindImageMemory = (PFN_vkBindImageMemory) gdpa(host_vk.device, "vkBindImageMemory");
+    host_vk.GetImageDrmFormatModifierPropertiesEXT =
+        (PFN_vkGetImageDrmFormatModifierPropertiesEXT) gdpa(host_vk.device, "vkGetImageDrmFormatModifierPropertiesEXT");
+    host_vk.GetImageSubresourceLayout = (PFN_vkGetImageSubresourceLayout) gdpa(host_vk.device, "vkGetImageSubresourceLayout");
+    host_vk.ok = host_vk.GetAndroidHardwareBufferPropertiesANDROID && host_vk.CreateImage && host_vk.DestroyImage &&
+                 host_vk.AllocateMemory && host_vk.FreeMemory && host_vk.BindImageMemory &&
+                 host_vk.GetImageDrmFormatModifierPropertiesEXT && host_vk.GetImageSubresourceLayout;
+    return host_vk.ok;
+}
+
+static int host_vk_inspect(AHardwareBuffer *ahb, uint32_t width, uint32_t height, VkFormat vk_format,
+                           const uint64_t *guest_mods, int guest_count, WsiCreateResp *resp, size_t *alloc_size) {
+    if (guest_count <= 0) return 0;
+    pthread_mutex_lock(&host_vk_lock);
+    if (!host_vk_ready()) {
+        pthread_mutex_unlock(&host_vk_lock);
+        return 0;
+    }
+    VkFormat format = vk_format ? vk_format : VK_FORMAT_R8G8B8A8_UNORM;
+    VkDrmFormatModifierPropertiesListEXT mod_list = {.sType = VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT};
+    VkFormatProperties2 fmt2 = {.sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2, .pNext = &mod_list};
+    host_vk.GetPhysicalDeviceFormatProperties2(host_vk.physical, format, &fmt2);
+    if (mod_list.drmFormatModifierCount == 0) {
+        pthread_mutex_unlock(&host_vk_lock);
+        return 0;
+    }
+    VkDrmFormatModifierPropertiesEXT *props = calloc(mod_list.drmFormatModifierCount, sizeof *props);
+    if (!props) {
+        pthread_mutex_unlock(&host_vk_lock);
+        return 0;
+    }
+    mod_list.pDrmFormatModifierProperties = props;
+    host_vk.GetPhysicalDeviceFormatProperties2(host_vk.physical, format, &fmt2);
+
+    uint64_t common[WSI_MAX_MODIFIERS];
+    uint32_t common_planes[WSI_MAX_MODIFIERS];
+    uint32_t common_count = 0;
+    const VkFormatFeatureFlags needed_features = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    for (int g = 0; g < guest_count && common_count < WSI_MAX_MODIFIERS; g++) {
+        if (guest_mods[g] == 0) continue;
+        for (uint32_t h = 0; h < mod_list.drmFormatModifierCount; h++) {
+            if (props[h].drmFormatModifier != guest_mods[g]) continue;
+            if (props[h].drmFormatModifierPlaneCount == 0 || props[h].drmFormatModifierPlaneCount > WSI_MAX_PLANES) break;
+            if ((props[h].drmFormatModifierTilingFeatures & needed_features) != needed_features) break;
+            common[common_count] = guest_mods[g];
+            common_planes[common_count] = props[h].drmFormatModifierPlaneCount;
+            common_count++;
+            break;
+        }
+    }
+    free(props);
+    if (common_count == 0) {
+        pthread_mutex_unlock(&host_vk_lock);
+        return 0;
+    }
+
+    VkAndroidHardwareBufferFormatPropertiesANDROID ahb_fmt = {
+        .sType = VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID,
+    };
+    VkAndroidHardwareBufferPropertiesANDROID ahb_props = {
+        .sType = VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID,
+        .pNext = &ahb_fmt,
+    };
+    if (host_vk.GetAndroidHardwareBufferPropertiesANDROID(host_vk.device, ahb, &ahb_props) != VK_SUCCESS || !ahb_props.memoryTypeBits) {
+        pthread_mutex_unlock(&host_vk_lock);
+        return 0;
+    }
+
+    VkImageDrmFormatModifierListCreateInfoEXT list_info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_LIST_CREATE_INFO_EXT,
+        .drmFormatModifierCount = common_count,
+        .pDrmFormatModifiers = common,
+    };
+    VkExternalMemoryImageCreateInfo ext_img = {
+        .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
+        .pNext = &list_info,
+        .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID,
+    };
+    VkImageCreateInfo ici = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .pNext = &ext_img,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = ahb_fmt.format != VK_FORMAT_UNDEFINED ? ahb_fmt.format : format,
+        .extent = {width, height, 1},
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+    VkImage image = VK_NULL_HANDLE;
+    if (host_vk.CreateImage(host_vk.device, &ici, NULL, &image) != VK_SUCCESS) {
+        ext_img.pNext = NULL;
+        ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+        if (host_vk.CreateImage(host_vk.device, &ici, NULL, &image) != VK_SUCCESS) {
+            pthread_mutex_unlock(&host_vk_lock);
+            return 0;
+        }
+    }
+
+    VkMemoryDedicatedAllocateInfo ded = {.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, .image = image};
+    VkImportAndroidHardwareBufferInfoANDROID imp = {
+        .sType = VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID,
+        .pNext = &ded,
+        .buffer = ahb,
+    };
+    VkMemoryAllocateInfo mai = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = &imp,
+        .allocationSize = ahb_props.allocationSize,
+        .memoryTypeIndex = (uint32_t) __builtin_ctz(ahb_props.memoryTypeBits),
+    };
+    VkDeviceMemory mem = VK_NULL_HANDLE;
+    int ok = host_vk.AllocateMemory(host_vk.device, &mai, NULL, &mem) == VK_SUCCESS &&
+             host_vk.BindImageMemory(host_vk.device, image, mem, 0) == VK_SUCCESS;
+    VkImageDrmFormatModifierPropertiesEXT chosen = {.sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_PROPERTIES_EXT};
+    if (ok) ok = host_vk.GetImageDrmFormatModifierPropertiesEXT(host_vk.device, image, &chosen) == VK_SUCCESS && chosen.drmFormatModifier != 0;
+
+    uint32_t planes = 0;
+    for (uint32_t c = 0; ok && c < common_count; c++) {
+        if (common[c] == chosen.drmFormatModifier) {
+            planes = common_planes[c];
+            break;
+        }
+    }
+    ok = ok && planes > 0;
+    for (uint32_t p = 0; ok && p < planes; p++) {
+        VkImageSubresource sub = {.aspectMask = VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT << p};
+        VkSubresourceLayout layout = {0};
+        host_vk.GetImageSubresourceLayout(host_vk.device, image, &sub, &layout);
+        if (layout.offset > UINT32_MAX || layout.rowPitch == 0 || layout.rowPitch > UINT32_MAX) {
+            ok = 0;
+            break;
+        }
+        resp->offsets[p] = (uint32_t) layout.offset;
+        resp->pitches[p] = (uint32_t) layout.rowPitch;
+    }
+    if (ok) {
+        resp->modifier = chosen.drmFormatModifier;
+        resp->plane_count = planes;
+        resp->linear = 0;
+        *alloc_size = (size_t) ahb_props.allocationSize;
+    }
+    host_vk.DestroyImage(host_vk.device, image, NULL);
+    if (mem) host_vk.FreeMemory(host_vk.device, mem, NULL);
+    pthread_mutex_unlock(&host_vk_lock);
+    return ok;
 }
 
 JNIEXPORT jint JNICALL FN(wsiListen)(JNIEnv *env, jclass cls, jstring jpath) {
@@ -346,9 +622,12 @@ JNIEXPORT jint JNICALL FN(peerPid)(JNIEnv *env, jclass cls, jint fd) {
     return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) == 0 ? peer.pid : -1;
 }
 
-JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jintArray jout) {
-    WsiMessage m;
-    struct iovec part = {&m, sizeof m};
+JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jintArray jout, jlongArray jmodifiers) {
+    union {
+        WsiMessage m;
+        WsiCreateReq req;
+    } pkt;
+    struct iovec part = {&pkt, sizeof pkt};
     char control[CMSG_SPACE(sizeof(int))];
     struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control};
     ssize_t n;
@@ -358,18 +637,88 @@ JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jint
     int fence = -1;
     struct cmsghdr *c = n > 0 ? CMSG_FIRSTHDR(&header) : NULL;
     if (c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) memcpy(&fence, CMSG_DATA(c), sizeof fence);
-    if (n != sizeof m || m.magic != WSI_MAGIC) {
-        if (fence >= 0) close(fence);
-        return JNI_FALSE;
+    if (n == sizeof pkt.m && pkt.m.magic == WSI_MAGIC) {
+        jint out[10];
+        memcpy(out, &pkt.m, sizeof pkt.m);
+        out[8] = fence;
+        out[9] = 0;
+        (*env)->SetIntArrayRegion(env, jout, 0, 10, out);
+        return JNI_TRUE;
     }
-    jint out[9];
-    memcpy(out, &m, sizeof m);
-    out[8] = fence;
-    (*env)->SetIntArrayRegion(env, jout, 0, 9, out);
-    return JNI_TRUE;
+    if (n == sizeof pkt.req && pkt.req.magic == WSI_MAGIC && pkt.req.op == WSI_CREATE_V2) {
+        int mc = min_i((int) pkt.req.modifier_count, WSI_MAX_MODIFIERS);
+        if (mc < 0) mc = 0;
+        jint out[10] = {
+            (jint) pkt.req.magic,
+            (jint) pkt.req.op,
+            (jint) pkt.req.target_id,
+            (jint) pkt.req.width,
+            (jint) pkt.req.height,
+            (jint) pkt.req.count,
+            (jint) pkt.req.flags,
+            (jint) pkt.req.vk_format,
+            fence,
+            mc,
+        };
+        (*env)->SetIntArrayRegion(env, jout, 0, 10, out);
+        if (mc > 0 && jmodifiers) (*env)->SetLongArrayRegion(env, jmodifiers, 0, mc, (const jlong *) pkt.req.modifiers);
+        return JNI_TRUE;
+    }
+    if (fence >= 0) close(fence);
+    return JNI_FALSE;
 }
 
-JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint width, jint height, jint count) {
+static int allocate_swapchain_buffers(Swapchain *s, const AHardwareBuffer_Desc *desc, int wanted, int fds[WSI_IMAGES],
+                                      int use_modifier, uint32_t vk_format, const uint64_t *mods, int mod_count,
+                                      WsiCreateResp *resp) {
+    s->count = 0;
+    size_t alloc_size = 0;
+    while (desc->width > 0 && desc->height > 0 && desc->width <= 16384 && desc->height <= 16384 && s->count < wanted) {
+        AHardwareBuffer *buffer = NULL;
+        if (AHardwareBuffer_allocate(desc, &buffer) != 0) break;
+        AHardwareBuffer_Desc made;
+        AHardwareBuffer_describe(buffer, &made);
+        if (use_modifier) {
+            WsiCreateResp cur = {0};
+            size_t cur_size = 0;
+            if (!host_vk_inspect(buffer, desc->width, desc->height, (VkFormat) vk_format, mods, mod_count, &cur, &cur_size) ||
+                (s->count > 0 && (cur.modifier != resp->modifier || cur.plane_count != resp->plane_count ||
+                                  memcmp(cur.offsets, resp->offsets, sizeof cur.offsets) != 0 ||
+                                  memcmp(cur.pitches, resp->pitches, sizeof cur.pitches) != 0))) {
+                AHardwareBuffer_release(buffer);
+                break;
+            }
+            if (s->count == 0) {
+                *resp = cur;
+                alloc_size = cur_size;
+            }
+        } else {
+            resp->plane_count = 1;
+            resp->linear = 1;
+            resp->modifier = 0;
+            resp->offsets[0] = 0;
+            resp->pitches[0] = made.stride * 4;
+            alloc_size = (size_t) made.stride * made.height * 4;
+        }
+        int dmabuf = buffer_dmabuf(buffer, alloc_size);
+        if (dmabuf < 0) {
+            AHardwareBuffer_release(buffer);
+            break;
+        }
+        fds[s->count] = dmabuf;
+        s->buffers[s->count++] = buffer;
+    }
+    if (wanted > 0 && s->count == wanted) return 1;
+    for (int i = 0; i < s->count; i++) {
+        close(fds[i]);
+        AHardwareBuffer_release(s->buffers[i]);
+    }
+    s->count = 0;
+    return 0;
+}
+
+JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint width, jint height, jint count, jboolean v2,
+                                      jint vk_format, jlongArray jmodifiers, jint mod_count) {
     Swapchain *s = calloc(1, sizeof *s);
     if (!s) return 0;
     atomic_init(&s->refs, 1);
@@ -377,35 +726,53 @@ JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint wid
     s->width = width;
     s->height = height;
     int fds[WSI_IMAGES];
-    uint32_t stride = 0;
     int wanted = min_i(count, WSI_IMAGES);
-    AHardwareBuffer_Desc desc = {
-        .width = (uint32_t) width,
-        .height = (uint32_t) height,
-        .layers = 1,
-        .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
-        .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
-                 AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
-    };
-    while (width > 0 && height > 0 && width <= 16384 && height <= 16384 && s->count < wanted) {
-        AHardwareBuffer *buffer = NULL;
-        if (AHardwareBuffer_allocate(&desc, &buffer) != 0) break;
-        AHardwareBuffer_Desc made;
-        AHardwareBuffer_describe(buffer, &made);
-        int dmabuf = buffer_dmabuf(buffer, (size_t) made.stride * made.height * 4);
-        if (dmabuf < 0) {
-            AHardwareBuffer_release(buffer);
-            break;
-        }
-        stride = made.stride * 4;
-        fds[s->count] = dmabuf;
-        s->buffers[s->count++] = buffer;
+    uint64_t mods[WSI_MAX_MODIFIERS] = {0};
+    int mc = v2 && jmodifiers ? min_i(max_i(mod_count, 0), WSI_MAX_MODIFIERS) : 0;
+    if (mc > 0) (*env)->GetLongArrayRegion(env, jmodifiers, 0, mc, (jlong *) mods);
+
+    WsiCreateResp resp = {0};
+    int ok = 0;
+    if (v2 && mc > 0) {
+        AHardwareBuffer_Desc compressed = {
+            .width = (uint32_t) width,
+            .height = (uint32_t) height,
+            .layers = 1,
+            .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+            .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                     AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
+        };
+        ok = allocate_swapchain_buffers(s, &compressed, wanted, fds, 1, (uint32_t) vk_format, mods, mc, &resp);
     }
-    int ok = wanted > 0 && s->count == wanted;
-    wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_CREATE, ok ? (uint32_t) s->count : 0, stride, WSI_TELLS_SHOWN}, fds, ok ? s->count : 0);
+    if (!ok) {
+        memset(&resp, 0, sizeof resp);
+        AHardwareBuffer_Desc linear = {
+            .width = (uint32_t) width,
+            .height = (uint32_t) height,
+            .layers = 1,
+            .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+            .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                     AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
+        };
+        ok = allocate_swapchain_buffers(s, &linear, wanted, fds, 0, (uint32_t) vk_format, NULL, 0, &resp);
+    }
+    s->linear = resp.linear;
+    s->modifier = resp.modifier;
+    if (v2) {
+        resp.magic = WSI_MAGIC;
+        resp.op = WSI_CREATE_V2;
+        resp.count = ok ? (uint32_t) s->count : 0;
+        resp.flags = WSI_TELLS_SHOWN;
+        wsi_send_bytes(fd, &resp, sizeof resp, fds, ok ? s->count : 0);
+    } else {
+        wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_CREATE, ok ? (uint32_t) s->count : 0, resp.pitches[0], WSI_TELLS_SHOWN}, fds,
+                 ok ? s->count : 0);
+    }
     for (int i = 0; i < s->count; i++) close(fds[i]);
-    if (ok) return (jlong) (intptr_t) s;
-    for (int i = 0; i < s->count; i++) AHardwareBuffer_release(s->buffers[i]);
+    if (ok) {
+        if (!s->linear) __android_log_print(ANDROID_LOG_INFO, TAG, "wsi modifier 0x%llx (%u planes)", (unsigned long long) s->modifier, resp.plane_count);
+        return (jlong) (intptr_t) s;
+    }
     free(s);
     return 0;
 }
@@ -422,6 +789,60 @@ JNIEXPORT void JNICALL FN(wsiFree)(JNIEnv *env, jclass cls, jlong swapchain) {
     swapchain_unref((Swapchain *) (intptr_t) swapchain);
 }
 
+#define OVERLAY_BUFFERS 3
+
+typedef struct {
+    atomic_int refs;
+    int width, height;
+    AHardwareBuffer *buffers[OVERLAY_BUFFERS];
+    ARect drawn[OVERLAY_BUFFERS];
+    int fences[OVERLAY_BUFFERS];
+    pthread_mutex_t lock;
+} OverlayPool;
+
+static void overlay_pool_unref(OverlayPool *p) {
+    if (!p || atomic_fetch_sub(&p->refs, 1) != 1) return;
+    for (int i = 0; i < OVERLAY_BUFFERS; i++) {
+        if (p->fences[i] >= 0) close(p->fences[i]);
+        if (p->buffers[i]) AHardwareBuffer_release(p->buffers[i]);
+    }
+    pthread_mutex_destroy(&p->lock);
+    free(p);
+}
+
+static OverlayPool *overlay_pool_create(int width, int height) {
+    if (width <= 0 || height <= 0 || width > 16384 || height > 16384) return NULL;
+    OverlayPool *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    atomic_init(&p->refs, 1);
+    pthread_mutex_init(&p->lock, NULL);
+    p->width = width;
+    p->height = height;
+    for (int i = 0; i < OVERLAY_BUFFERS; i++) p->fences[i] = -1;
+    AHardwareBuffer_Desc desc = {
+        .width = (uint32_t) width,
+        .height = (uint32_t) height,
+        .layers = 1,
+        .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+        .usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                 AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
+    };
+    for (int i = 0; i < OVERLAY_BUFFERS; i++) {
+        if (AHardwareBuffer_allocate(&desc, &p->buffers[i]) != 0) {
+            overlay_pool_unref(p);
+            return NULL;
+        }
+        AHardwareBuffer_Desc made;
+        AHardwareBuffer_describe(p->buffers[i], &made);
+        void *bits = NULL;
+        if (AHardwareBuffer_lock(p->buffers[i], AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &bits) == 0) {
+            memset(bits, 0, (size_t) made.stride * made.height * 4);
+            AHardwareBuffer_unlock(p->buffers[i], NULL);
+        }
+    }
+    return p;
+}
+
 // Locking less than the whole window makes Android copy the rest of the frame over from the buffer on screen, a
 // full-window memmove that cost more than all our drawing. The caller keeps, per buffer, what that buffer has missed
 // since it was last drawn, and repaints just that.
@@ -434,6 +855,14 @@ typedef struct {
     ASurfaceControl *plane;
     Swapchain *shown;
     int shown_index;
+    ASurfaceControl *overlay;
+    OverlayPool *overlay_pool;
+    int overlay_slot;
+    int overlay_shown;
+    int overlay_locked;
+    uint32_t *overlay_bits;
+    int overlay_stride;
+    ARect overlay_dirty;
 } Window;
 
 typedef struct {
@@ -442,10 +871,27 @@ typedef struct {
     int index;
 } Replaced;
 
+typedef struct {
+    ASurfaceControl *overlay;
+    OverlayPool *pool;
+    int slot;
+} OverlayReplaced;
+
 static void on_replaced(void *context, ASurfaceTransactionStats *stats) {
     Replaced *r = context;
     swapchain_release(r->swapchain, r->index, ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, r->plane));
     swapchain_unref(r->swapchain);
+    free(r);
+}
+
+static void on_overlay_replaced(void *context, ASurfaceTransactionStats *stats) {
+    OverlayReplaced *r = context;
+    int fence = ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, r->overlay);
+    pthread_mutex_lock(&r->pool->lock);
+    if (r->pool->fences[r->slot] >= 0) close(r->pool->fences[r->slot]);
+    r->pool->fences[r->slot] = fence;
+    pthread_mutex_unlock(&r->pool->lock);
+    overlay_pool_unref(r->pool);
     free(r);
 }
 
@@ -466,6 +912,17 @@ static void release_shown(Window *win, ASurfaceTransaction *t) {
     win->shown = NULL;
 }
 
+static void release_overlay_shown(Window *win, ASurfaceTransaction *t) {
+    if (win->overlay_shown < 0 || !win->overlay_pool) return;
+    OverlayReplaced *r = malloc(sizeof *r);
+    if (r) {
+        atomic_fetch_add(&win->overlay_pool->refs, 1);
+        *r = (OverlayReplaced) {win->overlay, win->overlay_pool, win->overlay_shown};
+        ASurfaceTransaction_setOnComplete(t, r, on_overlay_replaced);
+    }
+    win->overlay_shown = -1;
+}
+
 static void hide_plane(Window *win) {
     if (!win->plane) return;
     ASurfaceTransaction *t = ASurfaceTransaction_create();
@@ -475,6 +932,28 @@ static void hide_plane(Window *win) {
     ASurfaceTransaction_delete(t);
     ASurfaceControl_release(win->plane);
     win->plane = NULL;
+}
+
+static void hide_overlay(Window *win) {
+    if (win->overlay_locked && win->overlay_pool) {
+        AHardwareBuffer_unlock(win->overlay_pool->buffers[win->overlay_slot], NULL);
+        win->overlay_locked = 0;
+        win->overlay_bits = NULL;
+    }
+    if (win->overlay) {
+        ASurfaceTransaction *t = ASurfaceTransaction_create();
+        release_overlay_shown(win, t);
+        ASurfaceTransaction_reparent(t, win->overlay, NULL);
+        ASurfaceTransaction_apply(t);
+        ASurfaceTransaction_delete(t);
+        ASurfaceControl_release(win->overlay);
+        win->overlay = NULL;
+    }
+    if (win->overlay_pool) {
+        overlay_pool_unref(win->overlay_pool);
+        win->overlay_pool = NULL;
+    }
+    win->overlay_shown = -1;
 }
 
 JNIEXPORT jlong JNICALL FN(windowCreate)(JNIEnv *env, jclass cls, jobject surface, jint width, jint height, jboolean translucent) {
@@ -488,6 +967,7 @@ JNIEXPORT jlong JNICALL FN(windowCreate)(JNIEnv *env, jclass cls, jobject surfac
     Window *win = calloc(1, sizeof(Window));
     win->window = w;
     win->translucent = translucent;
+    win->overlay_shown = -1;
     return (jlong) (intptr_t) win;
 }
 
@@ -500,6 +980,7 @@ JNIEXPORT jboolean JNICALL FN(windowResize)(JNIEnv *env, jclass cls, jlong ptr, 
 JNIEXPORT void JNICALL FN(windowRelease)(JNIEnv *env, jclass cls, jlong ptr) {
     Window *win = (Window *) (intptr_t) ptr;
     if (!win) return;
+    hide_overlay(win);
     hide_plane(win);
     if (win->locked) ANativeWindow_unlockAndPost(win->window);
     ANativeWindow_release(win->window);
@@ -574,16 +1055,13 @@ JNIEXPORT jboolean JNICALL FN(storeOpaque)(JNIEnv *env, jclass cls, jlong store)
     return st && !st->translucent;
 }
 
-JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong store, jint dx, jint dy, jint dw, jint dh,
-                                      jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
-    Window *win = (Window *) (intptr_t) ptr;
-    Store *st = (Store *) (intptr_t) store;
-    if (!win->locked || !st || dw <= 0 || dh <= 0) return;
-    int x0 = max_i(dx, win->dirty.left), y0 = max_i(dy, win->dirty.top);
-    int x1 = min_i(dx + dw, win->dirty.right), y1 = min_i(dy + dh, win->dirty.bottom);
+static void blit_pixels(uint32_t *px, int dst_stride, ARect clip, int translucent_dst, const Store *st, jint dx, jint dy,
+                        jint dw, jint dh, jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
+    if (!px || !st || dw <= 0 || dh <= 0) return;
+    int x0 = max_i(dx, clip.left), y0 = max_i(dy, clip.top);
+    int x1 = min_i(dx + dw, clip.right), y1 = min_i(dy + dh, clip.bottom);
     if (x0 >= x1 || y0 >= y1) return;
     opaque = opaque || !st->translucent;
-    uint32_t *px = win->buf.bits;
     int scaled = (jlong) dw << 16 != srcW16 || (jlong) dh << 16 != srcH16;
     uint32_t sx = (uint32_t) srcW16 / (uint32_t) dw;
     uint32_t sy = (uint32_t) srcH16 / (uint32_t) dh;
@@ -592,7 +1070,7 @@ JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong 
     for (int y = y0; y < y1; y++) {
         int srcY = scaled ? (int) (((uint32_t) srcY16 + (uint32_t) (y - dy) * sy) >> 16) : y - dy + oy;
         const uint32_t *src = st->px + (size_t) min_i(max_i(srcY, 0), st->height - 1) * st->width + ox;
-        uint32_t *dst = px + (size_t) y * win->buf.stride;
+        uint32_t *dst = px + (size_t) y * dst_stride;
         if (!scaled && opaque) {
             memcpy(dst + x0, src + (x0 - dx), (size_t) (x1 - x0) * 4);
             continue;
@@ -612,7 +1090,7 @@ JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong 
             uint32_t a = s >> 24;
             if (opaque || a == 255) {
                 dst[x] = s;
-            } else if (a != 0 && win->translucent) {
+            } else if (a != 0 && translucent_dst) {
                 uint32_t d = dst[x], k = 255 - a;
                 uint32_t rb = ((d & 0x00ff00ffu) * k + 0x00800080u) >> 8 & 0x00ff00ffu;
                 uint32_t ag = (((d >> 8) & 0x00ff00ffu) * k + 0x00800080u) >> 8 & 0x00ff00ffu;
@@ -626,6 +1104,106 @@ JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong 
             x++;
         }
     }
+}
+
+JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong store, jint dx, jint dy, jint dw, jint dh,
+                                      jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
+    Window *win = (Window *) (intptr_t) ptr;
+    if (!win->locked) return;
+    blit_pixels(win->buf.bits, win->buf.stride, win->dirty, win->translucent, (const Store *) (intptr_t) store, dx, dy, dw, dh,
+                opaque, srcX16, srcY16, srcW16, srcH16);
+}
+
+JNIEXPORT jboolean JNICALL FN(windowOverlayBegin)(JNIEnv *env, jclass cls, jlong ptr, jint width, jint height, jintArray jbounds) {
+    Window *win = (Window *) (intptr_t) ptr;
+    if (!win || width <= 0 || height <= 0) return JNI_FALSE;
+    if (!win->overlay) win->overlay = ASurfaceControl_createFromWindow(win->window, "overlay");
+    if (!win->overlay) return JNI_FALSE;
+    if (!win->overlay_pool || win->overlay_pool->width != width || win->overlay_pool->height != height) {
+        if (win->overlay_pool) {
+            ASurfaceTransaction *t = ASurfaceTransaction_create();
+            release_overlay_shown(win, t);
+            ASurfaceTransaction_apply(t);
+            ASurfaceTransaction_delete(t);
+            overlay_pool_unref(win->overlay_pool);
+        }
+        win->overlay_pool = overlay_pool_create(width, height);
+        win->overlay_slot = 0;
+        win->overlay_shown = -1;
+        if (!win->overlay_pool) return JNI_FALSE;
+    }
+    OverlayPool *pool = win->overlay_pool;
+    int slot = win->overlay_slot;
+    if (slot == win->overlay_shown) slot = (slot + 1) % OVERLAY_BUFFERS;
+    win->overlay_slot = slot;
+
+    int fence = -1;
+    pthread_mutex_lock(&pool->lock);
+    fence = pool->fences[slot];
+    pool->fences[slot] = -1;
+    pthread_mutex_unlock(&pool->lock);
+    if (fence >= 0) {
+        struct pollfd done = {fence, POLLIN, 0};
+        poll(&done, 1, 1000);
+        close(fence);
+    }
+
+    AHardwareBuffer_Desc desc;
+    AHardwareBuffer_describe(pool->buffers[slot], &desc);
+    void *bits = NULL;
+    if (AHardwareBuffer_lock(pool->buffers[slot], AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &bits) != 0) return JNI_FALSE;
+    win->overlay_locked = 1;
+    win->overlay_bits = (uint32_t *) bits;
+    win->overlay_stride = (int) desc.stride;
+
+    ARect prev = pool->drawn[slot];
+    for (int y = max_i(prev.top, 0); y < min_i(prev.bottom, height); y++) {
+        int x0 = max_i(prev.left, 0), x1 = min_i(prev.right, width);
+        if (x0 < x1) memset(win->overlay_bits + (size_t) y * win->overlay_stride + x0, 0, (size_t) (x1 - x0) * 4);
+    }
+
+    jint b[4];
+    (*env)->GetIntArrayRegion(env, jbounds, 0, 4, b);
+    ARect cur = {.left = max_i(b[0], 0), .top = max_i(b[1], 0), .right = min_i(b[2], width), .bottom = min_i(b[3], height)};
+    win->overlay_dirty = cur;
+    pool->drawn[slot] = cur;
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL FN(windowOverlayBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong store, jint dx, jint dy, jint dw, jint dh,
+                                             jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
+    Window *win = (Window *) (intptr_t) ptr;
+    if (!win || !win->overlay_locked) return;
+    blit_pixels(win->overlay_bits, win->overlay_stride, win->overlay_dirty, 1, (const Store *) (intptr_t) store, dx, dy, dw, dh,
+                opaque, srcX16, srcY16, srcW16, srcH16);
+}
+
+JNIEXPORT void JNICALL FN(windowOverlayEnd)(JNIEnv *env, jclass cls, jlong ptr) {
+    Window *win = (Window *) (intptr_t) ptr;
+    if (!win || !win->overlay_locked || !win->overlay_pool || !win->overlay) return;
+    OverlayPool *pool = win->overlay_pool;
+    int slot = win->overlay_slot;
+    int fence = -1;
+    AHardwareBuffer_unlock(pool->buffers[slot], &fence);
+    win->overlay_locked = 0;
+    win->overlay_bits = NULL;
+
+    ASurfaceTransaction *t = ASurfaceTransaction_create();
+    release_overlay_shown(win, t);
+    ASurfaceTransaction_setBuffer(t, win->overlay, pool->buffers[slot], fence);
+    win->overlay_shown = slot;
+    win->overlay_slot = (slot + 1) % OVERLAY_BUFFERS;
+    ARect full = {0, 0, pool->width, pool->height};
+    ASurfaceTransaction_setGeometry(t, win->overlay, &full, &full, ANATIVEWINDOW_TRANSFORM_IDENTITY);
+    ASurfaceTransaction_setBufferTransparency(t, win->overlay, ASURFACE_TRANSACTION_TRANSPARENCY_TRANSLUCENT);
+    ASurfaceTransaction_setVisibility(t, win->overlay, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
+    ASurfaceTransaction_setZOrder(t, win->overlay, 2);
+    ASurfaceTransaction_apply(t);
+    ASurfaceTransaction_delete(t);
+}
+
+JNIEXPORT void JNICALL FN(windowHideOverlay)(JNIEnv *env, jclass cls, jlong ptr) {
+    hide_overlay((Window *) (intptr_t) ptr);
 }
 
 JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint x,
@@ -672,7 +1250,7 @@ JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, 
         poll(&done, 1, 1000);
         close(fence);
     }
-    if (!win->locked || index < 0 || index >= s->count || dw <= 0 || dh <= 0) return;
+    if (!win->locked || !s->linear || index < 0 || index >= s->count || dw <= 0 || dh <= 0) return;
     int x0 = max_i(dx, win->dirty.left), y0 = max_i(dy, win->dirty.top);
     int x1 = min_i(dx + dw, win->dirty.right), y1 = min_i(dy + dh, win->dirty.bottom);
     if (x0 >= x1 || y0 >= y1) return;

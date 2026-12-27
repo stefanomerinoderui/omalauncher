@@ -51,4 +51,8 @@ interface XwaylandHooks {
         surface: Surface,
         serial: Long,
     )
+
+    fun surfaceOf(windowId: Int): Surface? = null
+
+    fun isUnmapped(windowId: Int): Boolean = false
 }

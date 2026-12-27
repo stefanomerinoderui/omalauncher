@@ -18,20 +18,60 @@
 
 #define EXPORT __attribute__((visibility("default")))
 #define MAX_IMAGES 4
+#define MAX_MODIFIERS 16
+#define MAX_PLANES 4
 #define MAX_TABLES 16
 #define MAX_SURFACES 64
 #define WSI_MAGIC 0x49535741u
+#define WSI_FLAG_MAILBOX 1u
+#define WSI_FLAG_X11 2u
+#define XLIB_SURFACE_INFO ((VkStructureType) 1000004000)
+#define XCB_SURFACE_INFO ((VkStructureType) 1000005000)
 
-enum { OP_CREATE = 1, OP_PRESENT = 2, OP_RELEASE = 3, OP_SHOWN = 4 };
+enum { OP_CREATE = 1, OP_PRESENT = 2, OP_RELEASE = 3, OP_SHOWN = 4, OP_CREATE_V2 = 5 };
 
 struct message {
     uint32_t magic, op, a, b, c, d, e, f;
 };
 
+struct create_request {
+    uint32_t magic, op, target_id, width, height, count, flags, vk_format, modifier_count, reserved;
+    uint64_t modifiers[MAX_MODIFIERS];
+};
+
+struct create_response {
+    uint32_t magic, op, count, flags, plane_count, linear;
+    uint64_t modifier;
+    uint32_t offsets[MAX_PLANES];
+    uint32_t pitches[MAX_PLANES];
+};
+
+struct xlib_surface_info {
+    VkStructureType sType;
+    const void *pNext;
+    VkFlags flags;
+    void *dpy;
+    unsigned long window;
+};
+
+struct xcb_surface_info {
+    VkStructureType sType;
+    const void *pNext;
+    VkFlags flags;
+    void *connection;
+    uint32_t window;
+};
+
+typedef VkResult(VKAPI_PTR *create_xlib_surface_function)(VkInstance, const struct xlib_surface_info *, const VkAllocationCallbacks *,
+                                                          VkSurfaceKHR *);
+typedef VkResult(VKAPI_PTR *create_xcb_surface_function)(VkInstance, const struct xcb_surface_info *, const VkAllocationCallbacks *,
+                                                         VkSurfaceKHR *);
+
 #define INSTANCE_FUNCTIONS(F)               \
     F(DestroyInstance)                      \
     F(EnumerateDeviceExtensionProperties)   \
     F(GetPhysicalDeviceProperties)          \
+    F(GetPhysicalDeviceFormatProperties2)   \
     F(CreateWaylandSurfaceKHR)              \
     F(DestroySurfaceKHR)                    \
     F(GetPhysicalDeviceSurfaceFormatsKHR)   \
@@ -78,6 +118,8 @@ struct instance {
     void *key;
     VkInstance handle;
     PFN_vkGetInstanceProcAddr next;
+    create_xlib_surface_function CreateXlibSurfaceKHR;
+    create_xcb_surface_function CreateXcbSurfaceKHR;
     INSTANCE_FUNCTIONS(MEMBER)
 };
 
@@ -96,6 +138,7 @@ struct surface {
     VkSurfaceKHR handle;
     struct wl_display *display;
     struct wl_surface *surface;
+    uint32_t xid;
 };
 
 struct image {
@@ -210,6 +253,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo
 #define LOAD(name) in->name = (PFN_vk##name) next(*instance, "vk" #name);
         INSTANCE_FUNCTIONS(LOAD)
 #undef LOAD
+        in->CreateXlibSurfaceKHR = (create_xlib_surface_function) next(*instance, "vkCreateXlibSurfaceKHR");
+        in->CreateXcbSurfaceKHR = (create_xcb_surface_function) next(*instance, "vkCreateXcbSurfaceKHR");
         in->key = key_of(*instance);
         break;
     }
@@ -297,7 +342,35 @@ static VKAPI_ATTR VkResult VKAPI_CALL create_wayland_surface(VkInstance instance
     if (result != VK_SUCCESS) return result;
     pthread_mutex_lock(&lock);
     struct surface *slot = surface_of(VK_NULL_HANDLE);
-    if (slot) *slot = (struct surface) {*surface, info->display, info->surface};
+    if (slot) *slot = (struct surface) {*surface, info->display, info->surface, 0};
+    pthread_mutex_unlock(&lock);
+    return result;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_xlib_surface(VkInstance instance, const struct xlib_surface_info *info,
+                                                          const VkAllocationCallbacks *allocator, VkSurfaceKHR *surface) {
+    struct instance *in = instance_of(instance);
+    VkResult result = in->CreateXlibSurfaceKHR(instance, info, allocator, surface);
+    if (result != VK_SUCCESS) return result;
+    pthread_mutex_lock(&lock);
+    struct surface *slot = surface_of(VK_NULL_HANDLE);
+    if (slot && info && info->sType == XLIB_SURFACE_INFO && info->window) {
+        *slot = (struct surface) {*surface, NULL, NULL, (uint32_t) info->window};
+    }
+    pthread_mutex_unlock(&lock);
+    return result;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_xcb_surface(VkInstance instance, const struct xcb_surface_info *info,
+                                                         const VkAllocationCallbacks *allocator, VkSurfaceKHR *surface) {
+    struct instance *in = instance_of(instance);
+    VkResult result = in->CreateXcbSurfaceKHR(instance, info, allocator, surface);
+    if (result != VK_SUCCESS) return result;
+    pthread_mutex_lock(&lock);
+    struct surface *slot = surface_of(VK_NULL_HANDLE);
+    if (slot && info && info->sType == XCB_SURFACE_INFO && info->window) {
+        *slot = (struct surface) {*surface, NULL, NULL, info->window};
+    }
     pthread_mutex_unlock(&lock);
     return result;
 }
@@ -315,7 +388,8 @@ static int showable(VkFormat format) { return format == VK_FORMAT_R8G8B8A8_UNORM
 static VKAPI_ATTR VkResult VKAPI_CALL surface_formats(VkPhysicalDevice physical, VkSurfaceKHR surface, uint32_t *count,
                                                       VkSurfaceFormatKHR *formats) {
     struct instance *in = instance_of(physical);
-    if (!surface_of(surface) || !supported(in, physical)) return in->GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, count, formats);
+    struct surface *slot = surface_of(surface);
+    if (!slot || !supported(in, physical)) return in->GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, count, formats);
     VkSurfaceFormatKHR all[64];
     uint32_t n = 64, kept = 0;
     VkResult result = in->GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, all);
@@ -327,6 +401,19 @@ static VKAPI_ATTR VkResult VKAPI_CALL surface_formats(VkPhysicalDevice physical,
             formats[kept] = all[i];
         }
         kept++;
+    }
+    if (kept == 0 && slot->xid != 0) {
+        static const VkSurfaceFormatKHR x11_rgba[] = {
+            {VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+            {VK_FORMAT_R8G8B8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+        };
+        for (uint32_t i = 0; i < 2; i++) {
+            if (formats) {
+                if (kept == *count) return VK_INCOMPLETE;
+                formats[kept] = x11_rgba[i];
+            }
+            kept++;
+        }
     }
     *count = kept;
     return VK_SUCCESS;
@@ -352,8 +439,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL surface_formats2(VkPhysicalDevice physical
     return i < n ? VK_INCOMPLETE : VK_SUCCESS;
 }
 
-static int send_message(int socket_fd, struct message m, int fd) {
-    struct iovec part = {&m, sizeof m};
+static int send_bytes(int socket_fd, const void *bytes, size_t size, int fd) {
+    struct iovec part = {(void *) bytes, size};
     char control[CMSG_SPACE(sizeof(int))] = {0};
     struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1};
     if (fd >= 0) {
@@ -365,30 +452,40 @@ static int send_message(int socket_fd, struct message m, int fd) {
         c->cmsg_len = CMSG_LEN(sizeof(int));
         memcpy(CMSG_DATA(c), &fd, sizeof(int));
     }
-    return sendmsg(socket_fd, &header, MSG_NOSIGNAL) == sizeof m;
+    return sendmsg(socket_fd, &header, MSG_NOSIGNAL) == (ssize_t) size;
 }
 
-static int receive_message(int socket_fd, struct message *m, int *fds, int max) {
-    struct iovec part = {m, sizeof *m};
+static int send_message(int socket_fd, struct message m, int fd) {
+    return send_bytes(socket_fd, &m, sizeof m, fd);
+}
+
+static int receive_bytes(int socket_fd, void *buf, size_t expected, uint32_t expected_magic, int *fds, int max) {
+    struct iovec part = {buf, expected};
     char control[CMSG_SPACE(sizeof(int) * MAX_IMAGES)];
     struct msghdr header = {.msg_iov = &part, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control};
     ssize_t n;
     do {
         n = recvmsg(socket_fd, &header, MSG_CMSG_CLOEXEC);
     } while (n < 0 && errno == EINTR);
-    if (n != sizeof *m || m->magic != WSI_MAGIC) return -1;
+    uint32_t magic = 0;
+    if (n >= (ssize_t) sizeof magic) memcpy(&magic, buf, sizeof magic);
+    int valid = n == (ssize_t) expected && magic == expected_magic;
     int count = 0;
-    for (struct cmsghdr *c = CMSG_FIRSTHDR(&header); c; c = CMSG_NXTHDR(&header, c)) {
+    for (struct cmsghdr *c = n > 0 ? CMSG_FIRSTHDR(&header) : NULL; c; c = CMSG_NXTHDR(&header, c)) {
         if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
         int received = (int) ((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
         for (int i = 0; i < received; i++) {
             int fd;
             memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
-            if (count < max) fds[count++] = fd;
+            if (valid && count < max) fds[count++] = fd;
             else close(fd);
         }
     }
-    return count;
+    return valid ? count : -1;
+}
+
+static int receive_message(int socket_fd, struct message *m, int *fds, int max) {
+    return receive_bytes(socket_fd, m, sizeof *m, WSI_MAGIC, fds, max);
 }
 
 static int connect_launcher(void) {
@@ -422,13 +519,18 @@ static void free_swapchain(struct device *d, VkDevice device, struct swapchain *
 }
 
 static VkResult import_image(struct device *d, VkDevice device, const VkSwapchainCreateInfoKHR *info, struct image *image, int fd,
-                             uint32_t stride) {
-    VkSubresourceLayout plane = {.offset = 0, .rowPitch = stride};
+                             const struct create_response *resp) {
+    VkSubresourceLayout planes[MAX_PLANES] = {0};
+    uint32_t plane_count = resp->plane_count > 0 && resp->plane_count <= MAX_PLANES ? resp->plane_count : 1;
+    for (uint32_t p = 0; p < plane_count; p++) {
+        planes[p].offset = resp->offsets[p];
+        planes[p].rowPitch = resp->pitches[p];
+    }
     VkImageDrmFormatModifierExplicitCreateInfoEXT modifier = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT,
-        .drmFormatModifier = 0,
-        .drmFormatModifierPlaneCount = 1,
-        .pPlaneLayouts = &plane,
+        .drmFormatModifier = resp->modifier,
+        .drmFormatModifierPlaneCount = plane_count,
+        .pPlaneLayouts = planes,
     };
     VkExternalMemoryImageCreateInfo external = {
         .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
@@ -500,6 +602,30 @@ static VkResult import_image(struct device *d, VkDevice device, const VkSwapchai
     return d->CreateFence(device, &fence, NULL, &image->fence);
 }
 
+static uint32_t collect_modifiers(struct device *d, const VkSwapchainCreateInfoKHR *info, uint64_t out[MAX_MODIFIERS]) {
+    struct instance *in = instance_of(d->physical);
+    if (!in || !in->GetPhysicalDeviceFormatProperties2) return 0;
+    VkDrmFormatModifierPropertiesListEXT list = {.sType = VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT};
+    VkFormatProperties2 props2 = {.sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2, .pNext = &list};
+    in->GetPhysicalDeviceFormatProperties2(d->physical, info->imageFormat, &props2);
+    if (list.drmFormatModifierCount == 0) return 0;
+    VkDrmFormatModifierPropertiesEXT *all = calloc(list.drmFormatModifierCount, sizeof *all);
+    if (!all) return 0;
+    list.pDrmFormatModifierProperties = all;
+    in->GetPhysicalDeviceFormatProperties2(d->physical, info->imageFormat, &props2);
+    VkFormatFeatureFlags wanted = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT;
+    if (info->imageUsage & VK_IMAGE_USAGE_SAMPLED_BIT) wanted |= VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < list.drmFormatModifierCount && kept < MAX_MODIFIERS; i++) {
+        if (all[i].drmFormatModifier == 0) continue;
+        if (all[i].drmFormatModifierPlaneCount == 0 || all[i].drmFormatModifierPlaneCount > MAX_PLANES) continue;
+        if ((all[i].drmFormatModifierTilingFeatures & wanted) != wanted) continue;
+        out[kept++] = all[i].drmFormatModifier;
+    }
+    free(all);
+    return kept;
+}
+
 static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapchainCreateInfoKHR *info, const struct surface *surface,
                                struct swapchain **out) {
     struct swapchain *s = calloc(1, sizeof *s);
@@ -518,16 +644,27 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
     uint32_t wanted = s->mailbox || info->minImageCount > MAX_IMAGES ? MAX_IMAGES : info->minImageCount < 3 ? 3 : info->minImageCount;
     int fds[MAX_IMAGES];
     int received = 0;
-    struct message reply = {0};
-    wl_display_flush(s->display);
-    struct message create = {WSI_MAGIC, OP_CREATE, wl_proxy_get_id((struct wl_proxy *) s->surface), info->imageExtent.width,
-                             info->imageExtent.height, wanted, (uint32_t) s->mailbox, 0};
-    if (s->socket >= 0 && send_message(s->socket, create, -1)) received = receive_message(s->socket, &reply, fds, MAX_IMAGES);
-    VkResult result = received > 0 && (uint32_t) received == reply.a ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+    struct create_response reply = {0};
+    if (s->display) wl_display_flush(s->display);
+    struct create_request create = {
+        .magic = WSI_MAGIC,
+        .op = OP_CREATE_V2,
+        .target_id = surface->xid ? surface->xid : wl_proxy_get_id((struct wl_proxy *) s->surface),
+        .width = info->imageExtent.width,
+        .height = info->imageExtent.height,
+        .count = wanted,
+        .flags = (s->mailbox ? WSI_FLAG_MAILBOX : 0) | (surface->xid ? WSI_FLAG_X11 : 0),
+        .vk_format = (uint32_t) info->imageFormat,
+    };
+    create.modifier_count = collect_modifiers(d, info, create.modifiers);
+    if (s->socket >= 0 && send_bytes(s->socket, &create, sizeof create, -1)) {
+        received = receive_bytes(s->socket, &reply, sizeof reply, WSI_MAGIC, fds, MAX_IMAGES);
+    }
+    VkResult result = received > 0 && reply.op == OP_CREATE_V2 && (uint32_t) received == reply.count ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
     s->count = result == VK_SUCCESS ? (uint32_t) received : 0;
-    s->tells_shown = reply.c != 0;
+    s->tells_shown = (reply.flags & 1u) != 0;
     for (uint32_t i = 0; i < s->count && result == VK_SUCCESS; i++) {
-        result = import_image(d, device, info, &s->images[i], fds[i], reply.b);
+        result = import_image(d, device, info, &s->images[i], fds[i], &reply);
     }
     for (int i = 0; i < received; i++) close(fds[i]);
     if (result != VK_SUCCESS) {
@@ -757,8 +894,10 @@ static VkResult present_one(struct device *d, VkQueue queue, struct swapchain *s
     int sent = send_message(s->socket, present, fd);
     if (fd >= 0) close(fd);
     if (!sent) return VK_ERROR_OUT_OF_DATE_KHR;
-    wl_surface_commit(s->surface);
-    wl_display_flush(s->display);
+    if (s->surface) {
+        wl_surface_commit(s->surface);
+        wl_display_flush(s->display);
+    }
     return VK_SUCCESS;
 }
 
@@ -856,6 +995,8 @@ static PFN_vkVoidFunction hook(const char *name) {
         HOOK(CreateDevice, create_device)
         HOOK(DestroyDevice, destroy_device)
         HOOK(CreateWaylandSurfaceKHR, create_wayland_surface)
+        HOOK(CreateXlibSurfaceKHR, create_xlib_surface)
+        HOOK(CreateXcbSurfaceKHR, create_xcb_surface)
         HOOK(DestroySurfaceKHR, destroy_surface)
         HOOK(GetPhysicalDeviceSurfaceFormatsKHR, surface_formats)
         HOOK(GetPhysicalDeviceSurfaceFormats2KHR, surface_formats2)
