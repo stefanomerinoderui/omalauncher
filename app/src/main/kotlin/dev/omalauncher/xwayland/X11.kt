@@ -175,6 +175,10 @@ internal fun xCreateGlyphCursor(
     return xRequest(XOp.CREATE_GLYPH_CURSOR, 0, body.array())
 }
 
+internal fun xGetGeometry(window: Int) = xRequest(XOp.GET_GEOMETRY, 0, xBody(window))
+
+internal fun xQueryTree(window: Int) = xRequest(XOp.QUERY_TREE, 0, xBody(window))
+
 internal fun xMapWindow(window: Int) = xRequest(XOp.MAP_WINDOW, 0, xBody(window))
 
 internal fun xConfigureWindow(
@@ -271,6 +275,8 @@ internal fun parseSetup(body: ByteArray): XSetup {
     return XSetup(buf.getInt(screen), buf.getShort(screen + 20).toInt() and 0xffff, buf.getShort(screen + 22).toInt() and 0xffff, idBase, idMask)
 }
 
+internal fun geometryOf(reply: XReply) = Geometry(reply.i16(12), reply.i16(14), reply.u16(16), reply.u16(18))
+
 internal class X11Connection(
     private val input: InputStream,
     private val output: OutputStream,
@@ -357,6 +363,10 @@ internal class X11Connection(
         val units = reply.u32(16)
         return XProperty(reply.u32(8), format, reply.extra.copyOf(units * format / 8))
     }
+
+    fun parent(window: Int): Int? = request(xQueryTree(window))?.u32(12)
+
+    fun geometry(window: Int): Geometry? = request(xGetGeometry(window))?.let(::geometryOf)
 
     private fun readFully(count: Int): ByteArray {
         val out = ByteArray(count)
