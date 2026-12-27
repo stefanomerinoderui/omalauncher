@@ -261,6 +261,9 @@ software mode disables it. `OMALAUNCHER_VK_WSI_DISABLE=1` turns it off for one a
 Where it can't be used the driver presents without the launcher's pacing, and the program's stderr says why
 (`without the launcher's vsync`); `adb logcat -s wsi` lists the swapchains that use it. A program that waits for a
 present (`VK_KHR_present_wait`) hears from the launcher when that frame was drawn.
+On Mali, PanVK imports those buffers as system-coherent, unlike Android's own driver, and the GPU can't share one
+buffer both ways: the last thing drawn, such as MangoHud, lost 64-byte pieces, and a `GPU_SHAREABILITY_FAULT` (0x88)
+could end the program with a lost device. `PANVK_KBASE_IMPORT_CLEAR=0x400` clears that flag.
 `scripts/latency/measure.py` measures click-to-screen latency and dropped frames
 on a device, with and without the layer.
 

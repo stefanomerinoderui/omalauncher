@@ -50,6 +50,12 @@ class GpuTest {
         assertTrue(GpuDrivers.mesaZinkScript().contains(GpuDrivers.WSI_LAYER_JSON))
     }
 
+    @Test fun maliSharesTheLaunchersBuffersTheWayAndroidMapsThem() {
+        val clearsSystemCoherency = "PANVK_KBASE_IMPORT_CLEAR=0x400"
+        assertTrue(clearsSystemCoherency in GpuDrivers.of(GpuKind.MALI).env)
+        assertFalse(clearsSystemCoherency in GpuDrivers.of(GpuKind.TURNIP).env)
+    }
+
     @Test fun overlaysComeBeforeTheSwapchainLayer() {
         for (kind in GpuKind.entries) {
             val dirs = GpuDrivers.of(kind).env.single { it.startsWith("XDG_DATA_DIRS=") }.substringAfter('=').split(':')
