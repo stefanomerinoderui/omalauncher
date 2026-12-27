@@ -813,9 +813,11 @@ class Runtime(
         // app_id org.quickshell; their window title is their name.
         windowOf(app)?.let { if (showAgain(it)) return }
         val stamp = launchTracker.launched(app.id)
+        pinOutput(app.id, linuxApps.displayOf(app).orientation)
         scope.launch {
             delay(LaunchTracker.OPENING_MS)
             launchTracker.expire(app.id, stamp)
+            if (!launchTracker.opening(app.id, hasWindow = false)) pinOutput(app.id, null)
         }
         start(app.exec, keepChildren = true, env = launchEnv(app), watch = LaunchWatch(app.name) { !launchTracker.opening(app.id, hasWindow = false) })
     }
