@@ -258,6 +258,10 @@ class XdgToplevel(
 
     @Volatile
     var renderer: WindowRenderer? = null
+        set(value) {
+            field = value
+            if (value == null) client.server.rendererLeft(this)
+        }
 
     var external: ExternalToplevel? = null
 

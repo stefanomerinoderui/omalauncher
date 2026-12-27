@@ -164,6 +164,8 @@ class WaylandServer(
         return null
     }
 
+    fun rendererLeft(window: XdgToplevel) = wsi.rendererLeft(window)
+
     fun surfaceCommitted(surface: Surface) {
         val renderer = toplevelOf(surface)?.renderer
         when {
