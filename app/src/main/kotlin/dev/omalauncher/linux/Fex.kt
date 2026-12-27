@@ -38,6 +38,21 @@ fun isManagedProtonInstalled(home: File): Boolean {
 
 private val FEX_COMMIT = Regex("(?m)^COMMIT=(\\w+)$")
 
+internal fun isFexProcess(
+    pid: Int,
+    procRoot: File = File("/proc"),
+): Boolean {
+    if (pid <= 0) return false
+    val dir = File(procRoot, pid.toString())
+    val cmd = runCatching { File(dir, "cmdline").readBytes() }.getOrNull()
+    if (cmd != null && cmd.isNotEmpty()) {
+        val args = String(cmd, Charsets.UTF_8).split('\u0000')
+        if (args.any { it == Fex.BINARY || it.endsWith(Fex.BINARY) }) return true
+    }
+    val maps = runCatching { File(dir, "maps").useLines { lines -> lines.any { it.trimEnd().endsWith(Fex.BINARY) } } }.getOrDefault(false)
+    return maps
+}
+
 fun fexVersion(
     installScript: String,
     assets: Collection<String>,

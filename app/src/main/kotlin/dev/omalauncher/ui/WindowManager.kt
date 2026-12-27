@@ -267,6 +267,24 @@ class WindowManager : WindowManagerHooks {
 
     fun wantsTouch(surface: Surface) = !surface.client.pixelUnits && synchronized(server) { server.input.wantsTouch(surface) }
 
+    fun wantsTablet(surface: Surface) = synchronized(server) { server.input.tablet.wantsTablet(surface) }
+
+    fun stylusSample(
+        hit: SurfaceHit?,
+        eraser: Boolean,
+        down: Boolean,
+        pressure: Float,
+        distance: Float,
+        tiltX: Float,
+        tiltY: Float,
+        buttons: Int,
+        timeMs: Int,
+    ) = server.postInput {
+        tablet.sample(hit?.surface, eraser, down, hit?.x ?: 0f, hit?.y ?: 0f, pressure, distance, tiltX, tiltY, buttons, timeMs)
+    }
+
+    fun stylusLeave(timeMs: Int = SystemClock.uptimeMillis().toInt()) = server.postInput { tablet.leave(timeMs) }
+
     fun touchDown(
         hit: SurfaceHit,
         id: Int,

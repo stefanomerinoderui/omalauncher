@@ -61,10 +61,14 @@ class WaylandServer(
             Global("org_kde_kwin_server_decoration_manager", 1, ::ServerDecorationManager),
             Global("zwp_relative_pointer_manager_v1", 1, ::RelativePointerManagerResource) { offersPointerCapture() },
             Global("zwp_pointer_constraints_v1", 1, ::PointerConstraintsResource) { offersPointerCapture() },
+            Global("zwp_tablet_manager_v2", 1, ::TabletManagerResource) { offersTablet(it) },
         )
 
     @Volatile
     var offersPointerCapture: () -> Boolean = { true }
+
+    @Volatile
+    var offersTablet: (Client) -> Boolean = { true }
 
     val constraints = mutableStateListOf<PointerConstraint>()
 

@@ -20,6 +20,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
@@ -80,8 +81,11 @@ import dev.omalauncher.wayland.BTN_LEFT
 import dev.omalauncher.wayland.BTN_MIDDLE
 import dev.omalauncher.wayland.BTN_RIGHT
 import dev.omalauncher.wayland.BTN_SIDE
+import dev.omalauncher.wayland.STYLUS_BUTTON_PRIMARY
+import dev.omalauncher.wayland.STYLUS_BUTTON_SECONDARY
 import dev.omalauncher.wayland.WindowRenderer
 import dev.omalauncher.wayland.XdgToplevel
+import dev.omalauncher.wayland.stylusTiltDegrees
 import kotlinx.coroutines.flow.first
 
 class LinuxWindowActivity : LauncherActivity() {
@@ -318,6 +322,7 @@ class LinuxWindowActivity : LauncherActivity() {
     private fun releaseInput() {
         runtime.keyboard.releaseHeld()
         runtime.gamepad.release(SystemClock.uptimeMillis())
+        runtime.wm.stylusLeave()
     }
 
     override fun onStop() {
@@ -425,7 +430,13 @@ private fun AppWindow(
                         .fillMaxSize()
                         .linuxCursor(runtime.server, window)
                         .linuxWindowInput(runtime.wm, window) { sink?.takeUnless { it.showing }?.show() },
-                ) { ConfinedCursor(runtime.server, window) }
+                ) {
+                    ConfinedCursor(runtime.server, window)
+                    AndroidView(
+                        factory = { StylusOverlayView(it, runtime.wm, window) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 val pad = runtime.appOf(window)?.let(runtime.linuxApps::padOf) == true
                 if (pad && keyboard == 0 && !runtime.gamepad.controllerUsed) ScreenPad(runtime.gamepad)
                 WindowSettingsOverlay(runtime, window, fades = window.fullscreen && keyboard == 0) { sink?.toggle() }
@@ -564,6 +575,114 @@ private class WindowSurfaceView(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) = renderer.detach()
+}
+
+private class StylusOverlayView(
+    context: Context,
+    private val wm: dev.omalauncher.ui.WindowManager,
+    private val window: XdgToplevel,
+) : View(context) {
+    private var touching = false
+    private var hovering = false
+
+    private fun isStylus(event: MotionEvent): Boolean {
+        if (event.pointerCount <= 0) return false
+        val tool = event.getToolType(0)
+        return tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+    }
+
+    private fun buttonsOf(state: Int): Int =
+        (if (state and MotionEvent.BUTTON_STYLUS_PRIMARY != 0) STYLUS_BUTTON_PRIMARY else 0) or
+            (if (state and MotionEvent.BUTTON_STYLUS_SECONDARY != 0) STYLUS_BUTTON_SECONDARY else 0)
+
+    private fun emit(
+        event: MotionEvent,
+        down: Boolean,
+        history: Int = -1,
+    ) {
+        val renderer = window.renderer ?: return
+        val x = if (history >= 0) event.getHistoricalX(0, history) else event.x
+        val y = if (history >= 0) event.getHistoricalY(0, history) else event.y
+        val hit = renderer.hitTest(x, y)
+        val pressure = if (history >= 0) event.getHistoricalPressure(0, history) else event.pressure
+        val distance =
+            if (history >= 0) event.getHistoricalAxisValue(MotionEvent.AXIS_DISTANCE, 0, history) else event.getAxisValue(MotionEvent.AXIS_DISTANCE)
+        val tilt =
+            if (history >= 0) event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, 0, history) else event.getAxisValue(MotionEvent.AXIS_TILT)
+        val orientation =
+            if (history >= 0) {
+                event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, 0, history)
+            } else {
+                event.getAxisValue(MotionEvent.AXIS_ORIENTATION)
+            }
+        val (tiltX, tiltY) = stylusTiltDegrees(tilt, orientation)
+        val time = (if (history >= 0) event.getHistoricalEventTime(history) else event.eventTime).toInt()
+        val eraser = event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+        wm.stylusSample(hit, eraser, down, pressure, distance, tiltX, tiltY, buttonsOf(event.buttonState), time)
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (!isStylus(event)) return false
+        val hit = window.renderer?.hitTest(event.x, event.y)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                if (hit == null || !wm.wantsTablet(hit.surface)) {
+                    if (hovering) {
+                        hovering = false
+                        wm.stylusLeave(event.eventTime.toInt())
+                    }
+                    return false
+                }
+                hovering = true
+                for (h in 0 until event.historySize) emit(event, down = false, history = h)
+                emit(event, down = false)
+                return true
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                if (!hovering) return false
+                hovering = false
+                wm.stylusLeave(event.eventTime.toInt())
+                return true
+            }
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!touching && !isStylus(event)) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = window.renderer?.hitTest(event.x, event.y)
+                if (hit == null || !wm.wantsTablet(hit.surface)) return false
+                if (!wm.onPress(window, hit)) return true
+                touching = true
+                hovering = false
+                emit(event, down = true)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!touching) return false
+                for (h in 0 until event.historySize) emit(event, down = true, history = h)
+                emit(event, down = true)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!touching) return false
+                touching = false
+                for (h in 0 until event.historySize) emit(event, down = true, history = h)
+                emit(event, down = false)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (!touching) return false
+                touching = false
+                wm.stylusLeave(event.eventTime.toInt())
+                return true
+            }
+        }
+        return touching
+    }
 }
 
 private val CAPTURED_BUTTONS =
