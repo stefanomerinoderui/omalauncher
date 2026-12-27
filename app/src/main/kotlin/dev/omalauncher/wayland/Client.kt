@@ -350,7 +350,7 @@ class RegistryResource(
 
     fun announce() {
         client.server.globals.forEachIndexed { i, g ->
-            if (g.offered()) send(event(0).uint(i + 1).string(g.iface).uint(g.version))
+            if (g.offered(client)) send(event(0).uint(i + 1).string(g.iface).uint(g.version))
         }
     }
 
@@ -364,7 +364,7 @@ class RegistryResource(
         val version = args.uint()
         val newId = args.newId()
         val global = client.server.globals.getOrNull(name - 1)
-        if (global == null || global.iface != iface || !global.offered()) {
+        if (global == null || global.iface != iface || !global.offered(client)) {
             client.postError(id, 0, "invalid global $name ($iface)")
             return
         }
@@ -376,5 +376,5 @@ class Global(
     val iface: String,
     val version: Int,
     val bind: (Client, Int, Int) -> Resource,
-    val offered: () -> Boolean = { true },
+    val offered: (Client) -> Boolean = { true },
 )

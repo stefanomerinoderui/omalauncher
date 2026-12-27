@@ -68,7 +68,7 @@ private fun CursorShape.Picture.sized(
     server: WaylandServer,
     window: XdgToplevel,
 ): CursorShape.Picture {
-    val windowScale = window.layerOf(server.input.pointerFocus)?.scale ?: 1f
+    val windowScale = window.layerOf(server.input.cursorSurface)?.scale ?: 1f
     val scale = cursorScale(height, windowScale, server.output.scale)
     val sizedWidth = (width * scale).roundToInt().coerceAtLeast(1)
     val sizedHeight = (height * scale).roundToInt().coerceAtLeast(1)

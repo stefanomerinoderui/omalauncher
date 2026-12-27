@@ -25,17 +25,25 @@ class Input(
     private val keyboards = mutableListOf<KeyboardResource>()
     private var keymap: Keymap? = null
 
+    val tablet = TabletInput(server, ::refreshCursor)
+
     var pointerFocus: Surface? = null
         private set(value) {
             field = value
-            cursor = value?.client?.cursor ?: CursorShape.System
+            refreshCursor()
         }
+
+    val cursorSurface: Surface? get() = tablet.focus ?: pointerFocus
 
     var cursor by mutableStateOf<CursorShape>(CursorShape.System)
         private set
 
+    private fun refreshCursor() {
+        cursor = cursorSurface?.client?.cursor ?: CursorShape.System
+    }
+
     fun cursorChanged(client: Client) {
-        if (pointerFocus?.client === client) cursor = client.cursor
+        if (cursorSurface?.client === client) cursor = client.cursor
     }
 
     var keyboardFocus: Surface? = null
@@ -376,6 +384,7 @@ class Input(
     }
 
     fun surfaceDestroyed(surface: Surface) {
+        tablet.surfaceDestroyed(surface, now())
         if (captured?.surface === surface) captured = null
         if (pointerFocus === surface) pointerFocus = null
         if (keyboardFocus === surface) keyboardFocus = null
