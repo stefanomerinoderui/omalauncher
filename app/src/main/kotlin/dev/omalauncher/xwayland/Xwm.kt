@@ -39,6 +39,9 @@ class Xwm(
     private val windows = HashMap<Int, XWindow>()
     private val surfaces = HashMap<Long, Surface>()
     private var lastActive: XWindow? = null
+    private val searching = HashSet<Int>()
+    private val covered = HashMap<Int, Int>()
+    private var ownWindow = 0
 
     private lateinit var atoms: Atoms
 
@@ -56,6 +59,7 @@ class Xwm(
         val supported: Int,
         val wmClass: Int,
         val netPid: Int,
+        val findCovered: Int,
     )
 
     private inner class XWindow(
@@ -149,6 +153,7 @@ class Xwm(
             supported = connection.atom("_NET_SUPPORTED"),
             wmClass = connection.atom("WM_CLASS"),
             netPid = connection.atom("_NET_WM_PID"),
+            findCovered = connection.atom("_OMALAUNCHER_FIND_COVERED"),
         )
 
     private fun becomeWindowManager() {
@@ -163,6 +168,7 @@ class Xwm(
         connection.send(xChangeProperty(root, atoms.check, ATOM_WINDOW, 32, checkId))
         connection.send(xChangeProperty(check, atoms.check, ATOM_WINDOW, 32, checkId))
         connection.send(xChangeProperty(root, atoms.supported, ATOM_ATOM, 32, xBody(atoms.check, atoms.netName, atoms.ping, atoms.netState, atoms.netFullscreen, atoms.netHidden)))
+        ownWindow = check
         showArrow(root)
         val dpi = DPI_BASE * server.output.scale
         connection.send(xChangeProperty(root, atoms.resourceManager, ATOM_STRING, 8, "Xft.dpi: $dpi\n".toByteArray()))
@@ -259,6 +265,7 @@ class Xwm(
     private fun clientMessage(event: XEvent) {
         if (event.u32(8) == atoms.protocols) return ponged(event)
         if (event.u32(8) == atoms.netState) return stateRequested(event)
+        if (event.u32(8) == atoms.findCovered) return findCovered(event.u32(12))
         if (event.u32(8) != atoms.serial) return
         synchronized(server) {
             val window = windows.getOrPut(event.u32(4)) { XWindow(event.u32(4), false) }
@@ -317,7 +324,27 @@ class Xwm(
     }
 
     override fun surfaceOf(windowId: Int): Surface? =
-        synchronized(server) { windows[windowId]?.surface?.takeUnless { it.destroyed } }
+        synchronized(server) {
+            surfaceOfManaged(windowId) ?: covered.remove(windowId)?.let(::surfaceOfManaged) ?: run {
+                askForCovered(windowId)
+                null
+            }
+        }
+
+    private fun surfaceOfManaged(id: Int): Surface? = windows[id]?.surface?.takeUnless { it.destroyed }
+
+    private fun askForCovered(id: Int) {
+        if (ownWindow == 0 || !searching.add(id)) return
+        runCatching { connection.send(xClientMessage(ownWindow, atoms.findCovered, id)) }
+            .onFailure { Log.w(TAG, "search for the window around $id failed", it) }
+    }
+
+    private fun findCovered(id: Int) {
+        val found = coveredWindow(id, { synchronized(server) { surfaceOfManaged(it) != null } }, connection::parent, connection::geometry)
+        synchronized(server) {
+            if (searching.remove(id) && found != null) covered[id] = found
+        }
+    }
 
     override fun isUnmapped(windowId: Int): Boolean =
         synchronized(server) {
@@ -376,6 +403,28 @@ class Xwm(
         const val ATOM_WM_NORMAL_HINTS = 40
         const val ATOM_WM_TRANSIENT_FOR = 68
     }
+}
+
+private const val MAX_WINDOW_DEPTH = 8
+
+internal fun coveredWindow(
+    id: Int,
+    managed: (Int) -> Boolean,
+    parentOf: (Int) -> Int?,
+    geometryOf: (Int) -> Geometry?,
+): Int? {
+    val inner = geometryOf(id) ?: return null
+    var x = inner.x
+    var y = inner.y
+    var current = id
+    repeat(MAX_WINDOW_DEPTH) {
+        current = parentOf(current)?.takeIf { it != 0 } ?: return null
+        val outer = geometryOf(current) ?: return null
+        if (managed(current)) return current.takeIf { x == 0 && y == 0 && inner.width == outer.width && inner.height == outer.height }
+        x += outer.x
+        y += outer.y
+    }
+    return null
 }
 
 private const val HINT_MIN_SIZE = 0x10

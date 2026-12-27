@@ -429,12 +429,19 @@ apps bind `zwp_tablet_manager_v2` automatically when present):
 
 - The first repack of `mesa-zink.tar.xz` had a layer built with clang and LLD instead of the pinned
   Ubuntu GCC. With it, Rocket League (ARM64 Proton, Wine Wayland) hit a GPU `DEVICE_RESET` after about
-  3 minutes, twice. The same source built with the pinned GCC ran for more than 5 minutes (one run).
-  Build the layer only as `scripts/mesa/build-aarch64.sh` does. Why the clang build hangs the GPU was
-  not investigated.
+  3 minutes, twice, and the clang build was blamed. The pinned GCC build crashed the same way later that
+  day, so the compiler was probably not the cause. The likely one is older than this plan: PanVK imported
+  the launcher's buffers as system-coherent, which the GPU reported as `GPU_SHAREABILITY_FAULT` and which
+  also left holes in MangoHud. `PANVK_KBASE_IMPORT_CLEAR=0x400` fixed the holes, and three runs with it
+  didn't crash. Still build the layer only as `scripts/mesa/build-aarch64.sh` does.
 - M1: the phone's Android Vulkan driver lacks `VK_EXT_image_drm_format_modifier`, so swapchains are
   always linear there; compressed modifiers are untested on real hardware. An X11 popup drawn over
   `vkcube` showed and disappeared correctly.
-- M2: `vkcube --wsi xcb` presents through the layer at full screen. A Wine `winex11.drv` game is untested.
+- M2: `vkcube --wsi xcb` presents through the layer at full screen. Rocket League on
+  `winex11.drv` ran, but not through the layer: its Vulkan window was not one the launcher knew
+  (`no mapped x11 window`), probably because Wine draws into a window inside the game's own. `Xwm` now
+  looks for the window around it and uses that one when the inner window fills it exactly; otherwise the
+  driver's own swapchain is still used. With that, Rocket League on X11 goes through the
+  layer at 2712x1220 (about 50 FPS at the title screen).
 - M3: `adb shell input stylus` reaches a GTK client as a pen with pressure, and fingers stay touches.
   A real pen, tilt, eraser and the FEX gating are untested on the phone.
