@@ -47,16 +47,22 @@ internal fun WindowSettingsOverlay(
     onKeyboard: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    BackHandler(open) { open = false }
+    var hudPage by remember(open) { mutableStateOf(false) }
+    BackHandler(open) { if (hudPage) hudPage = false else open = false }
     Box(Modifier.fillMaxSize()) {
         if (open) {
             Box(Modifier.fillMaxSize().focusProperties { canFocus = false }.clickable(interactionSource = null, indication = null) { open = false })
             Panel(Modifier.align(Alignment.CenterEnd)) {
-                Option(stringResource(R.string.linux_window_keyboard), active = false) {
-                    open = false
-                    onKeyboard()
+                val app = runtime.appOf(window)
+                if (hudPage && app != null) {
+                    HudOptions(runtime, app) { hudPage = false }
+                } else {
+                    Option(stringResource(R.string.linux_window_keyboard), active = false) {
+                        open = false
+                        onKeyboard()
+                    }
+                    app?.let { AppOptions(runtime, window, it) { hudPage = true } }
                 }
-                runtime.appOf(window)?.let { AppOptions(runtime, window, it) }
             }
         }
         EdgeHandle(fades && !open, Modifier.align(Alignment.CenterEnd)) { open = it ?: !open }
@@ -83,6 +89,7 @@ private fun AppOptions(
     runtime: Runtime,
     window: XdgToplevel,
     app: LinuxApp,
+    onHud: () -> Unit,
 ) {
     val display = runtime.linuxApps.displayOf(app)
     Option(stringResource(R.string.linux_window_auto), display.orientation == null) {
@@ -114,10 +121,7 @@ private fun AppOptions(
     Option(stringResource(R.string.linux_window_pad), pad) {
         runtime.linuxApps.setDisplay(app, display.copy(pad = !pad))
     }
-    val stats = runtime.linuxApps.statsOf(app)
-    Option(stringResource(R.string.linux_window_stats), stats) {
-        runtime.linuxApps.setDisplay(app, display.copy(stats = !stats))
-    }
+    Option("${stringResource(R.string.linux_window_stats)} ›", runtime.linuxApps.statsOf(app), onClick = onHud)
     if (runtime.fex.installed) {
         val cached = runtime.linuxApps.fexCacheOf(app)
         Option(stringResource(R.string.linux_window_fex_cache), cached) {
@@ -131,6 +135,30 @@ private fun AppOptions(
         Option(stringResource(R.string.linux_window_fast_memory), fastMemory, stringResource(R.string.linux_window_fast_memory_note)) {
             runtime.linuxApps.setDisplay(app, display.copy(fastMemory = !fastMemory))
         }
+    }
+}
+
+@Composable
+private fun HudOptions(
+    runtime: Runtime,
+    app: LinuxApp,
+    onBack: () -> Unit,
+) {
+    val display = runtime.linuxApps.displayOf(app)
+    val shown = runtime.linuxApps.statsOf(app)
+    Option("‹ ${stringResource(R.string.linux_window_stats)}", active = false, onClick = onBack)
+    Option(stringResource(R.string.linux_window_stats_show), shown, stringResource(R.string.linux_window_stats_restart_note)) {
+        runtime.linuxApps.setDisplay(app, display.copy(stats = !shown))
+    }
+    val hud = runtime.linuxApps.hud
+    if (!hud.installed) return
+    val size = remember(display.hudTextSize) { hud.textSize(display.hudTextSize) }
+    val note = stringResource(R.string.linux_window_stats_text_size, size)
+    Option(stringResource(R.string.linux_window_stats_bigger), active = false, note) {
+        runtime.linuxApps.setDisplay(app, display.copy(hudTextSize = hud.resized(display.hudTextSize, 1)))
+    }
+    Option(stringResource(R.string.linux_window_stats_smaller), active = false, note) {
+        runtime.linuxApps.setDisplay(app, display.copy(hudTextSize = hud.resized(display.hudTextSize, -1)))
     }
 }
 

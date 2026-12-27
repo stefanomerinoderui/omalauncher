@@ -313,4 +313,9 @@
     <string name="linux_window_fast_x87_note">nhanh hơn, có thể gây lỗi hình ảnh</string>
     <string name="linux_window_fast_memory">thứ tự bộ nhớ nhanh</string>
     <string name="linux_window_fast_memory_note">nhanh hơn, có thể làm lỗi ứng dụng đa luồng</string>
+    <string name="linux_window_stats_show">hiển thị</string>
+    <string name="linux_window_stats_restart_note">chương trình mở khi chưa bật cần được khởi động lại</string>
+    <string name="linux_window_stats_text_size">cỡ chữ %1$d</string>
+    <string name="linux_window_stats_bigger">chữ lớn hơn</string>
+    <string name="linux_window_stats_smaller">chữ nhỏ hơn</string>
 </resources>

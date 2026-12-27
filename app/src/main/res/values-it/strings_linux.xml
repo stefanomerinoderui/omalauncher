@@ -304,4 +304,9 @@
     <string name="linux_window_fast_x87_note">più veloce, può causare errori grafici</string>
     <string name="linux_window_fast_memory">ordine memoria veloce</string>
     <string name="linux_window_fast_memory_note">più veloce, può bloccare app multithread</string>
+    <string name="linux_window_stats_show">mostra</string>
+    <string name="linux_window_stats_restart_note">un programma avviato senza va riavviato</string>
+    <string name="linux_window_stats_text_size">dimensione testo %1$d</string>
+    <string name="linux_window_stats_bigger">testo più grande</string>
+    <string name="linux_window_stats_smaller">testo più piccolo</string>
 </resources>

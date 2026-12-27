@@ -284,4 +284,9 @@
     <string name="linux_window_fast_x87_note">sneller, kan tekenfouten geven</string>
     <string name="linux_window_fast_memory">snelle geheugenvolgorde</string>
     <string name="linux_window_fast_memory_note">sneller, kan multithreaded apps breken</string>
+    <string name="linux_window_stats_show">tonen</string>
+    <string name="linux_window_stats_restart_note">een programma dat zonder is gestart moet opnieuw starten</string>
+    <string name="linux_window_stats_text_size">tekstgrootte %1$d</string>
+    <string name="linux_window_stats_bigger">grotere tekst</string>
+    <string name="linux_window_stats_smaller">kleinere tekst</string>
 </resources>

@@ -279,4 +279,9 @@
     <string name="linux_window_fast_x87_note">เร็วขึ้น แต่อาจทำให้ภาพเพี้ยน</string>
     <string name="linux_window_fast_memory">ลำดับหน่วยความจำแบบเร็ว</string>
     <string name="linux_window_fast_memory_note">เร็วขึ้น แต่อาจทำให้แอปหลายเธรดรวน</string>
+    <string name="linux_window_stats_show">แสดง</string>
+    <string name="linux_window_stats_restart_note">โปรแกรมที่เปิดโดยไม่มีการแสดงผลนี้ต้องเปิดใหม่</string>
+    <string name="linux_window_stats_text_size">ขนาดข้อความ %1$d</string>
+    <string name="linux_window_stats_bigger">ข้อความใหญ่ขึ้น</string>
+    <string name="linux_window_stats_smaller">ข้อความเล็กลง</string>
 </resources>

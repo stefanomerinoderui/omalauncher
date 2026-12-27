@@ -283,4 +283,9 @@
     <string name="linux_window_fast_x87_note">snabbare, kan ge ritfel</string>
     <string name="linux_window_fast_memory">snabb minnesordning</string>
     <string name="linux_window_fast_memory_note">snabbare, kan förstöra flertrådade appar</string>
+    <string name="linux_window_stats_show">visa</string>
+    <string name="linux_window_stats_restart_note">ett program som startats utan den måste startas om</string>
+    <string name="linux_window_stats_text_size">textstorlek %1$d</string>
+    <string name="linux_window_stats_bigger">större text</string>
+    <string name="linux_window_stats_smaller">mindre text</string>
 </resources>

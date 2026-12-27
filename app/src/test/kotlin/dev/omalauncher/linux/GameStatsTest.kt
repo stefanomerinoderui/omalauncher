@@ -1,6 +1,7 @@
 package dev.omalauncher.linux
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -10,7 +11,10 @@ import java.io.File
 class GameStatsTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun file(path: String) = File(tmp.root, path).apply { parentFile!!.mkdirs() }.writeText("")
+    private fun file(
+        path: String,
+        text: String = "",
+    ) = File(tmp.root, path).apply { parentFile!!.mkdirs() }.writeText(text)
 
     @Test
     fun dxvkCountsFramesItselfWithoutMangoHud() {
@@ -20,16 +24,38 @@ class GameStatsTest {
     @Test
     fun mangoHudShowsTheRest() {
         file("usr/bin/mangohud")
-        val env = statsEnv(tmp.root)
-        assertTrue("DXVK_HUD=compiler" in env)
-        assertTrue("MANGOHUD=1" in env)
-        assertTrue(env.any { it.startsWith("MANGOHUD_CONFIG=") && "swap" in it })
+        assertEquals(listOf("DXVK_HUD=compiler", "MANGOHUD=1"), statsEnv(tmp.root))
+        assertEquals(
+            listOf("MANGOHUD_CONFIGFILE=/root/.config/omalauncher/mangohud/game.conf"),
+            HudConfig(tmp.root).start("game", visible = true, textSize = null),
+        )
+        assertTrue("swap" in written().lines())
     }
 
     @Test
-    fun theUsersMangoHudSettingsStay() {
-        file("usr/bin/mangohud")
-        file("root/.config/MangoHud/MangoHud.conf")
-        assertEquals(listOf("DXVK_HUD=compiler", "MANGOHUD=1"), statsEnv(tmp.root))
+    fun theUsersMangoHudSettingsStayApartFromWhatWasChosen() {
+        file("root/.config/MangoHud/MangoHud.conf", "font_size=12\nram\n")
+        val hud = HudConfig(tmp.root)
+        hud.start("game", visible = true, textSize = null)
+        assertEquals("font_size=12\nram\n", written())
+        hud.update("game", visible = false, textSize = 20)
+        assertEquals("ram\nfont_size=20\nno_display\n", written())
     }
+
+    @Test
+    fun aProgramStartedWithoutSettingsGetsNoFileLater() {
+        HudConfig(tmp.root).update("game", visible = true, textSize = 20)
+        assertFalse(File(tmp.root, "root/.config/omalauncher/mangohud/game.conf").exists())
+    }
+
+    @Test
+    fun textSizeStepsFromTheUsersOneWithinBounds() {
+        file("root/.config/MangoHud/MangoHud.conf", "font_size = 12\n")
+        val hud = HudConfig(tmp.root)
+        assertEquals(14, hud.resized(null, 1))
+        assertEquals(8, hud.resized(8, -1))
+        assertEquals(48, hud.resized(48, 1))
+    }
+
+    private fun written() = File(tmp.root, "root/.config/omalauncher/mangohud/game.conf").readText()
 }

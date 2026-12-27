@@ -32,6 +32,8 @@ class LinuxAppCatalog(
 
     private val displays = mutableStateMapOf<String, AppDisplay>().also { it.putAll(displayStore.read()) }
 
+    val hud = HudConfig(proot.rootfs)
+
     fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: AppDisplay(app.orientation, app.fullscreen, app.game)
 
     fun fexCacheOf(app: LinuxApp): Boolean = displayOf(app).fexCache ?: app.fexCache
@@ -52,6 +54,7 @@ class LinuxAppCatalog(
     ) {
         displays[app.id] = display
         runCatching { displayStore.write(displays.toMap()) }
+        hud.update(app.id, display.stats != false, display.hudTextSize)
     }
 
     val icons = mutableStateMapOf<String, ImageBitmap>()

@@ -283,4 +283,9 @@
     <string name="linux_window_fast_x87_note">hurtigere, kan give tegnefejl</string>
     <string name="linux_window_fast_memory">hurtig hukommelsesrækkefølge</string>
     <string name="linux_window_fast_memory_note">hurtigere, kan ødelægge flertrådede programmer</string>
+    <string name="linux_window_stats_show">vis</string>
+    <string name="linux_window_stats_restart_note">et program startet uden den skal genstartes</string>
+    <string name="linux_window_stats_text_size">tekststørrelse %1$d</string>
+    <string name="linux_window_stats_bigger">større tekst</string>
+    <string name="linux_window_stats_smaller">mindre tekst</string>
 </resources>

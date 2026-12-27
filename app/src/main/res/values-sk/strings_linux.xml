@@ -294,4 +294,9 @@
     <string name="linux_window_fast_x87_note">rýchlejšie, môže spôsobiť chyby vykresľovania</string>
     <string name="linux_window_fast_memory">rýchle poradie pamäte</string>
     <string name="linux_window_fast_memory_note">rýchlejšie, môže pokaziť viacvláknové aplikácie</string>
+    <string name="linux_window_stats_show">zobraziť</string>
+    <string name="linux_window_stats_restart_note">program spustený bez neho treba reštartovať</string>
+    <string name="linux_window_stats_text_size">veľkosť textu %1$d</string>
+    <string name="linux_window_stats_bigger">väčší text</string>
+    <string name="linux_window_stats_smaller">menší text</string>
 </resources>
