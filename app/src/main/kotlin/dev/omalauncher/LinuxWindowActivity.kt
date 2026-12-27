@@ -144,6 +144,7 @@ class LinuxWindowActivity : LauncherActivity() {
         val app = runtime.appOf(window) ?: return
         val display = runtime.linuxApps.displayOf(app)
         runtime.pinOutput(window, display.orientation)
+        runtime.pinOutput(app.id, null)
         requestedOrientation =
             when (display.orientation) {
                 AppOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

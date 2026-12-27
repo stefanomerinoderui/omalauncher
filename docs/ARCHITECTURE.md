@@ -573,7 +573,9 @@ they cover, in `owl/src/test` or `app/src/test`.
   `.desktop` file sets the default (`X-Omalauncher-Orientation`,
   `X-Omalauncher-Fullscreen`), `linux/AppDisplay.kt` keeps what the user chose
   in `linux-app-display.json`, and `LinuxWindowActivity.applyAppDisplay` applies it when a
-  window gets its app id. The long-press menu words (`landscape`, `portrait`,
+  window gets its app id. Programs read the screen's size before they open a
+  window, so `Runtime.launch` already reports the locked orientation, until that
+  window takes over. The long-press menu words (`landscape`, `portrait`,
   `autorotate`, `fullscreen`, `windowed`) come from `AppHit.Linux.actionWords`, and the stock
   drawer and strip name them in `strings`.
 - **What runs when Linux starts**: every entry in the guest's `~/.config/autostart`
