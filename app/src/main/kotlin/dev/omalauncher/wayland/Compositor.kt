@@ -140,12 +140,25 @@ class Surface(
     var wsi: WsiContent? = null
         private set
 
+    fun attachExternalWsi() {
+        (wsi ?: WsiContent().also { wsi = it }).attachExternal()
+    }
+
+    fun detachExternalWsi() {
+        wsi?.detachExternal()
+    }
+
     fun presented(frame: WsiFrame) {
         val content = wsi ?: WsiContent().also { wsi = it }
         if (store != null) replaceStore(null)
         bufferWidth = frame.swapchain.width
         bufferHeight = frame.swapchain.height
         content.add(frame)
+        val xdg = role as? XdgSurface
+        if (xdg != null) {
+            if (!xdg.initialCommitDone) xdg.onCommit()
+            if (!xdg.mapped) xdg.onCommit()
+        }
     }
 
     private fun closeWsi() {
@@ -319,13 +332,16 @@ class Surface(
         if (latched.sourceSet) source = latched.source
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
-            closeWsi()
             val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
             if (buffer == null) {
+                closeWsi()
                 bufferWidth = 0
                 bufferHeight = 0
                 replaceStore(null)
+            } else if (wsi?.external == true) {
+                buffer.release()
             } else {
+                closeWsi()
                 bufferWidth = buffer.width
                 bufferHeight = buffer.height
                 upload(buffer, scaleChanged, latched)

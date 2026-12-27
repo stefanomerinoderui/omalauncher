@@ -58,9 +58,18 @@ object Native {
 
     @JvmStatic external fun peerPid(fd: Int): Int
 
-    @JvmStatic external fun wsiReceive(fd: Int, out: IntArray): Boolean
+    @JvmStatic external fun wsiReceive(fd: Int, out: IntArray, modifiers: LongArray): Boolean
 
-    @JvmStatic external fun wsiCreate(fd: Int, width: Int, height: Int, count: Int): Long
+    @JvmStatic external fun wsiCreate(
+        fd: Int,
+        width: Int,
+        height: Int,
+        count: Int,
+        v2: Boolean,
+        vkFormat: Int,
+        modifiers: LongArray,
+        modifierCount: Int,
+    ): Long
 
     @JvmStatic external fun wsiRelease(swapchain: Long, index: Int, fence: Int)
 
@@ -81,6 +90,26 @@ object Native {
     ): Boolean
 
     @JvmStatic external fun windowHidePlane(window: Long)
+
+    @JvmStatic external fun windowOverlayBegin(window: Long, width: Int, height: Int, bounds: IntArray): Boolean
+
+    @JvmStatic external fun windowOverlayBlit(
+        window: Long,
+        store: Long,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        opaque: Boolean,
+        sourceX: Int,
+        sourceY: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+    )
+
+    @JvmStatic external fun windowOverlayEnd(window: Long)
+
+    @JvmStatic external fun windowHideOverlay(window: Long)
 
     @JvmStatic external fun windowBlitBuffer(window: Long, swapchain: Long, index: Int, fence: Int, x: Int, y: Int, width: Int, height: Int)
 

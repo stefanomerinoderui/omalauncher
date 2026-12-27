@@ -64,6 +64,7 @@ class Xwm(
     ) : ExternalToplevel {
         var serial: Long? = null
         var mapRequested = false
+        var surface: Surface? = null
         var toplevel: XdgToplevel? = null
         var popup: XdgPopup? = null
         var rect = Geometry(0, 0, 1, 1)
@@ -315,6 +316,14 @@ class Xwm(
         windows.values.firstOrNull { it.serial == serial }?.let(::attach)
     }
 
+    override fun surfaceOf(windowId: Int): Surface? =
+        synchronized(server) { windows[windowId]?.surface?.takeUnless { it.destroyed } }
+
+    override fun isUnmapped(windowId: Int): Boolean =
+        synchronized(server) {
+            windows[windowId]?.let { !it.mapRequested && !it.overrideRedirect && it.surface == null } ?: false
+        }
+
     private fun attach(window: XWindow) {
         if (window.toplevel != null || window.popup != null) return
         if (window.overrideRedirect) attachPopup(window) else if (window.mapRequested) attachToplevel(window)
@@ -322,6 +331,7 @@ class Xwm(
 
     private fun attachToplevel(window: XWindow) {
         val surface = window.serial?.let { surfaces.remove(it) } ?: return
+        window.surface = surface
         val xdg = XdgSurface(surface.client, 0, 1, surface)
         val toplevel = XdgToplevel(surface.client, 0, 1, xdg)
         toplevel.external = window
@@ -336,6 +346,7 @@ class Xwm(
     private fun attachPopup(window: XWindow) {
         val parent = (windows[window.transientFor]?.toplevel ?: lastActive?.toplevel) ?: return
         val surface = window.serial?.let { surfaces.remove(it) } ?: return
+        window.surface = surface
         val xdg = XdgSurface(surface.client, 0, 1, surface)
         val popup = XdgPopup(surface.client, 0, 1, xdg, parent.xdg, window.rect)
         popup.external = true
@@ -356,6 +367,7 @@ class Xwm(
         }
         window.toplevel = null
         window.popup = null
+        window.surface = null
         if (lastActive === window) lastActive = null
     }
 

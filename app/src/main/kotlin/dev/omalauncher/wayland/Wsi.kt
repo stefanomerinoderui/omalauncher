@@ -10,17 +10,34 @@ import kotlin.concurrent.thread
 private const val TAG = "wsi"
 private const val CREATE = 1
 private const val PRESENT = 2
+private const val CREATE_V2 = 5
+private const val FLAG_MAILBOX = 1
+private const val FLAG_X11 = 2
 private const val WORD_OP = 1
 private const val WORD_A = 2
 private const val WORD_B = 3
 private const val WORD_C = 4
 private const val WORD_D = 5
 private const val WORD_E = 6
+private const val WORD_F = 7
 private const val WORD_FENCE = 8
+private const val WORD_MODIFIERS = 9
+private const val MAX_MODIFIERS = 16
 private const val SURFACE_WAIT_MS = 1000
+private const val UNMAPPED_X11_WAIT_MS = 150
 private const val HIDDEN_FRAME_MS = 100L
 
 internal fun awaitedId(words: IntArray): Long = (words[WORD_B].toLong() and 0xffffffffL) or (words[WORD_C].toLong() shl 32)
+
+internal fun wsiIsX11(
+    op: Int,
+    flags: Int,
+): Boolean = op == CREATE_V2 && (flags and FLAG_X11) != 0
+
+internal fun wsiIsMailbox(
+    op: Int,
+    flags: Int,
+): Boolean = if (op == CREATE_V2) (flags and FLAG_MAILBOX) != 0 else flags != 0
 
 class WsiSwapchain(
     val ptr: Long,
@@ -57,11 +74,22 @@ class WsiFrame(
 
 class WsiContent {
     private val queue = ArrayDeque<WsiFrame>()
+    private var externalAttachments = 0
+
+    val external get() = externalAttachments > 0
 
     var shown: WsiFrame? = null
         private set
 
     val waiting get() = queue.isNotEmpty()
+
+    fun attachExternal() {
+        externalAttachments++
+    }
+
+    fun detachExternal() {
+        if (externalAttachments > 0) externalAttachments--
+    }
 
     fun add(frame: WsiFrame) {
         if (frame.swapchain.mailbox) dropAll()
@@ -82,6 +110,7 @@ class WsiContent {
     }
 
     fun close() {
+        externalAttachments = 0
         dropAll()
         shown?.let(::retire)
         shown = null
@@ -123,19 +152,30 @@ class WsiServer(
 
     private fun serve(fd: Int) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
-        val words = IntArray(9)
-        if (!Native.wsiReceive(fd, words) || words[WORD_OP] != CREATE) return Native.close(fd)
-        val surface = find(Native.peerPid(fd), words[WORD_A]) ?: return Native.close(fd)
+        val words = IntArray(10)
+        val modifiers = LongArray(MAX_MODIFIERS)
+        if (!Native.wsiReceive(fd, words, modifiers)) return Native.close(fd)
+        val op = words[WORD_OP]
+        if (op != CREATE && op != CREATE_V2) return Native.close(fd)
+        val v2 = op == CREATE_V2
+        val x11 = wsiIsX11(op, words[WORD_E])
+        val mailbox = wsiIsMailbox(op, words[WORD_E])
+        val surface = (if (x11) findX11(words[WORD_A]) else find(Native.peerPid(fd), words[WORD_A])) ?: return Native.close(fd)
         val width = words[WORD_B]
         val height = words[WORD_C]
-        val ptr = Native.wsiCreate(fd, width, height, words[WORD_D])
+        val ptr = Native.wsiCreate(fd, width, height, words[WORD_D], v2, words[WORD_F], modifiers, words[WORD_MODIFIERS])
         if (ptr == 0L) return Native.close(fd)
-        Log.i(TAG, "${width}x$height for process ${Native.peerPid(fd)}, ${if (words[WORD_E] != 0) "newest frame" else "every frame"}")
-        val swapchain = WsiSwapchain(ptr, width, height, mailbox = words[WORD_E] != 0)
-        while (Native.wsiReceive(fd, words)) {
-            if (words[WORD_OP] == PRESENT) present(surface, WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words)))
+        if (x11) synchronized(server) { if (!surface.destroyed) surface.attachExternalWsi() }
+        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(words[WORD_A])}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}")
+        val swapchain = WsiSwapchain(ptr, width, height, mailbox = mailbox)
+        try {
+            while (Native.wsiReceive(fd, words, modifiers)) {
+                if (words[WORD_OP] == PRESENT) present(surface, WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words)))
+            }
+        } finally {
+            if (x11) synchronized(server) { surface.detachExternalWsi() }
+            swapchain.unref()
         }
-        swapchain.unref()
     }
 
     private fun find(
@@ -147,6 +187,17 @@ class WsiServer(
             Thread.sleep(10)
         }
         Log.w(TAG, "no surface $id of process $pid")
+        return null
+    }
+
+    private fun findX11(windowId: Int): Surface? {
+        for (attempt in 0 until SURFACE_WAIT_MS / 10) {
+            val xw = server.xwayland
+            xw?.surfaceOf(windowId)?.let { return it }
+            if (attempt >= UNMAPPED_X11_WAIT_MS / 10 && xw?.isUnmapped(windowId) == true) break
+            Thread.sleep(10)
+        }
+        Log.w(TAG, "no mapped x11 window 0x${Integer.toHexString(windowId)}")
         return null
     }
 

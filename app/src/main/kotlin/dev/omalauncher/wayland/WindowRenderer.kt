@@ -108,6 +108,30 @@ private fun whole(
     return 1
 }
 
+internal fun overlayBounds(
+    layers: List<Layer>,
+    width: Int,
+    height: Int,
+    out: IntArray,
+): Boolean {
+    var l = Int.MAX_VALUE
+    var t = Int.MAX_VALUE
+    var r = Int.MIN_VALUE
+    var b = Int.MIN_VALUE
+    for (layer in layers) {
+        if (layer.store == null || layer.width <= 0 || layer.height <= 0) continue
+        l = minOf(l, layer.x)
+        t = minOf(t, layer.y)
+        r = maxOf(r, layer.x + layer.width)
+        b = maxOf(b, layer.y + layer.height)
+    }
+    out[0] = l.coerceAtLeast(0)
+    out[1] = t.coerceAtLeast(0)
+    out[2] = r.coerceAtMost(width)
+    out[3] = b.coerceAtMost(height)
+    return out[0] < out[2] && out[1] < out[3]
+}
+
 internal fun uncovered(
     rect: IntArray,
     left: Int,
@@ -197,6 +221,10 @@ class WindowRenderer(
 
     private var onPlane: Pair<WsiFrame, Layer>? = null
     private var copied: List<WsiFrame> = emptyList()
+    private var drawnOverlay: List<Layer> = emptyList()
+    private var showingOverlay = false
+    private var overlayRedrawAll = true
+    private val overlayRect = IntArray(4)
 
     @Volatile
     private var redrawAll = true
@@ -220,6 +248,9 @@ class WindowRenderer(
             native = Native.windowCreate(surface, w, h, translucent)
             onPlane = null
             copied = emptyList()
+            drawnOverlay = emptyList()
+            showingOverlay = false
+            overlayRedrawAll = true
             width = w
             height = h
             bufferWidth = w
@@ -283,14 +314,19 @@ class WindowRenderer(
                     buildScene().also { built -> built.forEach { it.surface.flushFrames(time) } }
                 }
             val images = synchronized(server) { layers.map { it.surface.wsi?.advance() } }
-            val top = images.lastOrNull()?.takeIf { !translucent }
-            val below = if (top == null) images else images.dropLast(1)
-            val painted = fitBuffers(layers)
+            val planeIndex = if (translucent) -1 else images.indexOfLast { it != null }
+            val top = if (planeIndex >= 0) images[planeIndex] else null
+            val topLayer = if (planeIndex >= 0) layers[planeIndex] else null
+            val baseLayers = if (planeIndex >= 0) layers.subList(0, planeIndex) else layers
+            val below = if (planeIndex >= 0) images.subList(0, planeIndex) else images
+            val overlayLayers = if (planeIndex >= 0) layers.subList(planeIndex + 1, layers.size) else emptyList()
+            val painted = fitBuffers(baseLayers, hasPlane = planeIndex >= 0)
             val copies = below.filterNotNull()
             if (copies != copied) redrawAll = true
             copied = copies
             redrawAll = collectDirty(painted) && !draw(painted, below)
-            showOnPlane(top, layers.lastOrNull())
+            showOnPlane(top, topLayer)
+            overlayRedrawAll = drawOverlay(overlayLayers)
             synchronized(server) { images.forEach { it?.tellShown() } }
             if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true } }) requestFrame()
             drawn = painted
@@ -337,8 +373,57 @@ class WindowRenderer(
         onPlane = image to layer
     }
 
-    private fun fitBuffers(layers: List<Layer>): List<Layer> {
-        val only = layers.singleOrNull()?.takeIf { !translucent && it.source == null && visibleBottom() == height }
+    private fun drawOverlay(layers: List<Layer>): Boolean {
+        var damaged = false
+        for (layer in layers) {
+            val store = layer.store ?: continue
+            if (synchronized(store) { store.takeDamage() } != null) damaged = true
+        }
+        if (layers.isEmpty() || !overlayBounds(layers, width, height, overlayRect)) {
+            if (showingOverlay) Native.windowHideOverlay(native)
+            showingOverlay = false
+            drawnOverlay = layers
+            return false
+        }
+        if (!overlayRedrawAll && !damaged && layers == drawnOverlay && showingOverlay) return false
+        if (!Native.windowOverlayBegin(native, width, height, overlayRect)) return true
+        for (layer in layers) {
+            val store = layer.store ?: continue
+            synchronized(store) {
+                if (store.ptr != 0L) blitOverlay(layer, store)
+            }
+        }
+        Native.windowOverlayEnd(native)
+        showingOverlay = true
+        drawnOverlay = layers
+        return false
+    }
+
+    private fun blitOverlay(
+        layer: Layer,
+        store: PixelStore,
+    ) {
+        val source = layer.source
+        Native.windowOverlayBlit(
+            native,
+            store.ptr,
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height,
+            store.opaque,
+            fixed16(source?.x ?: 0f),
+            fixed16(source?.y ?: 0f),
+            fixed16(source?.width ?: store.width.toFloat()),
+            fixed16(source?.height ?: store.height.toFloat()),
+        )
+    }
+
+    private fun fitBuffers(
+        layers: List<Layer>,
+        hasPlane: Boolean = false,
+    ): List<Layer> {
+        val only = layers.singleOrNull()?.takeIf { !hasPlane && !translucent && it.source == null && visibleBottom() == height }
         val store = only?.store
         val scaled = store?.let { hardwareScale(intArrayOf(only.x, only.y, only.width, only.height), it.width, it.height, width, height) }
         val w = scaled?.bufferWidth ?: width

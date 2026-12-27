@@ -52,6 +52,7 @@ fun interface Deferred {
 class Client(
     val server: WaylandServer,
     private val fd: Int,
+    private val sink: ((Event) -> Unit)? = null,
 ) {
     val objects = HashMap<Int, Resource>()
 
@@ -162,7 +163,8 @@ class Client(
     fun <T : Resource> all(type: Class<T>): List<T> = (typed[type] ?: emptyList<Resource>()) as List<T>
 
     fun send(event: Event) {
-        if (alive) outbox.put(event) else event.releaseFd()
+        if (!alive) return event.releaseFd()
+        if (sink != null) sink(event) else outbox.put(event)
     }
 
     fun postError(
@@ -218,7 +220,7 @@ class Client(
     private val sent = ArrayList<Event>()
 
     // Declared after every field writeLoop uses: those declared below it would still be null when it starts.
-    private val writer = thread(name = "wl-writer-$fd", isDaemon = true) { writeLoop() }
+    private val writer = if (sink == null) thread(name = "wl-writer-$fd", isDaemon = true) { writeLoop() } else null
 
     private fun flush(
         buf: ByteBuffer,
@@ -277,7 +279,7 @@ class Client(
             }
         } finally {
             disconnect()
-            writer.join(1000)
+            writer?.join(1000)
             Native.shutdown(fd)
             synchronized(server) {
                 objects.values.toList().forEach {
