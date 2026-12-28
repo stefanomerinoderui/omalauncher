@@ -44,6 +44,8 @@ internal fun fitAspect(
     contentH: Float,
 ): IntArray {
     if (boxW <= 0 || boxH <= 0 || contentW <= 0f || contentH <= 0f) return intArrayOf(0, 0, boxW, boxH)
+    val singlePixel = contentW <= 1f && contentH <= 1f
+    if (singlePixel) return intArrayOf(0, 0, boxW, boxH)
     val boxAspect = boxW.toFloat() / boxH
     val contentAspect = contentW / contentH
     if (kotlin.math.abs(boxAspect - contentAspect) / boxAspect < ASPECT_TOLERANCE) return intArrayOf(0, 0, boxW, boxH)
