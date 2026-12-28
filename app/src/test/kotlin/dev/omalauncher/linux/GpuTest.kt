@@ -50,10 +50,8 @@ class GpuTest {
         assertTrue(GpuDrivers.mesaZinkScript().contains(GpuDrivers.WSI_LAYER_JSON))
     }
 
-    @Test fun maliSharesTheLaunchersBuffersTheWayAndroidMapsThem() {
-        val clearsSystemCoherency = "PANVK_KBASE_IMPORT_CLEAR=0x400"
-        assertTrue(clearsSystemCoherency in GpuDrivers.of(GpuKind.MALI).env)
-        assertFalse(clearsSystemCoherency in GpuDrivers.of(GpuKind.TURNIP).env)
+    @Test fun programsKeepSystemCoherencyForTheirOwnMemory() {
+        for (kind in GpuKind.entries) assertFalse(GpuDrivers.of(kind).env.any { it.startsWith("PANVK_KBASE_IMPORT_CLEAR=") })
     }
 
     @Test fun overlaysComeBeforeTheSwapchainLayer() {
@@ -194,14 +192,14 @@ class GpuTest {
         assertTrue(probe.contains("export LIBGL_DRIVERS_PATH='/usr/local/omalauncher-mesa/lib/dri';"))
         assertTrue(probe.contains("export __EGL_VENDOR_LIBRARY_FILENAMES='/usr/local/share/glvnd/egl_vendor.d/50_mesa.json';"))
         val extractAt = script.indexOf("tar -xJf '/usr/local/share/omalauncher/mesa-zink.tar.xz' -C / &&")
-        val tarHashAt = script.indexOf("575e77003c9d5a5a098e8da8790c9d773504bbe7b9698e9b17f0fc9a167f133e")
+        val tarHashAt = script.indexOf("44741ecd010993fdf1d5f7201c4d55d1dc666cbbf9e0aa9817ee61d5a00559f5")
         assertTrue(tarHashAt >= 0 && extractAt > tarHashAt)
         assertTrue(script.indexOf("rm -rf '/usr/local/omalauncher-mesa' && tar -xJf") > tarHashAt)
         assertFalse(script.contains("--absolute-names"))
         assertTrue(script.contains("! grep -Ev '^usr/local/omalauncher-mesa/'"))
         assertTrue(script.contains("/usr/local/omalauncher-mesa/lib/libEGL_mesa.so"))
         assertTrue(script.contains("20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"))
-        assertTrue(script.contains("{ grep -qx '575e77003c9d5a5a098e8da8790c9d773504bbe7b9698e9b17f0fc9a167f133e' '/usr/local/omalauncher-mesa/bundle.sha256'"))
+        assertTrue(script.contains("{ grep -qx '44741ecd010993fdf1d5f7201c4d55d1dc666cbbf9e0aa9817ee61d5a00559f5' '/usr/local/omalauncher-mesa/bundle.sha256'"))
         assertTrue(script.indexOf("> '/usr/local/omalauncher-mesa/bundle.sha256'") > extractAt)
         assertEquals("Adreno", driver.label)
     }

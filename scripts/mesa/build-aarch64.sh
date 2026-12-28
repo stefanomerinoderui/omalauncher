@@ -138,7 +138,7 @@ sha256sum /mesa-zink.tar.xz
 sha256sum /dest/usr/local/omalauncher-mesa/lib/libEGL_mesa.so
 EOF
 chmod +x "$ROOT/build-inner.sh"
-cp "$(dirname "$0")/wsi-layer/omalauncher_wsi.c" "$ROOT/omalauncher_wsi.c"
+cp "$(dirname "$0")/wsi-layer/omalauncher_wsi.c" "$(dirname "$0")/wsi-layer/panvk_import.h" "$ROOT/"
 
 # A user namespace may mount proc only after it has a new pid namespace.
 unshare -U -r -m -p -f --propagation private bash -c "

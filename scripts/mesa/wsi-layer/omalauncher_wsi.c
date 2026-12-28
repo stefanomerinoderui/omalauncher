@@ -16,6 +16,8 @@
 #include <vulkan/vulkan.h>
 #include <wayland-client.h>
 
+#include "panvk_import.h"
+
 #define EXPORT __attribute__((visibility("default")))
 #define MAX_IMAGES 4
 #define MAX_MODIFIERS 16
@@ -288,6 +290,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL create_device(VkPhysicalDevice physical, c
         if (strcmp(info->ppEnabledExtensionNames[i], VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) swapchain_wanted = 1;
     }
     int use = swapchain_wanted && supported(in, physical);
+    panvk_import_prepare();
     VkDeviceCreateInfo changed = *info;
     const char **names = calloc(info->enabledExtensionCount + NEEDED, sizeof *names);
     if (!names) return VK_ERROR_OUT_OF_HOST_MEMORY;
@@ -586,7 +589,9 @@ static VkResult import_image(struct device *d, VkDevice device, const VkSwapchai
         .allocationSize = needs.size,
         .memoryTypeIndex = (uint32_t) __builtin_ctz(types),
     };
+    panvk_import_begin_shared();
     result = d->AllocateMemory(device, &allocate, NULL, &image->memory);
+    panvk_import_end_shared();
     if (result != VK_SUCCESS) {
         close(copy);
         return result;
@@ -600,6 +605,14 @@ static VkResult import_image(struct device *d, VkDevice device, const VkSwapchai
     };
     VkFenceCreateInfo fence = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .pNext = &exported};
     return d->CreateFence(device, &fence, NULL, &image->fence);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL allocate_memory(VkDevice device, const VkMemoryAllocateInfo *info,
+                                                      const VkAllocationCallbacks *allocator, VkDeviceMemory *memory) {
+    panvk_import_begin_own();
+    VkResult result = device_of(device)->AllocateMemory(device, info, allocator, memory);
+    panvk_import_end_own();
+    return result;
 }
 
 static uint32_t collect_modifiers(struct device *d, const VkSwapchainCreateInfoKHR *info, uint64_t out[MAX_MODIFIERS]) {
@@ -994,6 +1007,7 @@ static PFN_vkVoidFunction hook(const char *name) {
         HOOK(DestroyInstance, destroy_instance)
         HOOK(CreateDevice, create_device)
         HOOK(DestroyDevice, destroy_device)
+        HOOK(AllocateMemory, allocate_memory)
         HOOK(CreateWaylandSurfaceKHR, create_wayland_surface)
         HOOK(CreateXlibSurfaceKHR, create_xlib_surface)
         HOOK(CreateXcbSurfaceKHR, create_xcb_surface)

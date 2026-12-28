@@ -46,7 +46,6 @@ internal data class GpuDriver(
         "LIBGL_DRIVERS_PATH=/usr/local/omalauncher-mesa/lib/dri",
         "__EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
     ),
-    val driverEnv: List<String> = emptyList(),
     val retryEnv: List<String> = emptyList(),
 ) {
     val env: List<String> =
@@ -58,7 +57,7 @@ internal data class GpuDriver(
             "MESA_SHADER_CACHE_MAX_SIZE=2G",
             "OMALAUNCHER_VK_WSI=1",
             "XDG_DATA_DIRS=/usr/local/share:/usr/share:${GpuDrivers.WSI_LAYER_DATA}",
-        ) + openGlEnv + driverEnv
+        ) + openGlEnv
 
     val librarySha256: String
         get() = when (val payload = payload) {
@@ -127,7 +126,7 @@ internal object GpuDrivers {
     const val WSI_LAYER_DATA = "/usr/local/omalauncher-mesa/share"
     const val WSI_LAYER_JSON = "$WSI_LAYER_DATA/vulkan/implicit_layer.d/omalauncher_wsi.json"
     const val LEGACY_WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
-    const val MESA_ZINK_TAR_SHA256 = "575e77003c9d5a5a098e8da8790c9d773504bbe7b9698e9b17f0fc9a167f133e"
+    const val MESA_ZINK_TAR_SHA256 = "44741ecd010993fdf1d5f7201c4d55d1dc666cbbf9e0aa9817ee61d5a00559f5"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
     const val MESA_ZINK_LIB_SHA256 = "20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"
     /**
@@ -135,8 +134,6 @@ internal object GpuDrivers {
      * libgallium, so a rebuilt bundle can keep the same libEGL; this changes anyway.
      */
     const val MESA_ZINK_STAMP = "/usr/local/omalauncher-mesa/bundle.sha256"
-
-    private const val BASE_MEM_COHERENT_SYSTEM = "0x400"
 
     private val mali = GpuDriver(
         kind = GpuKind.MALI,
@@ -151,7 +148,6 @@ internal object GpuDrivers {
         driverPath = "/usr/local/lib64/libvulkan_panfrost.so",
         icdPath = "/usr/local/share/vulkan/icd.d/panfrost_icd.aarch64.json",
         apiVersion = "1.4.363",
-        driverEnv = listOf("PANVK_KBASE_IMPORT_CLEAR=$BASE_MEM_COHERENT_SYSTEM"),
         retryEnv = listOf("PANVK_KBASE_TILER_IR=0"),
     )
 
