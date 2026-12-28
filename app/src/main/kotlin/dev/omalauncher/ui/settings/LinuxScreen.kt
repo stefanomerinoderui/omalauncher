@@ -7,7 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +48,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import dev.omalauncher.system.hasPermission
+import dev.omalauncher.ui.ActionsRow
 import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.JobLog
 import dev.omalauncher.ui.Mono
@@ -196,31 +199,36 @@ private fun FexRow(runtime: Runtime) {
             else -> stringResource(R.string.linux_fex_offer)
         }
     Column(Modifier.card()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        ActionsRow(
+            actions = {
+                val passed = Modifier.takesPassedKeys().passesKeys()
+                FlowRow(horizontalArrangement = Arrangement.End) {
+                    when {
+                        state is JobState.Working -> {}
+                        state is JobState.Failed -> BracketAction(stringResource(R.string.linux_retry), Palette.accent, passed, runtime::installFex)
+                        fex.installed -> {
+                            if (fex.outdated && fex.prebuiltAvailable) {
+                                BracketAction(stringResource(R.string.linux_fex_from_file), Palette.accent, passed, runtime::installFexPrebuilt)
+                            }
+                            BracketAction(stringResource(R.string.linux_fex_rebuild), Palette.muted, passed, runtime::installFex)
+                            BracketAction(stringResource(R.string.linux_fex_remove), Palette.red, passed) { confirmRemove = true }
+                        }
+                        else -> {
+                            if (fex.prebuiltAvailable) {
+                                BracketAction(stringResource(R.string.linux_fex_from_file), Palette.accent, passed, runtime::installFexPrebuilt)
+                            }
+                            BracketAction(stringResource(R.string.linux_fex_install), Palette.accent, passed, runtime::installFex)
+                        }
+                    }
+                }
+            },
+        ) {
+            Column {
                 BasicText(stringResource(R.string.linux_fex_title), style = Mono.copy(fontSize = TextSize.Item))
                 BasicText(
                     status,
                     style = Mono.copy(color = if (fex.installed && state !is JobState.Failed) Palette.green else Palette.muted, fontSize = TextSize.Small),
                 )
-            }
-            val passed = Modifier.takesPassedKeys().passesKeys()
-            when {
-                state is JobState.Working -> {}
-                state is JobState.Failed -> BracketAction(stringResource(R.string.linux_retry), Palette.accent, passed, runtime::installFex)
-                fex.installed -> {
-                    if (fex.outdated && fex.prebuiltAvailable) {
-                        BracketAction(stringResource(R.string.linux_fex_from_file), Palette.accent, passed, runtime::installFexPrebuilt)
-                    }
-                    BracketAction(stringResource(R.string.linux_fex_rebuild), Palette.muted, passed, runtime::installFex)
-                    BracketAction(stringResource(R.string.linux_fex_remove), Palette.red, passed) { confirmRemove = true }
-                }
-                else -> {
-                    if (fex.prebuiltAvailable) {
-                        BracketAction(stringResource(R.string.linux_fex_from_file), Palette.accent, passed, runtime::installFexPrebuilt)
-                    }
-                    BracketAction(stringResource(R.string.linux_fex_install), Palette.accent, passed, runtime::installFex)
-                }
             }
         }
         if (confirmRemove && fex.installed && state !is JobState.Working) {
