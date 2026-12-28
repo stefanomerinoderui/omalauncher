@@ -266,6 +266,7 @@
     <string name="linux_window_stats_text_size">ขนาดข้อความ %1$d</string>
     <string name="linux_window_stats_bigger">ข้อความใหญ่ขึ้น</string>
     <string name="linux_window_stats_smaller">ข้อความเล็กลง</string>
+    <string name="linux_window_shaders">คอมไพล์เชดเดอร์</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>

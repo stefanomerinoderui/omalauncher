@@ -299,5 +299,6 @@
     <string name="linux_window_stats_text_size">veľkosť textu %1$d</string>
     <string name="linux_window_stats_bigger">väčší text</string>
     <string name="linux_window_stats_smaller">menší text</string>
+    <string name="linux_window_shaders">kompilácia shaderov</string>
     <string name="linux_error_not_verified">nedá sa overiť, že stiahnutý súbor pochádza od Arch Linux ARM, preto sa nerozbalil</string>
 </resources>

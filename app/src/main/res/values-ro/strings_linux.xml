@@ -294,5 +294,6 @@
     <string name="linux_window_stats_text_size">dimensiunea textului %1$d</string>
     <string name="linux_window_stats_bigger">text mai mare</string>
     <string name="linux_window_stats_smaller">text mai mic</string>
+    <string name="linux_window_shaders">compilare shadere</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

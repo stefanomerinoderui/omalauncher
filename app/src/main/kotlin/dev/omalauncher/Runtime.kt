@@ -832,7 +832,7 @@ class Runtime(
     private fun hudEnv(app: LinuxApp): List<String> {
         val display = linuxApps.displayOf(app)
         val shown = linuxApps.statsOf(app)
-        val env = if (shown) statsEnv(proot.rootfs) else emptyList()
+        val env = statsEnv(proot.rootfs, shown, linuxApps.shadersOf(app))
         val chosen = shown || display.stats != null || display.hudTextSize != null
         if (!chosen || !linuxApps.hud.installed) return env
         return env + linuxApps.hud.start(app.id, display.stats != false, display.hudTextSize)

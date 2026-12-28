@@ -289,5 +289,6 @@
     <string name="linux_window_stats_text_size">szövegméret: %1$d</string>
     <string name="linux_window_stats_bigger">nagyobb szöveg</string>
     <string name="linux_window_stats_smaller">kisebb szöveg</string>
+    <string name="linux_window_shaders">shader-fordítás</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

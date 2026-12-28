@@ -304,5 +304,6 @@
     <string name="linux_window_stats_text_size">metin boyutu %1$d</string>
     <string name="linux_window_stats_bigger">daha büyük metin</string>
     <string name="linux_window_stats_smaller">daha küçük metin</string>
+    <string name="linux_window_shaders">shader derleme</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

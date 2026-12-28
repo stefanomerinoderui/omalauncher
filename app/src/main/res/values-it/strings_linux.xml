@@ -291,6 +291,7 @@
     <string name="linux_window_stats_text_size">dimensione testo %1$d</string>
     <string name="linux_window_stats_bigger">testo più grande</string>
     <string name="linux_window_stats_smaller">testo più piccolo</string>
+    <string name="linux_window_shaders">compilazione shader</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

@@ -370,5 +370,6 @@
     <string name="linux_window_stats_text_size">rozmiar tekstu %1$d</string>
     <string name="linux_window_stats_bigger">większy tekst</string>
     <string name="linux_window_stats_smaller">mniejszy tekst</string>
+    <string name="linux_window_shaders">kompilacja shaderów</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

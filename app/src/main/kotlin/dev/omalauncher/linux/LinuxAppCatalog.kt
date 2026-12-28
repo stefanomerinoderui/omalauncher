@@ -44,6 +44,8 @@ class LinuxAppCatalog(
 
     fun statsOf(app: LinuxApp): Boolean = displayOf(app).stats ?: app.stats
 
+    fun shadersOf(app: LinuxApp): Boolean = displayOf(app).shaders ?: app.shaders
+
     fun fastX87Of(app: LinuxApp): Boolean = displayOf(app).fastX87 ?: app.fastX87
 
     fun fastMemoryOf(app: LinuxApp): Boolean = displayOf(app).fastMemory ?: app.fastMemory

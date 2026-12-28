@@ -288,5 +288,6 @@
     <string name="linux_window_stats_text_size">textstorlek %1$d</string>
     <string name="linux_window_stats_bigger">större text</string>
     <string name="linux_window_stats_smaller">mindre text</string>
+    <string name="linux_window_shaders">shaderkompilering</string>
     <string name="linux_error_not_verified">kan inte bekräfta att nedladdningen kommer från Arch Linux ARM, så den packades inte upp</string>
 </resources>

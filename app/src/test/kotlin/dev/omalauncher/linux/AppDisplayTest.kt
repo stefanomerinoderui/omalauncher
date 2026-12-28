@@ -48,6 +48,9 @@ class AppDisplayTest {
         assertNull(auto.stats)
         assertEquals(true, auto.with("stats")?.stats)
         assertEquals(false, auto.with("nostats")?.stats)
+        assertNull(auto.shaders)
+        assertEquals(true, auto.with("shaders")?.shaders)
+        assertEquals(false, auto.with("noshaders")?.shaders)
     }
 
     @Test fun anUnknownSettingChangesNothing() {
@@ -65,11 +68,20 @@ class AppDisplayTest {
                 "vkcube" to auto.copy(fexCache = false),
                 "supertux" to auto.copy(pad = true),
                 "gimp" to auto.copy(floating = true),
-                "vkcubepp" to auto.copy(stats = true),
-                "quakelive" to auto.copy(fastX87 = true, fastMemory = false),
+                "vkcubepp" to auto.copy(stats = true, shaders = false),
+                "quakelive" to auto.copy(fastX87 = true, fastMemory = false, shaders = true),
             )
         store.write(saved)
         assertEquals(saved, AppDisplayStore(file).read())
+    }
+
+    @Test fun anOldStoreWithoutShadersReadsNull() {
+        val file = Files.createTempDirectory("display").resolve("linux-app-display.json").toFile()
+        file.writeText("""{"v":1,"data":{"game":{"orientation":"landscape","fullscreen":true,"game":true,"stretch":false,"stats":true}}}""")
+        val read = AppDisplayStore(file).read().getValue("game")
+        assertEquals(AppOrientation.LANDSCAPE, read.orientation)
+        assertEquals(true, read.stats)
+        assertNull(read.shaders)
     }
 
     @Test fun fexSpeedSwitchesstayOffByDefaultAndSetTheirVariablesWhenChosen() {

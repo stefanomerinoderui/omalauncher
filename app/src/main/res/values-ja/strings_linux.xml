@@ -299,5 +299,6 @@
     <string name="linux_window_stats_text_size">文字サイズ %1$d</string>
     <string name="linux_window_stats_bigger">文字を大きく</string>
     <string name="linux_window_stats_smaller">文字を小さく</string>
+    <string name="linux_window_shaders">シェーダーコンパイル</string>
     <string name="linux_error_not_verified">ダウンロードしたファイルが Arch Linux ARM のものと確認できないため、展開しませんでした</string>
 </resources>

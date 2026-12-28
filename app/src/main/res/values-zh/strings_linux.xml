@@ -282,6 +282,7 @@
     <string name="linux_window_stats_text_size">文字大小 %1$d</string>
     <string name="linux_window_stats_bigger">放大文字</string>
     <string name="linux_window_stats_smaller">缩小文字</string>
+    <string name="linux_window_shaders">着色器编译</string>
 
     <string name="settings_system_updating">正在更新系统：%1$s…</string>
     <string name="settings_system_update_failed">系统更新没有完成</string>

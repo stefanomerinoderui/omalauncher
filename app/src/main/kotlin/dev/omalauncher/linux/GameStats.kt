@@ -7,20 +7,42 @@ import java.io.File
 private const val MANGOHUD = "usr/bin/mangohud"
 private const val MANGOHUD_CONFIG = "root/.config/MangoHud/MangoHud.conf"
 private const val HUD_CONFIGS = "root/.config/omalauncher/mangohud"
-private const val MANGOHUD_ROWS =
-    "fps,frametime,frame_timing,cpu_stats,cpu_temp,gpu_stats,gpu_temp,gpu_core_clock,ram,swap,throttling_status"
+private val MANGOHUD_ROWS =
+    listOf(
+        "fps",
+        "fps_metrics=avg,0.01,0.001",
+        "frametime",
+        "frame_timing",
+        "cpu_stats",
+        "cpu_temp",
+        "gpu_stats",
+        "gpu_temp",
+        "gpu_core_clock",
+        "ram",
+        "swap",
+        "throttling_status",
+    )
 private const val MANGOHUD_TEXT_SIZE = 24
 private const val TEXT_SIZE_STEP = 2
 private val TEXT_SIZES = 8..48
 
-internal fun statsEnv(rootfs: File): List<String> =
-    if (File(rootfs, MANGOHUD).exists()) listOf("DXVK_HUD=compiler", "MANGOHUD=1") else listOf("DXVK_HUD=fps,compiler")
+internal fun statsEnv(
+    rootfs: File,
+    stats: Boolean = true,
+    shaders: Boolean = true,
+): List<String> =
+    when {
+        stats && File(rootfs, MANGOHUD).exists() -> listOf(if (shaders) "DXVK_HUD=compiler" else "DXVK_HUD=", "MANGOHUD=1")
+        stats -> listOf(if (shaders) "DXVK_HUD=fps,compiler" else "DXVK_HUD=fps")
+        shaders -> listOf("DXVK_HUD=compiler")
+        else -> listOf("DXVK_HUD=")
+    }
 
 class HudConfig(private val rootfs: File) {
     val installed: Boolean get() = File(rootfs, MANGOHUD).exists()
 
     private fun userLines(): List<String> =
-        File(rootfs, MANGOHUD_CONFIG).takeIf { it.isFile }?.readLines() ?: MANGOHUD_ROWS.split(",")
+        File(rootfs, MANGOHUD_CONFIG).takeIf { it.isFile }?.readLines() ?: MANGOHUD_ROWS
 
     fun textSize(chosen: Int?): Int =
         chosen ?: userLines().firstNotNullOfOrNull { line -> line.takeIf { keyOf(it) == "font_size" }?.substringAfter('=')?.trim()?.toIntOrNull() }

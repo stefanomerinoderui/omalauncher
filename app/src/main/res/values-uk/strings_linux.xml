@@ -314,5 +314,6 @@
     <string name="linux_window_stats_text_size">розмір тексту %1$d</string>
     <string name="linux_window_stats_bigger">більший текст</string>
     <string name="linux_window_stats_smaller">менший текст</string>
+    <string name="linux_window_shaders">компіляція шейдерів</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

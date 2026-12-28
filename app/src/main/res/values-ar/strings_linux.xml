@@ -380,5 +380,6 @@
     <string name="linux_window_stats_text_size">حجم النص %1$d</string>
     <string name="linux_window_stats_bigger">نص أكبر</string>
     <string name="linux_window_stats_smaller">نص أصغر</string>
+    <string name="linux_window_shaders">ترجمة المظللات</string>
     <string name="linux_error_not_verified">تعذر التأكد من أن التنزيل صادر عن ⁨Arch Linux ARM⁩، لذلك لم يُفك ضغطه</string>
 </resources>

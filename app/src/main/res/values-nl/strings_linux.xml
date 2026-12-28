@@ -289,5 +289,6 @@
     <string name="linux_window_stats_text_size">tekstgrootte %1$d</string>
     <string name="linux_window_stats_bigger">grotere tekst</string>
     <string name="linux_window_stats_smaller">kleinere tekst</string>
+    <string name="linux_window_shaders">shadercompilatie</string>
     <string name="linux_error_not_verified">kan niet bevestigen dat de download van Arch Linux ARM komt, dus die is niet uitgepakt</string>
 </resources>
