@@ -70,6 +70,7 @@ class PointerConstraintsResource(
         val constraint = PointerConstraint(client, newId, version, surface, confines = opcode == 2, oneshot, region)
         client.register(constraint)
         client.server.constraints.add(constraint)
+        client.server.input.constraintAdded(constraint)
     }
 }
 

@@ -514,6 +514,7 @@ private class WindowSurfaceView(
         super.onPointerCaptureChange(hasCapture)
         capturedButtons = 0
         runtime.server.postInput { setPointerCapture(window, hasCapture) }
+        if (!hasCapture && capturesPointer && hasWindowFocus()) requestPointerCapture()
     }
 
     override fun onCapturedPointerEvent(event: MotionEvent): Boolean {

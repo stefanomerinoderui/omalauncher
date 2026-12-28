@@ -51,6 +51,7 @@ class Input(
 
     private var pointerX = 0f
     private var pointerY = 0f
+    private var capturing: XdgToplevel? = null
     private var captured: PointerConstraint? = null
         set(value) {
             field = value
@@ -249,26 +250,36 @@ class Input(
         window: XdgToplevel,
         has: Boolean,
     ) {
+        capturing = window.takeIf { has }
         val next = if (has) server.constraints.firstOrNull { !it.spent && server.toplevelOf(it.surface) === window } else null
         if (next === captured) return
         captured?.let(::release)
         if (next == null) return
-        if (pointerFocus !== next.surface) pointerMotion(next.surface, next.surface.contentWidth / 2, next.surface.contentHeight / 2)
+        if (pointerFocus !== next.surface) pointerMotion(next.surface, next.surface.width / 2f, next.surface.height / 2f)
         captured = next
         next.activate()
     }
 
     private fun release(constraint: PointerConstraint) {
+        letGo(constraint)
+        constraint.deactivate()
+    }
+
+    private fun letGo(constraint: PointerConstraint) {
         captured = null
         constraint.positionHint?.let { (x, y) ->
             pointerX = x
             pointerY = y
         }
-        constraint.deactivate()
+    }
+
+    fun constraintAdded(constraint: PointerConstraint) {
+        val window = capturing ?: return
+        if (captured == null && server.toplevelOf(constraint.surface) === window) setPointerCapture(window, true)
     }
 
     fun constraintGone(constraint: PointerConstraint) {
-        if (captured === constraint) captured = null
+        if (captured === constraint) letGo(constraint)
     }
 
     fun capturedMotion(
@@ -279,8 +290,8 @@ class Input(
         val surface = constraint.surface
         sendRelative(surface.client, dx, dy)
         if (!constraint.confines) return pointersOf(surface.client).forEach { it.frame() }
-        val x = (pointerX + dx).coerceIn(0f, (surface.contentWidth - 1).coerceAtLeast(0f))
-        val y = (pointerY + dy).coerceIn(0f, (surface.contentHeight - 1).coerceAtLeast(0f))
+        val x = (pointerX + dx).coerceIn(0f, (surface.width - 1f).coerceAtLeast(0f))
+        val y = (pointerY + dy).coerceIn(0f, (surface.height - 1f).coerceAtLeast(0f))
         if (constraint.region?.let { regionContains(it, x, y) } == false) return
         pointerX = x
         pointerY = y

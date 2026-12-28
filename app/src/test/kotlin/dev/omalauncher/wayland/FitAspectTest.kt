@@ -19,4 +19,9 @@ class FitAspectTest {
     @Test fun anUnknownContentSizeFillsTheBox() {
         assertArrayEquals(intArrayOf(0, 0, 640, 480), fitAspect(640, 480, 0f, 0f))
     }
+
+    @Test
+    fun aSinglePixelStretchedBehindAGameFillsItsBox() {
+        assertArrayEquals(intArrayOf(0, 0, 2712, 1220), fitAspect(2712, 1220, 1f, 1f))
+    }
 }
