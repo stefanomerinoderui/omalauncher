@@ -52,7 +52,7 @@ interface XwaylandHooks {
         serial: Long,
     )
 
-    fun surfaceOf(windowId: Int): Surface? = null
+    fun topLevelOf(windowId: Int): Int? = null
 
-    fun isUnmapped(windowId: Int): Boolean = false
+    fun surfaceOf(topLevel: Int): Surface? = null
 }

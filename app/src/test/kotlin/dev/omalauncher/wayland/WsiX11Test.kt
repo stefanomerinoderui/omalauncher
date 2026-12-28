@@ -3,6 +3,8 @@ package dev.omalauncher.wayland
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,5 +63,35 @@ class WsiX11Test {
 
         surface.detachExternalWsi()
         assertFalse(surface.wsi?.external == true)
+    }
+
+    @Test
+    fun aFrameDrawnBeforeItsWindowAppearsIsShownThere() {
+        val server = WaylandServer("/tmp/unused", NoopWindowHooks)
+        val client = Client(server, -1) { }
+        val swapchain = WsiSwapchain(ptr = 1L, width = 640, height = 480, mailbox = false)
+        val moves = ArrayList<Pair<Surface?, Surface?>>()
+        var shownAt: Surface? = null
+        val frames = X11Frames({ shownAt }) { from, to -> moves += from to to }
+
+        val drawn = List(2) { WsiFrame(swapchain, it, fence = -1).also { frame -> frame.inPlane = true } }
+        assertNull(frames.present(drawn[0]))
+        frames.advance()
+        assertNull(frames.present(drawn[1]))
+        assertTrue(frames.waiting)
+
+        val first = client.register(Surface(client, 20, 4))
+        shownAt = first
+        assertSame(first, frames.follow())
+        assertFalse(frames.waiting)
+        assertTrue(first.wsi?.external == true)
+        assertEquals(640, first.bufferWidth)
+        assertSame(drawn[1], first.wsi?.advance())
+
+        val again = client.register(Surface(client, 21, 4))
+        shownAt = again
+        assertSame(again, frames.present(WsiFrame(swapchain, 2, fence = -1)))
+        assertFalse(first.wsi?.external == true)
+        assertEquals(listOf(null to first, first to again), moves)
     }
 }
