@@ -315,4 +315,5 @@
     <string name="linux_window_stats_text_size">размер текста %1$d</string>
     <string name="linux_window_stats_bigger">крупнее текст</string>
     <string name="linux_window_stats_smaller">мельче текст</string>
+    <string name="linux_window_shaders">компиляция шейдеров</string>
 </resources>

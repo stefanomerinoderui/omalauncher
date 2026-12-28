@@ -67,20 +67,23 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher display <app> [setting]
                                   how a Linux app's window is shown: {app, name,
                                   orientation, fullscreen, game, fexCache, pad,
-                                  float, stats, fastX87, fastMemory}. setting is
+                                  float, stats, shaders, fastX87, fastMemory}. setting is
                                   landscape, portrait, auto, fullscreen, windowed,
                                   game, normal, fexcache, nofexcache, pad,
                                   nopad, float, nofloat, stats, nostats,
-                                  fastx87, nofastx87, fastmemory or nofastmemory;
+                                  shaders, noshaders, fastx87, nofastx87,
+                                  fastmemory or nofastmemory;
                                   it is kept for the app and applies the next time it opens. game keeps the
                                   screen on and favors low latency over battery.
                                   fexcache keeps the code FEX translates, so an
                                   x86 app loads faster the next time. pad shows a
                                   game controller over the window. float opens it
                                   as a floating window, where Android has them.
-                                  stats shows the frame rate and shader compiles
-                                  in Windows games, and with mangohud installed
-                                  the load, memory and heat in any Vulkan game.
+                                  stats shows the frame rate in Windows games,
+                                  and with mangohud installed the load, memory,
+                                  1%/0.1% lows and heat in any Vulkan game.
+                                  shaders (on by default) shows DXVK's shader
+                                  compile indicator in Windows games.
                                   fastx87 uses 64-bit math for x87 (faster, can
                                   cause drawing errors); fastmemory relaxes
                                   memory ordering (faster, can break programs

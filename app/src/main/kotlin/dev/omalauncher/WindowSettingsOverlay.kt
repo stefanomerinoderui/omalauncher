@@ -122,6 +122,10 @@ private fun AppOptions(
         runtime.linuxApps.setDisplay(app, display.copy(pad = !pad))
     }
     Option("${stringResource(R.string.linux_window_stats)} ›", runtime.linuxApps.statsOf(app), onClick = onHud)
+    val shaders = runtime.linuxApps.shadersOf(app)
+    Option(stringResource(R.string.linux_window_shaders), shaders) {
+        runtime.linuxApps.setDisplay(app, display.copy(shaders = !shaders))
+    }
     if (runtime.fex.installed) {
         val cached = runtime.linuxApps.fexCacheOf(app)
         Option(stringResource(R.string.linux_window_fex_cache), cached) {

@@ -355,4 +355,5 @@
     <string name="linux_window_stats_text_size">글자 크기 %1$d</string>
     <string name="linux_window_stats_bigger">글자 크게</string>
     <string name="linux_window_stats_smaller">글자 작게</string>
+    <string name="linux_window_shaders">셰이더 컴파일</string>
 </resources>

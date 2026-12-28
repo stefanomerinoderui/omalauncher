@@ -371,4 +371,6 @@
     <string name="linux_window_stats_text_size">text size %1$d</string>
     <string name="linux_window_stats_bigger">bigger text</string>
     <string name="linux_window_stats_smaller">smaller text</string>
+    <!-- In a Linux window\'s settings: shows an indicator on screen while a game compiles shaders. -->
+    <string name="linux_window_shaders">shader compilation</string>
 </resources>

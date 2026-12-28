@@ -308,4 +308,5 @@
     <string name="linux_window_stats_text_size">textgröße %1$d</string>
     <string name="linux_window_stats_bigger">größerer text</string>
     <string name="linux_window_stats_smaller">kleinerer text</string>
+    <string name="linux_window_shaders">shader-kompilierung</string>
 </resources>

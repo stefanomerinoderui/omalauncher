@@ -294,4 +294,5 @@
     <string name="linux_window_stats_text_size">dimensiunea textului %1$d</string>
     <string name="linux_window_stats_bigger">text mai mare</string>
     <string name="linux_window_stats_smaller">text mai mic</string>
+    <string name="linux_window_shaders">compilare shadere</string>
 </resources>

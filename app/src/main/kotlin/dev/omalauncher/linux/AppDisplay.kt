@@ -17,6 +17,7 @@ data class AppDisplay(
     val fastX87: Boolean? = null,
     val fastMemory: Boolean? = null,
     val hudTextSize: Int? = null,
+    val shaders: Boolean? = null,
 ) {
     fun with(setting: String): AppDisplay? =
         when (setting) {
@@ -35,6 +36,8 @@ data class AppDisplay(
             NO_FLOAT -> copy(floating = false)
             STATS -> copy(stats = true)
             NO_STATS -> copy(stats = false)
+            SHADERS -> copy(shaders = true)
+            NO_SHADERS -> copy(shaders = false)
             FASTX87 -> copy(fastX87 = true)
             NO_FASTX87 -> copy(fastX87 = false)
             FASTMEMORY -> copy(fastMemory = true)
@@ -64,12 +67,14 @@ data class AppDisplay(
         const val NO_FLOAT = "nofloat"
         const val STATS = "stats"
         const val NO_STATS = "nostats"
+        const val SHADERS = "shaders"
+        const val NO_SHADERS = "noshaders"
         const val FASTX87 = "fastx87"
         const val NO_FASTX87 = "nofastx87"
         const val FASTMEMORY = "fastmemory"
         const val NO_FASTMEMORY = "nofastmemory"
         val WORDS = listOf(LANDSCAPE, PORTRAIT, AUTOROTATE, FULLSCREEN, WINDOWED, GAME, NORMAL)
-        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL, FEX_CACHE, NO_FEX_CACHE, PAD, NO_PAD, FLOAT, NO_FLOAT, STATS, NO_STATS, FASTX87, NO_FASTX87, FASTMEMORY, NO_FASTMEMORY)
+        val SETTINGS = listOf(LANDSCAPE, PORTRAIT, AUTO, FULLSCREEN, WINDOWED, GAME, NORMAL, FEX_CACHE, NO_FEX_CACHE, PAD, NO_PAD, FLOAT, NO_FLOAT, STATS, NO_STATS, SHADERS, NO_SHADERS, FASTX87, NO_FASTX87, FASTMEMORY, NO_FASTMEMORY)
     }
 }
 
@@ -94,14 +99,14 @@ class AppDisplayStore(
 ) {
     fun read(): Map<String, AppDisplay> =
         Versioned.readFile(file, VERSION)?.mapEntries { _, o ->
-            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"), o.switch("stats"), o.switch("fastX87"), o.switch("fastMemory"), if (o.has("hudTextSize")) o.optInt("hudTextSize") else null)
+            AppDisplay(AppOrientation.entries.firstOrNull { it.name.equals(o.optString("orientation"), ignoreCase = true) }, o.optBoolean("fullscreen"), o.optBoolean("game"), o.optBoolean("stretch"), o.switch("fexCache"), o.switch("pad"), o.switch("floating"), o.switch("stats"), o.switch("fastX87"), o.switch("fastMemory"), if (o.has("hudTextSize")) o.optInt("hudTextSize") else null, o.switch("shaders"))
         } ?: emptyMap()
 
     private fun JSONObject.switch(name: String): Boolean? = if (has(name)) optBoolean(name) else null
 
     fun write(all: Map<String, AppDisplay>) {
         val data = JSONObject()
-        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating).putOpt("stats", d.stats).putOpt("fastX87", d.fastX87).putOpt("fastMemory", d.fastMemory).putOpt("hudTextSize", d.hudTextSize))
+        for ((id, d) in all) data.put(id, JSONObject().put("orientation", d.orientationWord).put("fullscreen", d.fullscreen).put("game", d.game).put("stretch", d.stretch).putOpt("fexCache", d.fexCache).putOpt("pad", d.pad).putOpt("floating", d.floating).putOpt("stats", d.stats).putOpt("fastX87", d.fastX87).putOpt("fastMemory", d.fastMemory).putOpt("hudTextSize", d.hudTextSize).putOpt("shaders", d.shaders))
         Versioned.writeFile(file, VERSION, data)
     }
 

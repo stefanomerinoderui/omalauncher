@@ -318,4 +318,5 @@
     <string name="linux_window_stats_text_size">cỡ chữ %1$d</string>
     <string name="linux_window_stats_bigger">chữ lớn hơn</string>
     <string name="linux_window_stats_smaller">chữ nhỏ hơn</string>
+    <string name="linux_window_shaders">biên dịch shader</string>
 </resources>

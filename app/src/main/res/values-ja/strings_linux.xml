@@ -299,4 +299,5 @@
     <string name="linux_window_stats_text_size">文字サイズ %1$d</string>
     <string name="linux_window_stats_bigger">文字を大きく</string>
     <string name="linux_window_stats_smaller">文字を小さく</string>
+    <string name="linux_window_shaders">シェーダーコンパイル</string>
 </resources>

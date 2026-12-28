@@ -304,4 +304,5 @@
     <string name="linux_window_stats_text_size">tekstin koko %1$d</string>
     <string name="linux_window_stats_bigger">suurempi teksti</string>
     <string name="linux_window_stats_smaller">pienempi teksti</string>
+    <string name="linux_window_shaders">varjostimien kääntö</string>
 </resources>

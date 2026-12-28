@@ -299,4 +299,5 @@
     <string name="linux_window_stats_text_size">文字大小 %1$d</string>
     <string name="linux_window_stats_bigger">放大文字</string>
     <string name="linux_window_stats_smaller">縮小文字</string>
+    <string name="linux_window_shaders">著色器編譯</string>
 </resources>

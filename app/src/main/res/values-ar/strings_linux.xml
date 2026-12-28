@@ -380,4 +380,5 @@
     <string name="linux_window_stats_text_size">حجم النص %1$d</string>
     <string name="linux_window_stats_bigger">نص أكبر</string>
     <string name="linux_window_stats_smaller">نص أصغر</string>
+    <string name="linux_window_shaders">ترجمة المظللات</string>
 </resources>

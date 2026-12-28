@@ -18,18 +18,26 @@ class GameStatsTest {
 
     @Test
     fun dxvkCountsFramesItselfWithoutMangoHud() {
-        assertEquals(listOf("DXVK_HUD=fps,compiler"), statsEnv(tmp.root))
+        assertEquals(listOf("DXVK_HUD=fps,compiler"), statsEnv(tmp.root, stats = true, shaders = true))
+        assertEquals(listOf("DXVK_HUD=fps"), statsEnv(tmp.root, stats = true, shaders = false))
+        assertEquals(listOf("DXVK_HUD=compiler"), statsEnv(tmp.root, stats = false, shaders = true))
+        assertEquals(listOf("DXVK_HUD="), statsEnv(tmp.root, stats = false, shaders = false))
     }
 
     @Test
     fun mangoHudShowsTheRest() {
         file("usr/bin/mangohud")
-        assertEquals(listOf("DXVK_HUD=compiler", "MANGOHUD=1"), statsEnv(tmp.root))
+        assertEquals(listOf("DXVK_HUD=compiler", "MANGOHUD=1"), statsEnv(tmp.root, stats = true, shaders = true))
+        assertEquals(listOf("DXVK_HUD=", "MANGOHUD=1"), statsEnv(tmp.root, stats = true, shaders = false))
+        assertEquals(listOf("DXVK_HUD=compiler"), statsEnv(tmp.root, stats = false, shaders = true))
+        assertEquals(listOf("DXVK_HUD="), statsEnv(tmp.root, stats = false, shaders = false))
         assertEquals(
             listOf("MANGOHUD_CONFIGFILE=/root/.config/omalauncher/mangohud/game.conf"),
             HudConfig(tmp.root).start("game", visible = true, textSize = null),
         )
-        assertTrue("swap" in written().lines())
+        val lines = written().lines()
+        assertTrue("swap" in lines)
+        assertTrue("fps_metrics=avg,0.01,0.001" in lines)
     }
 
     @Test

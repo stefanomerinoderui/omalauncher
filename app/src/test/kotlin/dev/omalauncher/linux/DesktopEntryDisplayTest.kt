@@ -57,6 +57,13 @@ class DesktopEntryDisplayTest {
         assertEquals(false, entry("")!!.stats)
     }
 
+    @Test
+    fun shaderIndicatorDefaultsOnUnlessDisabled() {
+        assertTrue(entry("")!!.shaders)
+        assertTrue(entry("X-Omalauncher-Shaders=true")!!.shaders)
+        assertEquals(false, entry("X-Omalauncher-Shaders=false")!!.shaders)
+    }
+
     private fun autostart(vararg entries: Pair<String, String>): List<String> {
         val dir = File(tmp.root, "autostart").apply { mkdirs() }
         for ((name, body) in entries) File(dir, name).writeText("[Desktop Entry]\nType=Application\n$body\n")
