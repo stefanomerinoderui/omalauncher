@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.window.SplashScreen
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
@@ -42,7 +43,15 @@ import dev.omalauncher.system.AppLanguage
 
 abstract class InstantActivity : ComponentActivity() {
     private var hidden by mutableStateOf(false)
+    private val backWhileLeaving =
+        object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = Unit
+        }
     private var leaving = false
+        set(value) {
+            field = value
+            backWhileLeaving.isEnabled = value
+        }
     private var background: Drawable? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -57,6 +66,7 @@ abstract class InstantActivity : ComponentActivity() {
             finish()
             return
         }
+        onBackPressedDispatcher.addCallback(backWhileLeaving)
         create(savedInstanceState)
     }
 
