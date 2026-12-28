@@ -80,6 +80,7 @@ class WaylandServer(
 
     @Volatile
     var xwayland: XwaylandHooks? = null
+    var x11SurfaceAppeared: (windowId: Int) -> Unit = {}
 
     val popups = mutableListOf<XdgPopup>()
     val input = Input(this)

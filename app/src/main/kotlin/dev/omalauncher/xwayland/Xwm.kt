@@ -323,15 +323,16 @@ class Xwm(
         windows.values.firstOrNull { it.serial == serial }?.let(::attach)
     }
 
-    override fun surfaceOf(windowId: Int): Surface? =
+    override fun topLevelOf(windowId: Int): Int? =
         synchronized(server) {
-            surfaceOfManaged(windowId) ?: covered.remove(windowId)?.let(::surfaceOfManaged) ?: run {
+            if (windowId in windows) return windowId
+            covered.remove(windowId)?.takeIf { it in windows } ?: run {
                 askForCovered(windowId)
                 null
             }
         }
 
-    private fun surfaceOfManaged(id: Int): Surface? = windows[id]?.surface?.takeUnless { it.destroyed }
+    override fun surfaceOf(topLevel: Int): Surface? = synchronized(server) { windows[topLevel]?.surface?.takeUnless { it.destroyed } }
 
     private fun askForCovered(id: Int) {
         if (ownWindow == 0 || !searching.add(id)) return
@@ -340,20 +341,16 @@ class Xwm(
     }
 
     private fun findCovered(id: Int) {
-        val found = coveredWindow(id, { synchronized(server) { surfaceOfManaged(it) != null } }, connection::parent, connection::geometry)
+        val found = coveredWindow(id, { synchronized(server) { it in windows } }, connection::parent, connection::geometry)
         synchronized(server) {
             if (searching.remove(id) && found != null) covered[id] = found
         }
     }
 
-    override fun isUnmapped(windowId: Int): Boolean =
-        synchronized(server) {
-            windows[windowId]?.let { !it.mapRequested && !it.overrideRedirect && it.surface == null } ?: false
-        }
-
     private fun attach(window: XWindow) {
         if (window.toplevel != null || window.popup != null) return
         if (window.overrideRedirect) attachPopup(window) else if (window.mapRequested) attachToplevel(window)
+        if (window.surface != null) server.x11SurfaceAppeared(window.id)
     }
 
     private fun attachToplevel(window: XWindow) {

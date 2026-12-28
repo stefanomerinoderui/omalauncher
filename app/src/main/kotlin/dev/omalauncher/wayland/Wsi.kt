@@ -24,7 +24,6 @@ private const val WORD_FENCE = 8
 private const val WORD_MODIFIERS = 9
 private const val MAX_MODIFIERS = 16
 private const val SURFACE_WAIT_MS = 1000
-private const val UNMAPPED_X11_WAIT_MS = 150
 internal const val HIDDEN_FRAME_MS = 100L
 
 internal fun awaitedId(words: IntArray): Long = (words[WORD_B].toLong() and 0xffffffffL) or (words[WORD_C].toLong() shl 32)
@@ -109,6 +108,14 @@ class WsiContent {
         while (queue.isNotEmpty()) drop(queue.removeFirst())
     }
 
+    fun takeNewest(): WsiFrame? {
+        while (queue.size > 1) drop(queue.removeFirst())
+        val newest = queue.removeFirstOrNull() ?: return shown.also { shown = null }
+        shown?.let(::retire)
+        shown = null
+        return newest
+    }
+
     fun close() {
         externalAttachments = 0
         dropAll()
@@ -139,14 +146,60 @@ internal fun advanceHidden(
     return content.waiting
 }
 
+internal class X11Frames(
+    private val surfaceNow: () -> Surface?,
+    private val moved: (from: Surface?, to: Surface?) -> Unit,
+) {
+    private val hidden = WsiContent()
+
+    var surface: Surface? = null
+        private set
+
+    val waiting get() = hidden.waiting
+
+    fun present(frame: WsiFrame): Surface? {
+        val at = follow()
+        if (at == null) hidden.add(frame) else at.presented(frame)
+        return at
+    }
+
+    fun follow(): Surface? {
+        val at = surfaceNow()?.takeUnless { it.destroyed }
+        if (at !== surface) {
+            surface?.detachExternalWsi()
+            at?.attachExternalWsi()
+            moved(surface, at)
+            surface = at
+        }
+        if (at != null) {
+            hidden.takeNewest()?.let {
+                at.presented(it)
+                it.swapchain.unref()
+            }
+        }
+        return at
+    }
+
+    fun advance() = hidden.advance()?.tellShown()
+
+    fun close() {
+        surface?.detachExternalWsi()
+        moved(surface, null)
+        surface = null
+        hidden.close()
+    }
+}
+
 class WsiServer(
     private val server: WaylandServer,
     private val socketPath: String,
 ) {
     private val hidden by lazy { Handler(HandlerThread("wsi-hidden").apply { start() }.looper) }
     private val presenting = HashMap<Surface, Int>()
+    private val x11Frames = HashMap<X11Frames, Int>()
 
     fun start() {
+        server.x11SurfaceAppeared = ::x11SurfaceAppeared
         val listener = Native.wsiListen(socketPath)
         if (listener < 0) {
             Log.w(TAG, "cannot listen on $socketPath")
@@ -171,26 +224,49 @@ class WsiServer(
         val v2 = op == CREATE_V2
         val x11 = wsiIsX11(op, words[WORD_E])
         val mailbox = wsiIsMailbox(op, words[WORD_E])
-        val surface = (if (x11) findX11(words[WORD_A]) else find(Native.peerPid(fd), words[WORD_A])) ?: return Native.close(fd)
+        val id = words[WORD_A]
+        val topLevel = if (x11) findX11(id) ?: return Native.close(fd) else 0
+        val surface = if (x11) null else find(Native.peerPid(fd), id) ?: return Native.close(fd)
         val width = words[WORD_B]
         val height = words[WORD_C]
         val ptr = Native.wsiCreate(fd, width, height, words[WORD_D], v2, words[WORD_F], modifiers, words[WORD_MODIFIERS])
         if (ptr == 0L) return Native.close(fd)
-        if (x11) synchronized(server) { if (!surface.destroyed) surface.attachExternalWsi() }
-        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(words[WORD_A])}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}")
+        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}")
         val swapchain = WsiSwapchain(ptr, width, height, mailbox = mailbox)
-        synchronized(server) { presenting.merge(surface, 1, Int::plus) }
+        val frames = if (surface == null) X11Frames({ server.xwayland?.surfaceOf(topLevel) }, ::moved) else null
+        synchronized(server) {
+            if (frames == null) {
+                moved(null, surface)
+            } else {
+                x11Frames[frames] = topLevel
+                frames.follow()
+            }
+        }
         try {
             while (Native.wsiReceive(fd, words, modifiers)) {
-                if (words[WORD_OP] == PRESENT) present(surface, WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words)))
+                if (words[WORD_OP] != PRESENT) continue
+                val frame = WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words))
+                if (frames != null) presentX11(frames, frame) else if (surface != null) present(surface, frame)
             }
         } finally {
             synchronized(server) {
-                presenting.computeIfPresent(surface) { _, swapchains -> (swapchains - 1).takeIf { it > 0 } }
-                if (x11) surface.detachExternalWsi()
+                if (frames == null) {
+                    moved(surface, null)
+                } else {
+                    x11Frames.remove(frames)
+                    frames.close()
+                }
             }
             swapchain.unref()
         }
+    }
+
+    private fun moved(
+        from: Surface?,
+        to: Surface?,
+    ) {
+        if (from != null) presenting.computeIfPresent(from) { _, swapchains -> (swapchains - 1).takeIf { it > 0 } }
+        if (to != null) presenting.merge(to, 1, Int::plus)
     }
 
     private fun find(
@@ -205,14 +281,12 @@ class WsiServer(
         return null
     }
 
-    private fun findX11(windowId: Int): Surface? {
-        for (attempt in 0 until SURFACE_WAIT_MS / 10) {
-            val xw = server.xwayland
-            xw?.surfaceOf(windowId)?.let { return it }
-            if (attempt >= UNMAPPED_X11_WAIT_MS / 10 && xw?.isUnmapped(windowId) == true) break
+    private fun findX11(windowId: Int): Int? {
+        repeat(SURFACE_WAIT_MS / 10) {
+            server.xwayland?.topLevelOf(windowId)?.let { return it }
             Thread.sleep(10)
         }
-        Log.w(TAG, "no mapped x11 window 0x${Integer.toHexString(windowId)}")
+        Log.w(TAG, "no window around x11 window 0x${Integer.toHexString(windowId)}")
         return null
     }
 
@@ -220,17 +294,41 @@ class WsiServer(
         surface: Surface,
         frame: WsiFrame,
     ) {
-        val renderer =
-            synchronized(server) {
-                if (surface.destroyed) return Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
-                surface.presented(frame)
-                server.toplevelOf(surface)?.also { it.drew() }?.renderer
-            }
-        if (renderer != null) {
-            renderer.requestFrame()
-        } else {
-            advanceWhileHidden(surface)
+        synchronized(server) {
+            if (surface.destroyed) return Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
+            surface.presented(frame)
         }
+        presented(surface)
+    }
+
+    private fun presentX11(
+        frames: X11Frames,
+        frame: WsiFrame,
+    ) {
+        val surface = synchronized(server) { frames.present(frame) }
+        if (surface != null) presented(surface) else advanceUntilShown(frames)
+    }
+
+    private fun presented(surface: Surface) {
+        val renderer = synchronized(server) { server.toplevelOf(surface)?.also { it.drew() }?.renderer }
+        if (renderer != null) renderer.requestFrame() else advanceWhileHidden(surface)
+    }
+
+    private fun x11SurfaceAppeared(windowId: Int) {
+        hidden.post {
+            synchronized(server) { x11Frames.filterValues { it == windowId }.keys.mapNotNull { it.follow() } }.forEach(::presented)
+        }
+    }
+
+    private fun advanceUntilShown(frames: X11Frames) {
+        hidden.postDelayed({
+            val waiting =
+                synchronized(server) {
+                    if (frames.surface == null) frames.advance()
+                    frames.waiting
+                }
+            if (waiting) advanceUntilShown(frames)
+        }, HIDDEN_FRAME_MS)
     }
 
     fun rendererLeft(window: XdgToplevel) =
