@@ -164,14 +164,32 @@ class WaylandServer(
         return null
     }
 
-    fun rendererLeft(window: XdgToplevel) = wsi.rendererLeft(window)
+    fun rendererLeft(window: XdgToplevel) {
+        wsi.rendererLeft(window)
+        answerWhileClosing(window)
+    }
+
+    fun answerWhileClosing(window: XdgToplevel) {
+        if (window.closing) main.postDelayed({ flushClosing(window, SystemClock.uptimeMillis().toInt()) }, HIDDEN_FRAME_MS)
+    }
+
+    @Synchronized
+    internal fun flushClosing(
+        window: XdgToplevel,
+        timeMs: Int,
+    ) {
+        if (!window.closing || window.renderer != null) return
+        window.client.all(Surface::class.java).filter { toplevelOf(it) === window }.forEach { it.flushFrames(timeMs) }
+    }
 
     fun surfaceCommitted(surface: Surface) {
-        val renderer = toplevelOf(surface)?.renderer
+        val window = toplevelOf(surface)
+        val renderer = window?.renderer
         when {
             renderer != null -> renderer.requestFrame()
             // A client may wait on the frame callbacks of a surface no window draws, a cursor say.
-            surface.wantsFrame && toplevelOf(surface) == null -> orphans.schedule(surface)
+            surface.wantsFrame && window == null -> orphans.schedule(surface)
+            surface.wantsFrame && window != null -> answerWhileClosing(window)
         }
     }
 
@@ -188,10 +206,10 @@ class WaylandServer(
         orphans.remove(surface)
     }
 
+    private val main = Handler(Looper.getMainLooper())
     private val orphans = OrphanFrames()
 
     private inner class OrphanFrames {
-        private val main = Handler(Looper.getMainLooper())
         private val choreographer by lazy { Choreographer.getInstance() }
         private val waiting = LinkedHashSet<Surface>()
         private var scheduled = false
