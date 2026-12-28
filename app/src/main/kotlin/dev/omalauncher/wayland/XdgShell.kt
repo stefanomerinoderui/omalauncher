@@ -260,8 +260,12 @@ class XdgToplevel(
     var renderer: WindowRenderer? = null
         set(value) {
             field = value
-            if (value == null) client.server.rendererLeft(this)
+            if (value == null) client.server.rendererLeft(this) else closing = false
         }
+
+    @Volatile
+    var closing = false
+        private set
 
     var external: ExternalToplevel? = null
 
@@ -346,7 +350,11 @@ class XdgToplevel(
         configuredWidth = -1
     }
 
-    fun close() = external?.close() ?: send(event(1))
+    fun close() {
+        closing = true
+        external?.close() ?: send(event(1))
+        client.server.answerWhileClosing(this)
+    }
 
     override fun onDestroy() {
         client.server.windowManager.toplevelDestroyed(this)

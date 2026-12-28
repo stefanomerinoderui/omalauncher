@@ -25,7 +25,7 @@ private const val WORD_MODIFIERS = 9
 private const val MAX_MODIFIERS = 16
 private const val SURFACE_WAIT_MS = 1000
 private const val UNMAPPED_X11_WAIT_MS = 150
-private const val HIDDEN_FRAME_MS = 100L
+internal const val HIDDEN_FRAME_MS = 100L
 
 internal fun awaitedId(words: IntArray): Long = (words[WORD_B].toLong() and 0xffffffffL) or (words[WORD_C].toLong() shl 32)
 
