@@ -334,7 +334,7 @@ internal class CurlSheet(private val height: Float) {
             val wantX = fingerX - grabSlack * (1 - towardSlack / SLACK_GONE_AFTER).coerceAtLeast(0f)
             var lo = 0f
             var hi = 1f
-            repeat(22) {
+            repeat(14) {
                 val mid = (lo + hi) / 2
                 if (grabbedX(mid) > wantX) lo = mid else hi = mid
             }
@@ -621,6 +621,8 @@ private class CurlPainter {
     private var frontShader: BitmapShader? = null
     private var backShaderOf: Bitmap? = null
     private var backShader: BitmapShader? = null
+    private var uvWide = -1f
+    private var uvHigh = -1f
 
     fun shape(
         sheet: CurlSheet,
@@ -631,10 +633,14 @@ private class CurlPainter {
         centerY: Float,
     ) {
         outline.project(sheet, spine, wide, centerX, centerY)
-        var k = 0
-        for (row in 0..MESH_ROWS) for (column in 0..MESH_COLUMNS) {
-            onPicture[k++] = column.toFloat() / MESH_COLUMNS * wide
-            onPicture[k++] = row.toFloat() / MESH_ROWS * high
+        if (wide != uvWide || high != uvHigh) {
+            uvWide = wide
+            uvHigh = high
+            var k = 0
+            for (row in 0..MESH_ROWS) for (column in 0..MESH_COLUMNS) {
+                onPicture[k++] = column.toFloat() / MESH_COLUMNS * wide
+                onPicture[k++] = row.toFloat() / MESH_ROWS * high
+            }
         }
         val beyond = 2 * (centerX + wide)
         uncovered.rewind()
