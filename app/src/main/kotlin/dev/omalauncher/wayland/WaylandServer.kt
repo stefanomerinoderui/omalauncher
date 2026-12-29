@@ -58,6 +58,7 @@ class WaylandServer(
             Global("wp_viewporter", 1, ::ViewporterResource),
             Global("wp_single_pixel_buffer_manager_v1", 1, ::SinglePixelBufferManagerResource),
             Global("wp_alpha_modifier_v1", 1, ::AlphaModifierResource),
+            Global("wp_content_type_manager_v1", 1, ::ContentTypeManagerResource),
             Global("wp_cursor_shape_manager_v1", 2, ::CursorShapeManagerResource),
             Global("zwp_idle_inhibit_manager_v1", 1, ::IdleInhibitManagerResource),
             Global("xwayland_shell_v1", 1, ::XwaylandShellResource),

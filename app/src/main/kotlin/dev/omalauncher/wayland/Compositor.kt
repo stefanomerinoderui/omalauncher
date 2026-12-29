@@ -116,6 +116,7 @@ class Surface(
     private var pendingSource: SourceRect? = null
     private var pendingSourceSet = false
     private var pendingAlpha = OPAQUE_ALPHA
+    private var pendingContentType = CONTENT_NONE
 
     @Volatile
     var source: SourceRect? = null
@@ -128,6 +129,12 @@ class Surface(
     @Volatile
     var alpha = OPAQUE_ALPHA
         private set
+
+    @Volatile
+    var contentType = CONTENT_NONE
+        private set
+
+    internal val videoRate = VideoRate()
 
     @Volatile
     private var inputRegion: List<IntArray>? = null
@@ -161,12 +168,17 @@ class Surface(
         bufferWidth = frame.swapchain.width
         bufferHeight = frame.swapchain.height
         content.add(frame)
+        countPicture()
         feedback.frameArrived(frame, System.nanoTime())
         val xdg = role as? XdgSurface
         if (xdg != null) {
             if (!xdg.initialCommitDone) xdg.onCommit()
             if (!xdg.mapped) xdg.onCommit()
         }
+    }
+
+    private fun countPicture() {
+        if (contentType == CONTENT_VIDEO) videoRate.picture(System.nanoTime())
     }
 
     private fun closeWsi() {
@@ -205,6 +217,10 @@ class Surface(
 
     fun setAlpha(alpha: Int) {
         pendingAlpha = alpha
+    }
+
+    fun setContentType(type: Int) {
+        pendingContentType = type
     }
 
     val hasContent get() = bufferWidth > 0
@@ -261,6 +277,7 @@ class Surface(
         var source: SourceRect?,
         var sourceSet: Boolean,
         var alpha: Int,
+        var contentType: Int,
         var input: List<IntArray>?,
         var inputSet: Boolean,
         val damage: MutableList<IntArray>,
@@ -278,6 +295,7 @@ class Surface(
             }
             scale = newer.scale
             alpha = newer.alpha
+            contentType = newer.contentType
             if (newer.destinationSet) {
                 destination = newer.destination
                 destinationSet = true
@@ -307,6 +325,7 @@ class Surface(
             pendingSource,
             pendingSourceSet,
             pendingAlpha,
+            pendingContentType,
             pendingInput,
             pendingInputSet,
             pendingDamage.toMutableList(),
@@ -352,6 +371,8 @@ class Surface(
         if (latched.destinationSet) destination = latched.destination
         if (latched.sourceSet) source = latched.source
         alpha = latched.alpha
+        if (contentType != latched.contentType) videoRate.reset()
+        contentType = latched.contentType
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
             val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
@@ -366,6 +387,7 @@ class Surface(
                 closeWsi()
                 bufferWidth = buffer.width
                 bufferHeight = buffer.height
+                countPicture()
                 upload(buffer, scaleChanged, latched)
             }
         }

@@ -204,6 +204,9 @@ class WindowRenderer(
     private var native = 0L
     val showing get() = native != 0L
 
+    private var target: android.view.Surface? = null
+    private var videoRate = 0
+
     private var width = 0
     private var height = 0
     private var bufferWidth = 0
@@ -261,11 +264,28 @@ class WindowRenderer(
             bufferHeight = h
             buffers = BufferDamage()
             redrawAll = true
-            if (uncappedRefresh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display()?.let { surface.setFrameRate(it.fastestRefreshRate(), android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
-            }
+            target = surface
+            videoRate = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) askForRefreshRate(surface)
         }
         requestFrame()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun askForRefreshRate(surface: android.view.Surface) {
+        if (videoRate > 0) {
+            surface.setFrameRate(videoRate.toFloat(), android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        } else {
+            val fastest = if (uncappedRefresh) display()?.fastestRefreshRate() else null
+            surface.setFrameRate(fastest ?: 0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        }
+    }
+
+    private fun followVideoRate(layers: List<Layer>) {
+        val rate = windowVideoRate(layers, width, height)
+        if (rate == videoRate) return
+        videoRate = rate
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) target?.let(::askForRefreshRate)
     }
 
     /** SurfaceHolder requires that no frame uses the surface once this returns. */
@@ -273,6 +293,7 @@ class WindowRenderer(
         lock.withLock {
             if (native != 0L) Native.windowRelease(native)
             native = 0L
+            target = null
         }
         server.discardFeedback(window)
     }
@@ -320,6 +341,7 @@ class WindowRenderer(
                     val time = (lastDrawNanos / 1_000_000).toInt()
                     buildScene().also { built -> built.forEach { it.surface.flushFrames(time) } }
                 }
+            followVideoRate(layers)
             val images = synchronized(server) { layers.map { it.surface.wsi?.advance() } }
             val feedback = synchronized(server) { layers.map { it.surface.takeShownFeedback() } }
             val planeIndex = if (translucent) -1 else images.indexOfLast { it != null }
