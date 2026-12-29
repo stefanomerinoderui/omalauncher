@@ -53,6 +53,78 @@ class PeshareTest {
         }
         """.trimIndent() + "\n"
 
+    private val relocatingLoaderSource =
+        """
+        #define _GNU_SOURCE
+        #include <errno.h>
+        #include <fcntl.h>
+        #include <stdarg.h>
+        #include <stdint.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #include <sys/mman.h>
+        #include <sys/syscall.h>
+        #include <unistd.h>
+
+        static char *section;
+
+        long syscall(long number, ...) {
+            va_list list;
+            va_start(list, number);
+            long a[6];
+            for (int i = 0; i < 6; i++) a[i] = va_arg(list, long);
+            va_end(list);
+            if (number == SYS_mprotect && (char *)a[0] == section && (a[2] & PROT_EXEC)) {
+                errno = EACCES;
+                return -1;
+            }
+            register long r10 __asm__("r10") = a[3];
+            register long r8 __asm__("r8") = a[4];
+            register long r9 __asm__("r9") = a[5];
+            long result;
+            __asm__ volatile("syscall" : "=a"(result) : "a"(number), "D"(a[0]), "S"(a[1]), "d"(a[2]), "r"(r10), "r"(r8), "r"(r9)
+                             : "rcx", "r11", "memory");
+            if (result < 0 && result > -4096) {
+                errno = (int)-result;
+                return -1;
+            }
+            return result;
+        }
+
+        static int runs_from_the_copy(char *page) {
+            FILE *maps = fopen("/proc/self/maps", "r");
+            char line[512], protection[8];
+            unsigned long start, end;
+            int found = -1;
+            while (maps && found < 0 && fgets(line, sizeof line, maps)) {
+                if (sscanf(line, "%lx-%lx %7s", &start, &end, protection) != 3) continue;
+                if ((uintptr_t)page < start || (uintptr_t)page >= end) continue;
+                found = strcmp(protection, "r-xp") ? -2 : strstr(line, "/copies/") != NULL;
+            }
+            if (maps) fclose(maps);
+            return found;
+        }
+
+        int main(int argc, char **argv) {
+            if (argc < 3) return 2;
+            int fd = open(argv[1], O_RDONLY);
+            size_t size = (size_t)strtoull(argv[2], NULL, 10);
+            size_t aligned = (size + 4095) & ~4095ul;
+            section = mmap(NULL, aligned, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (fd < 0 || section == MAP_FAILED) return 3;
+            if (mprotect(section, aligned, PROT_READ | PROT_WRITE) || pread64(fd, section, size, 0x200) != (ssize_t)size) return 4;
+            section[600 * 4096] = 'r';
+            section[601 * 4096] = 's';
+            if (mprotect(section, aligned, PROT_READ | PROT_EXEC)) return 5;
+            printf("start=%02x end=%02x written=%c%c\n", section[0], section[size - 1], section[600 * 4096], section[601 * 4096]);
+            printf("copy=%d,%d,%d,%d,%d\n", runs_from_the_copy(section), runs_from_the_copy(section + 599 * 4096),
+                   runs_from_the_copy(section + 600 * 4096), runs_from_the_copy(section + 601 * 4096),
+                   runs_from_the_copy(section + 602 * 4096));
+            return 0;
+        }
+        """.trimIndent() + "\n"
+
     private fun run(
         cmd: List<String>,
         env: Map<String, String> = emptyMap(),
@@ -128,5 +200,26 @@ class PeshareTest {
         assertTrue(out3, "bytes=21222324" in out3)
         assertTrue(out3, "shared=1" in out3)
         assertTrue(out3, "ERROR: ld.so" !in out3)
+    }
+
+    @Test fun onlyWrittenPagesLeaveTheCopyWhenAndroidRefusesToRunAWrittenMapping() {
+        assumeTrue("the loader's system calls are x86-64", System.getProperty("os.arch") == "amd64")
+        val copies = File(dir.root, "copies").apply { mkdirs() }
+        val loaderC = File(dir.root, "relocating.c").apply { writeText(relocatingLoaderSource) }
+        val lib = File(dir.root, "libpeshare.so")
+        val loader = File(dir.root, "relocating")
+        val (c1, o1) = run(listOf("cc", "-shared", "-fPIC", "-O2", source.absolutePath, "-o", lib.absolutePath))
+        assertEquals(o1, 0, c1)
+        val (c2, o2) = run(listOf("cc", "-O2", "-rdynamic", loaderC.absolutePath, "-o", loader.absolutePath))
+        assertEquals(o2, 0, c2)
+        val size = 4 * 1024 * 1024 + 512
+        val dll = File(dir.root, "libcef.dll")
+        writePe(dll, size, 0x11)
+
+        val env = mapOf("PESHARE_DIR" to copies.absolutePath, "LD_PRELOAD" to lib.absolutePath)
+        val (code, out) = run(listOf(loader.absolutePath, dll.absolutePath, size.toString()), env)
+        assertEquals(out, 0, code)
+        assertTrue(out, "start=11 end=14 written=rs" in out)
+        assertTrue(out, "copy=1,1,0,0,1" in out)
     }
 }

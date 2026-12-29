@@ -1,11 +1,14 @@
 /* Linux mmap requires page-aligned file offsets, so loaders reading unaligned Windows PE sections fall back
- * to private copies. Map one aligned copy per version in PESHARE_DIR so processes share the pages. */
+ * to private copies. Map one aligned copy per version in PESHARE_DIR so processes share the pages.
+ * Android refuses to make a file mapping executable once any page in it was written, as relocations do. */
 #define _GNU_SOURCE
 #define _LARGEFILE64_SOURCE
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +20,11 @@
 
 #define PAGE 4096ul
 #define WORTH_SHARING (4ul << 20)
+#define MAX_SHARED_SECTIONS 64
+#define PAGEMAP_BATCH 512
+#define PAGE_IN_MEMORY (1ull << 63)
+#define PAGE_SWAPPED (1ull << 62)
+#define PAGE_OF_FILE (1ull << 61)
 
 static __thread struct {
     uintptr_t start;
@@ -127,8 +135,126 @@ static int aligned_copy(int source, size_t size, int64_t offset) {
     return errno == ENOENT ? make_copy(source, directory, path, hash ? path_prefix : NULL, hash ? version_prefix : NULL, size, offset) : -1;
 }
 
+static struct shared_section {
+    uintptr_t start;
+    size_t size;
+    int copy;
+} shared_sections[MAX_SHARED_SECTIONS];
+static size_t shared_section_count;
+static pthread_mutex_t shared_sections_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int remember_section(void *start, size_t size, int copy) {
+    pthread_mutex_lock(&shared_sections_lock);
+    size_t slot = 0;
+    while (slot < shared_section_count && shared_sections[slot].start != (uintptr_t)start) slot++;
+    int kept = slot < MAX_SHARED_SECTIONS;
+    if (kept) {
+        if (slot == shared_section_count) shared_section_count++;
+        else close(shared_sections[slot].copy);
+        shared_sections[slot] = (struct shared_section){(uintptr_t)start, size, copy};
+    }
+    pthread_mutex_unlock(&shared_sections_lock);
+    return kept;
+}
+
+static int maps_file_at(uintptr_t address, int fd) {
+    struct stat64 file;
+    if (fstat64(fd, &file) < 0) return 0;
+    FILE *maps = fopen("/proc/self/maps", "re");
+    if (!maps) return 0;
+    char line[PATH_MAX + 128];
+    int found = 0;
+    while (!found && fgets(line, sizeof line, maps)) {
+        unsigned long start, end;
+        unsigned long long inode;
+        if (sscanf(line, "%lx-%lx %*s %*s %*s %llu", &start, &end, &inode) != 3 || address < start || address >= end) continue;
+        found = inode == (unsigned long long)file.st_ino;
+        break;
+    }
+    fclose(maps);
+    return found;
+}
+
+static int section_containing(uintptr_t start, size_t size, struct shared_section *found) {
+    int known = 0;
+    pthread_mutex_lock(&shared_sections_lock);
+    for (size_t i = 0; i < shared_section_count && !known; i++) {
+        *found = shared_sections[i];
+        known = start >= found->start && start + size <= found->start + found->size;
+    }
+    pthread_mutex_unlock(&shared_sections_lock);
+    return known && maps_file_at(start, found->copy);
+}
+
+static int make_private(char *start, size_t size, int protection) {
+    char *copy = mmap64(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (copy == MAP_FAILED) return -1;
+    memcpy(copy, start, size);
+    if (syscall(SYS_mprotect, copy, size, protection) == 0) {
+        __builtin___clear_cache(copy, copy + size);
+        if (mremap(copy, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, start) == start) return 0;
+    }
+    munmap(copy, size);
+    return -1;
+}
+
+static int protect_run(const struct shared_section *section, char *start, size_t size, int written, int protection) {
+    if (written) return make_private(start, size, protection);
+    off64_t offset = (off64_t)((uintptr_t)start - section->start);
+    return mmap64(start, size, protection, MAP_PRIVATE | MAP_FIXED, section->copy, offset) == start ? 0 : -1;
+}
+
+static int page_written(uint64_t entry) {
+    return (entry & PAGE_SWAPPED) || ((entry & PAGE_IN_MEMORY) && !(entry & PAGE_OF_FILE));
+}
+
+static int protect_keeping_unwritten_pages_shared(char *start, size_t size, int protection) {
+    struct shared_section section;
+    if (!section_containing((uintptr_t)start, size, &section)) return -1;
+    if (syscall(SYS_mprotect, start, size, PROT_READ) != 0) return -1;
+    int pagemap = open("/proc/self/pagemap", O_RDONLY | O_CLOEXEC);
+    if (pagemap < 0) return -1;
+    uint64_t entries[PAGEMAP_BATCH];
+    size_t pages = size / PAGE, run_start = 0, read_until = 0;
+    int run_written = 0, result = 0;
+    for (size_t page = 0; page < pages && result == 0; page++) {
+        if (page == read_until) {
+            size_t batch = pages - page < PAGEMAP_BATCH ? pages - page : PAGEMAP_BATCH;
+            int64_t offset = (int64_t)(((uintptr_t)start / PAGE + page) * sizeof *entries);
+            if (!read_all(pagemap, (char *)entries, batch * sizeof *entries, offset)) result = -1;
+            read_until = page + batch;
+        }
+        int written = page_written(entries[page % PAGEMAP_BATCH]);
+        if (page > 0 && written != run_written && result == 0) {
+            result = protect_run(&section, start + run_start * PAGE, (page - run_start) * PAGE, run_written, protection);
+            run_start = page;
+        }
+        run_written = written;
+    }
+    close(pagemap);
+    if (result == 0) result = protect_run(&section, start + run_start * PAGE, (pages - run_start) * PAGE, run_written, protection);
+    return result;
+}
+
+static int next_mprotect(void *start, size_t size, int protection) {
+    static int (*next)(void *, size_t, int);
+    if (!next) next = (int (*)(void *, size_t, int))dlsym(RTLD_NEXT, "mprotect");
+    return next ? next(start, size, protection) : (int)syscall(SYS_mprotect, start, size, protection);
+}
+
+static int protect(void *start, size_t size, int protection) {
+    int saved = errno;
+    if (syscall(SYS_mprotect, start, size, protection) == 0) return 0;
+    if (errno == EACCES && (protection & PROT_EXEC) && size &&
+        protect_keeping_unwritten_pages_shared(start, page_up(size), protection) == 0) {
+        errno = saved;
+        return 0;
+    }
+    return next_mprotect(start, size, protection);
+}
+
 int mprotect(void *start, size_t size, int protection) {
-    int result = (int)syscall(SYS_mprotect, start, size, protection);
+    int result = protect(start, size, protection);
     int writable = result == 0 && protection == (PROT_READ | PROT_WRITE);
     made_writable.start = writable ? (uintptr_t)start : 0;
     made_writable.size = writable ? size : 0;
@@ -144,7 +270,7 @@ static ssize_t shared_pread(int fd, void *target, size_t size, int64_t offset) {
         int copy = aligned_copy(fd, size, offset);
         if (copy >= 0) {
             void *mapped = mmap64(target, page_up(size), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, copy, 0);
-            close(copy);
+            if (mapped != target || !remember_section(target, page_up(size), copy)) close(copy);
             errno = saved;
             if (mapped == target) return (ssize_t)size;
         }
