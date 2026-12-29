@@ -27,6 +27,7 @@ data class Layer(
     val inPopup: Boolean,
     val scaleY: Float = scale,
     val source: SourceRect? = null,
+    val alpha: Int = OPAQUE_ALPHA,
 )
 
 data class SurfaceHit(
@@ -72,7 +73,8 @@ internal fun hardwareScale(
     viewHeight: Int,
 ): HardwareScale? {
     val (x, y, w, h) = layer
-    if (storeWidth <= 0 || storeHeight <= 0 || w <= 0 || h <= 0) return null
+    val singlePixel = storeWidth == 1 && storeHeight == 1
+    if (singlePixel || storeWidth <= 0 || storeHeight <= 0 || w <= 0 || h <= 0) return null
     val scaleX = w.toFloat() / storeWidth
     val scaleY = h.toFloat() / storeHeight
     if (scaleX <= 1f || kotlin.math.abs(scaleX - scaleY) > scaleX * ASPECT_TOLERANCE) return null
@@ -370,6 +372,7 @@ class WindowRenderer(
                 layer.y,
                 layer.width,
                 layer.height,
+                layer.alpha,
                 queued = !image.swapchain.mailbox,
             )
         onPlane = image to layer
@@ -414,6 +417,7 @@ class WindowRenderer(
             layer.width,
             layer.height,
             store.opaque,
+            layer.alpha,
             fixed16(source?.x ?: 0f),
             fixed16(source?.y ?: 0f),
             fixed16(source?.width ?: store.width.toFloat()),
@@ -487,14 +491,14 @@ class WindowRenderer(
                     cleared = true
                 }
                 image.inPlane = false
-                Native.windowBlitBuffer(native, image.swapchain.ptr, image.index, image.takeFence(), layer.x, layer.y, layer.width, layer.height)
+                Native.windowBlitBuffer(native, image.swapchain.ptr, image.index, image.takeFence(), layer.x, layer.y, layer.width, layer.height, layer.alpha)
                 continue
             }
             val store = layer.store ?: continue
             synchronized(store) {
                 val live = store.ptr != 0L
                 if (!cleared) {
-                    val covers = live && (store.opaque || Native.storeOpaque(store.ptr))
+                    val covers = live && layer.alpha == OPAQUE_ALPHA && (store.opaque || Native.storeOpaque(store.ptr))
                     val n = if (covers) uncovered(dirty, layer.x, layer.y, layer.x + layer.width, layer.y + layer.height, fills) else whole(dirty, fills)
                     Native.windowClear(native, dirty, fills, n, background)
                     cleared = true
@@ -521,6 +525,7 @@ class WindowRenderer(
             layer.width,
             layer.height,
             store.opaque,
+            layer.alpha,
             fixed16(source?.x ?: 0f),
             fixed16(source?.y ?: 0f),
             fixed16(source?.width ?: store.width.toFloat()),
@@ -563,9 +568,9 @@ class WindowRenderer(
         if (destination != null && !window.stretch) {
             val fit = fitAspect(w.roundToInt(), h.roundToInt(), surface.contentWidth, surface.contentHeight)
             layers +=
-                Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second, crop)
+                Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second, crop, surface.alpha)
         } else {
-            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w.roundToInt(), h.roundToInt(), scale, inPopup, source = crop)
+            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w.roundToInt(), h.roundToInt(), scale, inPopup, source = crop, alpha = surface.alpha)
         }
         for (sub in surface.stack.above) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
     }

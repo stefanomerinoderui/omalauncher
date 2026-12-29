@@ -24,12 +24,12 @@
 #include <unistd.h>
 #include <vulkan/vulkan.h>
 
+#include "blit.h"
+
 #define TAG "wlbridge"
 #define MAX_FDS 28
 #define FN(name) Java_dev_omalauncher_wayland_Native_##name
 
-static inline int min_i(int a, int b) { return a < b ? a : b; }
-static inline int max_i(int a, int b) { return a > b ? a : b; }
 
 JNIEXPORT jint JNICALL FN(listen)(JNIEnv *env, jclass cls, jstring jpath) {
     const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
@@ -161,12 +161,6 @@ JNIEXPORT void JNICALL FN(installSigbusGuard)(JNIEnv *env, jclass cls) {
 }
 
 // RGBA with premultiplied alpha. Callers serialize access per store.
-typedef struct {
-    int width, height;
-    int translucent;
-    uint32_t px[];
-} Store;
-
 JNIEXPORT jlong JNICALL FN(storeAlloc)(JNIEnv *env, jclass cls, jint width, jint height) {
     if (width <= 0 || height <= 0 || width > 16384 || height > 16384) return 0;
     Store *s = calloc(1, sizeof(Store) + (size_t) width * height * 4);
@@ -187,6 +181,12 @@ JNIEXPORT jboolean JNICALL FN(storeRead)(JNIEnv *env, jclass cls, jlong ptr, jin
     if ((*env)->GetArrayLength(env, out) != count) return JNI_FALSE;
     (*env)->SetIntArrayRegion(env, out, 0, count, (const jint *) s->px);
     return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL FN(storeFill)(JNIEnv *env, jclass cls, jlong ptr, jint abgr) {
+    Store *s = (Store *) (intptr_t) ptr;
+    for (int i = 0; i < s->width * s->height; i++) s->px[i] = (uint32_t) abgr;
+    s->translucent = (uint32_t) abgr < 0xff000000u;
 }
 
 enum { SHM_ARGB8888 = 0, SHM_XRGB8888 = 1, SHM_ABGR8888 = 0x34324241, SHM_XBGR8888 = 0x34324258 };
@@ -1059,63 +1059,14 @@ JNIEXPORT jboolean JNICALL FN(storeOpaque)(JNIEnv *env, jclass cls, jlong store)
     return st && !st->translucent;
 }
 
-static void blit_pixels(uint32_t *px, int dst_stride, ARect clip, int translucent_dst, const Store *st, jint dx, jint dy,
-                        jint dw, jint dh, jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
-    if (!px || !st || dw <= 0 || dh <= 0) return;
-    int x0 = max_i(dx, clip.left), y0 = max_i(dy, clip.top);
-    int x1 = min_i(dx + dw, clip.right), y1 = min_i(dy + dh, clip.bottom);
-    if (x0 >= x1 || y0 >= y1) return;
-    opaque = opaque || !st->translucent;
-    int scaled = (jlong) dw << 16 != srcW16 || (jlong) dh << 16 != srcH16;
-    uint32_t sx = (uint32_t) srcW16 / (uint32_t) dw;
-    uint32_t sy = (uint32_t) srcH16 / (uint32_t) dh;
-    int ox = scaled ? 0 : min_i(max_i(srcX16 >> 16, 0), max_i(st->width - dw, 0));
-    int oy = scaled ? 0 : min_i(max_i(srcY16 >> 16, 0), max_i(st->height - dh, 0));
-    for (int y = y0; y < y1; y++) {
-        int srcY = scaled ? (int) (((uint32_t) srcY16 + (uint32_t) (y - dy) * sy) >> 16) : y - dy + oy;
-        const uint32_t *src = st->px + (size_t) min_i(max_i(srcY, 0), st->height - 1) * st->width + ox;
-        uint32_t *dst = px + (size_t) y * dst_stride;
-        if (!scaled && opaque) {
-            memcpy(dst + x0, src + (x0 - dx), (size_t) (x1 - x0) * 4);
-            continue;
-        }
-        for (int x = x0; x < x1;) {
-            if (!scaled) {
-                int end = x;
-                while (end < x1 && src[end - dx] >= 0xff000000u) end++;
-                if (end > x) {
-                    memcpy(dst + x, src + (x - dx), (size_t) (end - x) * 4);
-                    x = end;
-                    continue;
-                }
-            }
-            int srcX = scaled ? (int) (((uint32_t) srcX16 + (uint32_t) (x - dx) * sx) >> 16) : x - dx;
-            uint32_t s = src[scaled ? min_i(srcX, st->width - 1) : srcX];
-            uint32_t a = s >> 24;
-            if (opaque || a == 255) {
-                dst[x] = s;
-            } else if (a != 0 && translucent_dst) {
-                uint32_t d = dst[x], k = 255 - a;
-                uint32_t rb = ((d & 0x00ff00ffu) * k + 0x00800080u) >> 8 & 0x00ff00ffu;
-                uint32_t ag = (((d >> 8) & 0x00ff00ffu) * k + 0x00800080u) >> 8 & 0x00ff00ffu;
-                dst[x] = s + rb + (ag << 8);
-            } else if (a != 0) {
-                uint32_t d = dst[x], k = 255 - a;
-                uint32_t rb = ((d & 0x00ff00ffu) * k + 0x00800080u) >> 8 & 0x00ff00ffu;
-                uint32_t g = ((d & 0x0000ff00u) * k + 0x00008000u) >> 8 & 0x0000ff00u;
-                dst[x] = 0xff000000u | ((s & 0x00ffffffu) + rb + g);
-            }
-            x++;
-        }
-    }
-}
+static Clip clip_of(ARect r) { return (Clip) {r.left, r.top, r.right, r.bottom}; }
 
 JNIEXPORT void JNICALL FN(windowBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong store, jint dx, jint dy, jint dw, jint dh,
-                                      jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
+                                      jboolean opaque, jint alpha, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
     Window *win = (Window *) (intptr_t) ptr;
     if (!win->locked) return;
-    blit_pixels(win->buf.bits, win->buf.stride, win->dirty, win->translucent, (const Store *) (intptr_t) store, dx, dy, dw, dh,
-                opaque, srcX16, srcY16, srcW16, srcH16);
+    blit_pixels(win->buf.bits, win->buf.stride, clip_of(win->dirty), win->translucent, (const Store *) (intptr_t) store, dx, dy, dw, dh,
+                opaque, (uint32_t) alpha, srcX16, srcY16, srcW16, srcH16);
 }
 
 JNIEXPORT jboolean JNICALL FN(windowOverlayBegin)(JNIEnv *env, jclass cls, jlong ptr, jint width, jint height, jintArray jbounds) {
@@ -1175,11 +1126,11 @@ JNIEXPORT jboolean JNICALL FN(windowOverlayBegin)(JNIEnv *env, jclass cls, jlong
 }
 
 JNIEXPORT void JNICALL FN(windowOverlayBlit)(JNIEnv *env, jclass cls, jlong ptr, jlong store, jint dx, jint dy, jint dw, jint dh,
-                                             jboolean opaque, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
+                                             jboolean opaque, jint alpha, jint srcX16, jint srcY16, jint srcW16, jint srcH16) {
     Window *win = (Window *) (intptr_t) ptr;
     if (!win || !win->overlay_locked) return;
-    blit_pixels(win->overlay_bits, win->overlay_stride, win->overlay_dirty, 1, (const Store *) (intptr_t) store, dx, dy, dw, dh,
-                opaque, srcX16, srcY16, srcW16, srcH16);
+    blit_pixels(win->overlay_bits, win->overlay_stride, clip_of(win->overlay_dirty), 1, (const Store *) (intptr_t) store, dx, dy, dw, dh,
+                opaque, (uint32_t) alpha, srcX16, srcY16, srcW16, srcH16);
 }
 
 JNIEXPORT void JNICALL FN(windowOverlayEnd)(JNIEnv *env, jclass cls, jlong ptr) {
@@ -1211,7 +1162,7 @@ JNIEXPORT void JNICALL FN(windowHideOverlay)(JNIEnv *env, jclass cls, jlong ptr)
 }
 
 JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint x,
-                                             jint y, jint width, jint height, jboolean queued) {
+                                             jint y, jint width, jint height, jint alpha, jboolean queued) {
     Window *win = (Window *) (intptr_t) ptr;
     Swapchain *s = (Swapchain *) (intptr_t) swapchain;
     if (!win->plane) win->plane = ASurfaceControl_createFromWindow(win->window, "vulkan");
@@ -1235,6 +1186,7 @@ JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr,
     ASurfaceTransaction_setBufferTransparency(t, win->plane, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
     ASurfaceTransaction_setVisibility(t, win->plane, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
     ASurfaceTransaction_setZOrder(t, win->plane, 1);
+    ASurfaceTransaction_setBufferAlpha(t, win->plane, (float) alpha / 255.0f);
     set_back_pressure(t, win->plane, queued);
     ASurfaceTransaction_apply(t);
     ASurfaceTransaction_delete(t);
@@ -1246,7 +1198,7 @@ JNIEXPORT void JNICALL FN(windowHidePlane)(JNIEnv *env, jclass cls, jlong ptr) {
 }
 
 JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint dx,
-                                            jint dy, jint dw, jint dh) {
+                                            jint dy, jint dw, jint dh, jint alpha) {
     Window *win = (Window *) (intptr_t) ptr;
     Swapchain *s = (Swapchain *) (intptr_t) swapchain;
     if (fence >= 0) {
@@ -1269,7 +1221,8 @@ JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, 
         uint32_t *dst = (uint32_t *) win->buf.bits + (size_t) y * win->buf.stride;
         for (int x = x0; x < x1; x++) {
             uint32_t pixel = src[((uint32_t) (x - dx) * sx) >> 16];
-            dst[x] = (s->bgra ? swizzled(pixel) : pixel) | 0xff000000u;
+            pixel = (s->bgra ? swizzled(pixel) : pixel) | 0xff000000u;
+            dst[x] = alpha == 255 ? pixel : blended(dst[x], faded(pixel, (uint32_t) alpha), win->translucent);
         }
     }
     AHardwareBuffer_unlock(s->buffers[index], NULL);

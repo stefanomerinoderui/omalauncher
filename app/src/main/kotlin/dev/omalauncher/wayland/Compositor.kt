@@ -106,7 +106,7 @@ class Surface(
 ) : Resource(client, id, version) {
     override val iface = "wl_surface"
 
-    private var pendingBuffer: ShmBuffer? = null
+    private var pendingBuffer: BufferResource? = null
     private var pendingAttach = false
     private var pendingScale = 1
     private var pendingInput: List<IntArray>? = null
@@ -115,6 +115,7 @@ class Surface(
     private var pendingDestinationSet = false
     private var pendingSource: SourceRect? = null
     private var pendingSourceSet = false
+    private var pendingAlpha = OPAQUE_ALPHA
 
     @Volatile
     var source: SourceRect? = null
@@ -122,6 +123,10 @@ class Surface(
 
     @Volatile
     var destination: Pair<Int, Int>? = null
+        private set
+
+    @Volatile
+    var alpha = OPAQUE_ALPHA
         private set
 
     @Volatile
@@ -195,6 +200,10 @@ class Surface(
         pendingSourceSet = true
     }
 
+    fun setAlpha(alpha: Int) {
+        pendingAlpha = alpha
+    }
+
     val hasContent get() = bufferWidth > 0
 
     /** wxWidgets' GL views (PrusaSlicer's 3D view) are a subsurface with an empty input region, for input to go to the widget beneath. */
@@ -223,7 +232,7 @@ class Surface(
         when (opcode) {
             0 -> destroy()
             1 -> { // attach
-                pendingBuffer = client.get<ShmBuffer>(args.obj())
+                pendingBuffer = client.get<BufferResource>(args.obj())
                 pendingAttach = true
             }
             2 -> pendingDamage += intArrayOf(args.int(), args.int(), args.int(), args.int())
@@ -241,13 +250,14 @@ class Surface(
     }
 
     private class Latched(
-        var buffer: ShmBuffer?,
+        var buffer: BufferResource?,
         var attach: Boolean,
         var scale: Int,
         var destination: Pair<Int, Int>?,
         var destinationSet: Boolean,
         var source: SourceRect?,
         var sourceSet: Boolean,
+        var alpha: Int,
         var input: List<IntArray>?,
         var inputSet: Boolean,
         val damage: MutableList<IntArray>,
@@ -261,6 +271,7 @@ class Surface(
                 attach = true
             }
             scale = newer.scale
+            alpha = newer.alpha
             if (newer.destinationSet) {
                 destination = newer.destination
                 destinationSet = true
@@ -288,6 +299,7 @@ class Surface(
             pendingDestinationSet,
             pendingSource,
             pendingSourceSet,
+            pendingAlpha,
             pendingInput,
             pendingInputSet,
             pendingDamage.toMutableList(),
@@ -330,6 +342,7 @@ class Surface(
         bufferScale = latched.scale
         if (latched.destinationSet) destination = latched.destination
         if (latched.sourceSet) source = latched.source
+        alpha = latched.alpha
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
             val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
@@ -361,21 +374,20 @@ class Surface(
     }
 
     private fun upload(
-        buffer: ShmBuffer,
+        buffer: BufferResource,
         full: Boolean,
         latched: Latched,
     ) {
-        val opaque = buffer.format == SHM_XRGB8888 || buffer.format == SHM_XBGR8888
         val current = store
-        val fresh = current == null || current.width != buffer.width || current.height != buffer.height || current.opaque != opaque
-        val target = if (fresh) PixelStore(buffer.width, buffer.height, opaque) else current
+        val fresh = current == null || current.width != buffer.width || current.height != buffer.height || current.opaque != buffer.opaque
+        val target = if (fresh) PixelStore(buffer.width, buffer.height, buffer.opaque) else current
         val rects =
             if (fresh || full) {
                 listOf(intArrayOf(0, 0, buffer.width, buffer.height))
             } else {
                 damageInBuffer(latched.damage, latched.bufferDamage, buffer.width, buffer.height, bufferScale, source, destination)
             }
-        buffer.pool.ref()
+        buffer.keepReadable()
         client.defer {
             var published = false
             try {
@@ -396,7 +408,7 @@ class Surface(
                 client.contentChangedAfterBatch(this)
             } finally {
                 if (fresh && !published) target.free()
-                buffer.pool.unref()
+                buffer.doneReading()
                 buffer.release()
             }
         }
@@ -549,17 +561,25 @@ class ShmPool(
     }
 }
 
-class ShmBuffer(
+abstract class BufferResource(
     client: Client,
     id: Int,
-    val pool: ShmPool,
-    private val offset: Int,
-    val width: Int,
-    val height: Int,
-    private val stride: Int,
-    val format: Int,
 ) : Resource(client, id, 1) {
     override val iface = "wl_buffer"
+
+    abstract val width: Int
+    abstract val height: Int
+    abstract val opaque: Boolean
+
+    abstract fun copyTo(
+        store: PixelStore,
+        flat: IntArray,
+        count: Int,
+    ): Boolean
+
+    open fun keepReadable() = Unit
+
+    open fun doneReading() = Unit
 
     override fun request(
         opcode: Int,
@@ -568,7 +588,28 @@ class ShmBuffer(
         if (opcode == 0) destroy()
     }
 
-    fun copyTo(
+    fun release() {
+        if (client.alive) send(event(0))
+    }
+}
+
+class ShmBuffer(
+    client: Client,
+    id: Int,
+    private val pool: ShmPool,
+    private val offset: Int,
+    override val width: Int,
+    override val height: Int,
+    private val stride: Int,
+    private val format: Int,
+) : BufferResource(client, id) {
+    override val opaque get() = format == SHM_XRGB8888 || format == SHM_XBGR8888
+
+    override fun keepReadable() = pool.ref()
+
+    override fun doneReading() = pool.unref()
+
+    override fun copyTo(
         store: PixelStore,
         flat: IntArray,
         count: Int,
@@ -578,10 +619,6 @@ class ShmBuffer(
             if (pool.ptr == 0L || offset + stride.toLong() * height > pool.size) return false
             Native.storeCopy(pool.ptr, offset, stride, format, store.ptr, flat, count) == 0
         }
-
-    fun release() {
-        if (client.alive) send(event(0))
-    }
 
     override fun onDestroy() = pool.unref()
 }
