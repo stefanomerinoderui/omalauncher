@@ -300,5 +300,8 @@
     <string name="linux_window_stats_bigger">文字を大きく</string>
     <string name="linux_window_stats_smaller">文字を小さく</string>
     <string name="linux_window_shaders">シェーダーコンパイル</string>
+    <string name="linux_battery_title">バックグラウンドのバッテリー</string>
+    <string name="linux_battery_body">バックグラウンドで Linux とエージェントを動かし続けるにはバッテリーを制限なしにします</string>
+    <string name="linux_battery_open">開く</string>
     <string name="linux_error_not_verified">ダウンロードしたファイルが Arch Linux ARM のものと確認できないため、展開しませんでした</string>
 </resources>

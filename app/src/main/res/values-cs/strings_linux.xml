@@ -300,5 +300,8 @@
     <string name="linux_window_stats_bigger">větší text</string>
     <string name="linux_window_stats_smaller">menší text</string>
     <string name="linux_window_shaders">kompilace shaderů</string>
+    <string name="linux_battery_title">baterie na pozadí</string>
+    <string name="linux_battery_body">povolte neomezenou baterii, aby Linux a agenti zůstali aktivní na pozadí</string>
+    <string name="linux_battery_open">otevřít</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

@@ -267,6 +267,9 @@
     <string name="linux_window_stats_bigger">ข้อความใหญ่ขึ้น</string>
     <string name="linux_window_stats_smaller">ข้อความเล็กลง</string>
     <string name="linux_window_shaders">คอมไพล์เชดเดอร์</string>
+    <string name="linux_battery_title">แบตเตอรี่เบื้องหลัง</string>
+    <string name="linux_battery_body">อนุญาตแบตเตอรี่แบบไม่จำกัดเพื่อให้ Linux และเอเจนต์ทำงานต่อในเบื้องหลัง</string>
+    <string name="linux_battery_open">เปิด</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>

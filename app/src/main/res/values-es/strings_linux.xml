@@ -311,5 +311,8 @@
     <string name="linux_window_stats_bigger">texto más grande</string>
     <string name="linux_window_stats_smaller">texto más pequeño</string>
     <string name="linux_window_shaders">compilación de shaders</string>
+    <string name="linux_battery_title">batería en segundo plano</string>
+    <string name="linux_battery_body">permite batería sin restricciones para que Linux y los agentes sigan activos en segundo plano</string>
+    <string name="linux_battery_open">abrir</string>
     <string name="linux_error_not_verified">no se puede confirmar que la descarga venga de Arch Linux ARM, así que no se descomprimió</string>
 </resources>

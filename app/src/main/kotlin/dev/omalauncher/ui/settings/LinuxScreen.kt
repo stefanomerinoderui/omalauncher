@@ -2,8 +2,12 @@ package dev.omalauncher.ui.settings
 
 import dev.omalauncher.ui.LocalPanelScrollEnd
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -33,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.omalauncher.Runtime
 import dev.omalauncher.R
 import dev.omalauncher.linux.ProgramAlerts
@@ -57,6 +62,7 @@ import dev.omalauncher.ui.OverlayPanel
 import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.ReadingWidth
 import dev.omalauncher.ui.TextSize
+import dev.omalauncher.ui.appDetails
 import dev.omalauncher.ui.card
 import dev.omalauncher.ui.passesKeys
 import dev.omalauncher.ui.takesPassedKeys
@@ -118,12 +124,18 @@ private fun InstallOffer(runtime: Runtime) {
 
 @Composable
 private fun Installed(runtime: Runtime) {
+    val context = LocalContext.current
     val cacheKey = "${runtime.proot.rootfs.path}|${runtime.fex.installed}|${runtime.gpu.active}|${runtime.fex.state is JobState.Working}|${runtime.gpu.state is JobState.Working}"
     var size by remember(cacheKey) { mutableStateOf(RootfsSizeCache.get(cacheKey)) }
     LaunchedEffect(cacheKey) {
         if (size == null) {
             size = withContext(Dispatchers.IO) { diskUsage(runtime.proot.rootfs).also { RootfsSizeCache.put(cacheKey, it) } }
         }
+    }
+    var unrestrictedBattery by remember { mutableStateOf(isIgnoringBattery(context)) }
+    LifecycleResumeEffect(Unit) {
+        unrestrictedBattery = isIgnoringBattery(context)
+        onPauseOrDispose {}
     }
     Row(
         Modifier.card(),
@@ -139,6 +151,10 @@ private fun Installed(runtime: Runtime) {
     }
     Spacer(Modifier.height(8.dp))
     RunningRow(runtime.linuxStopped, runtime.linuxRunning, runtime::startLinux, runtime::stopLinux)
+    if (!unrestrictedBattery && !runtime.linuxStopped) {
+        Spacer(Modifier.height(8.dp))
+        BatteryRow(context)
+    }
     if (runtime.gpu.supported && !runtime.linuxStopped) {
         Spacer(Modifier.height(8.dp))
         GpuRow(runtime)
@@ -153,6 +169,26 @@ private fun Installed(runtime: Runtime) {
     AlertsRow(runtime.programAlerts)
     Spacer(Modifier.height(16.dp))
     RemoveLinux(runtime::removeLinux)
+}
+
+private fun isIgnoringBattery(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+@Composable
+private fun BatteryRow(context: Context) {
+    Row(Modifier.card(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.linux_battery_title), style = Mono.copy(fontSize = TextSize.Item))
+            BasicText(
+                stringResource(R.string.linux_battery_body),
+                style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+            )
+        }
+        BracketAction(stringResource(R.string.linux_battery_open), Palette.accent, Modifier.takesPassedKeys().passesKeys()) {
+            val batterySettings = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(batterySettings) }.onFailure { runCatching { context.startActivity(appDetails(context)) } }
+        }
+    }
 }
 
 private object RootfsSizeCache {

@@ -305,5 +305,8 @@
     <string name="linux_window_stats_bigger">daha büyük metin</string>
     <string name="linux_window_stats_smaller">daha küçük metin</string>
     <string name="linux_window_shaders">shader derleme</string>
+    <string name="linux_battery_title">arka plan pili</string>
+    <string name="linux_battery_body">Linux ve ajanların arka planda etkin kalması için kısıtlamasız pile izin ver</string>
+    <string name="linux_battery_open">aç</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

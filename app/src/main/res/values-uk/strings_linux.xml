@@ -315,5 +315,8 @@
     <string name="linux_window_stats_bigger">більший текст</string>
     <string name="linux_window_stats_smaller">менший текст</string>
     <string name="linux_window_shaders">компіляція шейдерів</string>
+    <string name="linux_battery_title">батарея у фоні</string>
+    <string name="linux_battery_body">дозвольте роботу без обмежень батареї, щоб Linux і агенти залишалися активними у фоні</string>
+    <string name="linux_battery_open">відкрити</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

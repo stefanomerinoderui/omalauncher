@@ -305,5 +305,8 @@
     <string name="linux_window_stats_bigger">suurempi teksti</string>
     <string name="linux_window_stats_smaller">pienempi teksti</string>
     <string name="linux_window_shaders">varjostimien kääntö</string>
+    <string name="linux_battery_title">tausta-akku</string>
+    <string name="linux_battery_body">salli rajoittamaton akku, jotta Linux ja agentit pysyvät aktiivisina taustalla</string>
+    <string name="linux_battery_open">avaa</string>
     <string name="linux_error_not_verified">ei voi varmistaa, että lataus on peräisin Arch Linux ARMilta, joten sitä ei purettu</string>
 </resources>

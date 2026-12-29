@@ -361,5 +361,8 @@
     <string name="linux_window_stats_bigger">متن بزرگ‌تر</string>
     <string name="linux_window_stats_smaller">متن کوچک‌تر</string>
     <string name="linux_window_shaders">کامپایل شیدرها</string>
+    <string name="linux_battery_title">باتری در پس‌زمینه</string>
+    <string name="linux_battery_body">باتری نامحدود را مجاز کنید تا ⁨Linux⁩ و عامل‌ها در پس‌زمینه فعال بمانند</string>
+    <string name="linux_battery_open">باز کردن</string>
     <string name="linux_error_not_verified">نمی‌توان تأیید کرد که فایل بارگیری‌شده از ⁨Arch Linux ARM⁩ آمده است، برای همین استخراج نشد</string>
 </resources>

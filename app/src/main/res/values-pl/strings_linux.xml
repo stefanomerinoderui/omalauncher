@@ -371,5 +371,8 @@
     <string name="linux_window_stats_bigger">większy tekst</string>
     <string name="linux_window_stats_smaller">mniejszy tekst</string>
     <string name="linux_window_shaders">kompilacja shaderów</string>
+    <string name="linux_battery_title">bateria w tle</string>
+    <string name="linux_battery_body">zezwól na nieograniczoną baterię, aby Linux i agenci działali w tle</string>
+    <string name="linux_battery_open">otwórz</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

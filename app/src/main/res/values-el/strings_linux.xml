@@ -289,5 +289,8 @@
     <string name="linux_window_stats_bigger">μεγαλύτερο κείμενο</string>
     <string name="linux_window_stats_smaller">μικρότερο κείμενο</string>
     <string name="linux_window_shaders">μεταγλώττιση shaders</string>
+    <string name="linux_battery_title">μπαταρία στο παρασκήνιο</string>
+    <string name="linux_battery_body">επέτρεψε απεριόριστη μπαταρία ώστε το Linux και οι agents να μένουν ενεργοί στο παρασκήνιο</string>
+    <string name="linux_battery_open">άνοιγμα</string>
     <string name="linux_error_not_verified">δεν επιβεβαιώνεται ότι η λήψη προέρχεται από το Arch Linux ARM, γι\' αυτό δεν αποσυμπιέστηκε</string>
 </resources>

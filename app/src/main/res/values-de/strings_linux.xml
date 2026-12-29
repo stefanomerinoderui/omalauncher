@@ -309,5 +309,8 @@
     <string name="linux_window_stats_bigger">größerer text</string>
     <string name="linux_window_stats_smaller">kleinerer text</string>
     <string name="linux_window_shaders">shader-kompilierung</string>
+    <string name="linux_battery_title">akku im hintergrund</string>
+    <string name="linux_battery_body">erlaube uneingeschränkten akku, damit Linux und agenten im hintergrund aktiv bleiben</string>
+    <string name="linux_battery_open">öffnen</string>
     <string name="linux_error_not_verified">kann nicht bestätigen, dass der download von Arch Linux ARM kommt, darum wurde er nicht entpackt</string>
 </resources>

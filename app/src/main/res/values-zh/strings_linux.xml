@@ -283,6 +283,9 @@
     <string name="linux_window_stats_bigger">放大文字</string>
     <string name="linux_window_stats_smaller">缩小文字</string>
     <string name="linux_window_shaders">着色器编译</string>
+    <string name="linux_battery_title">后台电池</string>
+    <string name="linux_battery_body">允许无限制电池用量，让 Linux 和代理在后台保持运行</string>
+    <string name="linux_battery_open">打开</string>
 
     <string name="settings_system_updating">正在更新系统：%1$s…</string>
     <string name="settings_system_update_failed">系统更新没有完成</string>

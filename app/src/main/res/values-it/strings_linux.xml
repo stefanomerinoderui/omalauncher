@@ -292,6 +292,9 @@
     <string name="linux_window_stats_bigger">testo più grande</string>
     <string name="linux_window_stats_smaller">testo più piccolo</string>
     <string name="linux_window_shaders">compilazione shader</string>
+    <string name="linux_battery_title">batteria in background</string>
+    <string name="linux_battery_body">consenti batteria senza restrizioni per mantenere Linux e gli agenti attivi in background</string>
+    <string name="linux_battery_open">apri</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

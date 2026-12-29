@@ -319,5 +319,8 @@
     <string name="linux_window_stats_bigger">chữ lớn hơn</string>
     <string name="linux_window_stats_smaller">chữ nhỏ hơn</string>
     <string name="linux_window_shaders">biên dịch shader</string>
+    <string name="linux_battery_title">pin nền</string>
+    <string name="linux_battery_body">cho phép pin không giới hạn để Linux và tác nhân luôn hoạt động trong nền</string>
+    <string name="linux_battery_open">mở</string>
     <string name="linux_error_not_verified">không xác nhận được tệp tải xuống đến từ Arch Linux ARM nên chưa giải nén</string>
 </resources>

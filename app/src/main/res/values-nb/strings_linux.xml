@@ -289,5 +289,8 @@
     <string name="linux_window_stats_bigger">større tekst</string>
     <string name="linux_window_stats_smaller">mindre tekst</string>
     <string name="linux_window_shaders">shaderkompilering</string>
+    <string name="linux_battery_title">bakgrunnsbatteri</string>
+    <string name="linux_battery_body">tillat ubegrenset batteri slik at Linux og agenter holder seg aktive i bakgrunnen</string>
+    <string name="linux_battery_open">åpne</string>
     <string name="linux_error_not_verified">kan ikke bekrefte at nedlastingen kommer fra Arch Linux ARM, så den ble ikke pakket ut</string>
 </resources>
