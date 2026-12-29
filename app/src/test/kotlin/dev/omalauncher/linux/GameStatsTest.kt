@@ -36,6 +36,7 @@ class GameStatsTest {
             HudConfig(tmp.root).start("game", visible = true, textSize = null),
         )
         val lines = written().lines()
+        assertTrue("vram" in lines)
         assertTrue("swap" in lines)
         assertTrue("fps_metrics=avg,0.01,0.001" in lines)
     }
