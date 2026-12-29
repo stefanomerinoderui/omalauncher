@@ -35,6 +35,20 @@ internal fun failedToStart(
     ranMs: Long,
 ) = code != KILLED && ranMs < FAILED_START_MS
 
+internal fun carryRemainder(
+    buf: ByteArray,
+    aligned: Int,
+    remainder: Int,
+): Int {
+    if (remainder > 0) System.arraycopy(buf, aligned, buf, 0, remainder)
+    return remainder
+}
+
+internal fun alignedFrameBytes(
+    total: Int,
+    frameBytes: Int = FRAME_BYTES,
+): Int = total - total % frameBytes
+
 /**
  * Plays guest audio: PulseAudio renders into a FIFO in the shared runtime dir
  * (module-pipe-sink) and we copy that stream into an AudioTrack.
@@ -165,23 +179,29 @@ class AudioBridge(
             try {
                 // Opening a FIFO for reading blocks until PulseAudio opens it for writing.
                 fifo.inputStream().use { input ->
+                    var carry = 0
                     while (true) {
-                        val n = input.read(buf)
+                        val n = input.read(buf, carry, buf.size - carry)
                         if (n < 0) break
                         if (n == 0) continue
+                        val total = carry + n
+                        val aligned = alignedFrameBytes(total)
                         lastData = SystemClock.uptimeMillis()
-                        val track =
-                            synchronized(lock) {
-                                val current = currentTrack()
-                                if (!playing) {
-                                    current.play()
-                                    playing = true
-                                    lock.notify()
+                        if (aligned > 0) {
+                            val track =
+                                synchronized(lock) {
+                                    val current = currentTrack()
+                                    if (!playing) {
+                                        current.play()
+                                        playing = true
+                                        lock.notify()
+                                    }
+                                    current
                                 }
-                                current
-                            }
-                        track.write(buf, 0, n - n % FRAME_BYTES)
-                        noteUnderruns(track)
+                            track.write(buf, 0, aligned)
+                            noteUnderruns(track)
+                        }
+                        carry = carryRemainder(buf, aligned, total - aligned)
                     }
                 }
             } catch (e: Exception) {
