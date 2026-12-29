@@ -18,6 +18,7 @@ private val MANGOHUD_ROWS =
         "gpu_stats",
         "gpu_temp",
         "gpu_core_clock",
+        "vram",
         "ram",
         "swap",
         "throttling_status",
