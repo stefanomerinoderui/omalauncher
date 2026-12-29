@@ -43,6 +43,7 @@ interface WindowManagerHooks {
 class WaylandServer(
     private val socketPath: String,
     val windowManager: WindowManagerHooks,
+    bgraFrames: () -> Boolean = { true },
 ) {
     val globals =
         listOf(
@@ -108,7 +109,7 @@ class WaylandServer(
 
     fun nextSerial() = serial.getAndIncrement()
 
-    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi")
+    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi", bgraFrames)
 
     fun start() {
         listenFd = Native.listen(socketPath)

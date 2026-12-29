@@ -293,5 +293,10 @@
     <string name="linux_battery_title">háttér akkumulátor</string>
     <string name="linux_battery_body">engedélyezd a korlátlan akkumulátort, hogy a Linux és az ügynökök a háttérben is aktívak maradjanak</string>
     <string name="linux_battery_open">megnyitás</string>
+    <string name="linux_bgra_title">bgra képkockák</string>
+    <string name="linux_bgra_on">be · a képernyőnél kisebb felbontású játékok másolás nélkül jelennek meg · a mostantól indított programoknál</string>
+    <string name="linux_bgra_off">ki · a mostantól indított programoknál</string>
+    <string name="linux_bgra_broken">ki · a telefon Androidja nem tudja őket biztonságosan megjeleníteni</string>
+    <string name="linux_bgra_unknown">ki · nem sikerült ellenőrizni, hogy biztonságosak-e ezen a telefonon</string>
     <string name="linux_error_not_verified">nem lehet megerősíteni, hogy a letöltés az Arch Linux ARM-től származik, ezért nem lett kicsomagolva</string>
 </resources>

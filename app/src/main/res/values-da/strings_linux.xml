@@ -292,5 +292,10 @@
     <string name="linux_battery_title">baggrundsbatteri</string>
     <string name="linux_battery_body">tillad ubegrænset batteri, så Linux og agenter forbliver aktive i baggrunden</string>
     <string name="linux_battery_open">åbn</string>
+    <string name="linux_bgra_title">bgra-billeder</string>
+    <string name="linux_bgra_on">til · spil under skærmens opløsning vises uden kopiering · for programmer, der startes fra nu af</string>
+    <string name="linux_bgra_off">fra · for programmer, der startes fra nu af</string>
+    <string name="linux_bgra_broken">fra · Android på denne telefon kan ikke vise dem sikkert</string>
+    <string name="linux_bgra_unknown">fra · kunne ikke tjekke, om de er sikre på denne telefon</string>
     <string name="linux_error_not_verified">kan ikke bekræfte, at downloaden kommer fra Arch Linux ARM, så den blev ikke pakket ud</string>
 </resources>

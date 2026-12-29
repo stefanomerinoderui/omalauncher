@@ -114,4 +114,8 @@ object Native {
     @JvmStatic external fun windowBlitBuffer(window: Long, swapchain: Long, index: Int, fence: Int, x: Int, y: Int, width: Int, height: Int)
 
     @JvmStatic external fun windowEnd(window: Long)
+
+    @JvmStatic external fun postBgraColor(surface: Surface, width: Int, height: Int, argb: Int): Boolean
+
+    @JvmStatic external fun systemProperty(name: String): String
 }

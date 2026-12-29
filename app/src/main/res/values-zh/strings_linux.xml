@@ -286,6 +286,11 @@
     <string name="linux_battery_title">后台电池</string>
     <string name="linux_battery_body">允许无限制电池用量，让 Linux 和代理在后台保持运行</string>
     <string name="linux_battery_open">打开</string>
+    <string name="linux_bgra_title">bgra 帧</string>
+    <string name="linux_bgra_on">已开启 · 低于屏幕分辨率的游戏无需复制即可显示 · 对之后启动的程序生效</string>
+    <string name="linux_bgra_off">已关闭 · 对之后启动的程序生效</string>
+    <string name="linux_bgra_broken">已关闭 · 这部手机的 Android 无法安全显示</string>
+    <string name="linux_bgra_unknown">已关闭 · 无法确认在这部手机上是否安全</string>
 
     <string name="settings_system_updating">正在更新系统：%1$s…</string>
     <string name="settings_system_update_failed">系统更新没有完成</string>

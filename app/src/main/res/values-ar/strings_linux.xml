@@ -384,5 +384,10 @@
     <string name="linux_battery_title">البطارية في الخلفية</string>
     <string name="linux_battery_body">السماح بالبطارية دون قيود لإبقاء ⁨Linux⁩ والوكلاء نشطين في الخلفية</string>
     <string name="linux_battery_open">فتح</string>
+    <string name="linux_bgra_title">إطارات bgra</string>
+    <string name="linux_bgra_on">مفعّل · تظهر الألعاب الأقل من دقة الشاشة بلا نسخ · للبرامج التي تبدأ من الآن</string>
+    <string name="linux_bgra_off">غير مفعّل · للبرامج التي تبدأ من الآن</string>
+    <string name="linux_bgra_broken">غير مفعّل · لا يستطيع Android على هذا الهاتف عرضها بأمان</string>
+    <string name="linux_bgra_unknown">غير مفعّل · تعذّر التحقق من أنها آمنة على هذا الهاتف</string>
     <string name="linux_error_not_verified">تعذر التأكد من أن التنزيل صادر عن ⁨Arch Linux ARM⁩، لذلك لم يُفك ضغطه</string>
 </resources>

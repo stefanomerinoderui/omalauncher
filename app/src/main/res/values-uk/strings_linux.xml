@@ -318,5 +318,10 @@
     <string name="linux_battery_title">батарея у фоні</string>
     <string name="linux_battery_body">дозвольте роботу без обмежень батареї, щоб Linux і агенти залишалися активними у фоні</string>
     <string name="linux_battery_open">відкрити</string>
+    <string name="linux_bgra_title">кадри bgra</string>
+    <string name="linux_bgra_on">увімк · ігри з роздільністю, нижчою за екран, показуються без копіювання · для програм, запущених відтепер</string>
+    <string name="linux_bgra_off">вимк · для програм, запущених відтепер</string>
+    <string name="linux_bgra_broken">вимк · Android на цьому телефоні не може безпечно їх показувати</string>
+    <string name="linux_bgra_unknown">вимк · не вдалося перевірити, чи безпечні вони на цьому телефоні</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

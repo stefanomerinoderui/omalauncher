@@ -270,6 +270,11 @@
     <string name="linux_battery_title">แบตเตอรี่เบื้องหลัง</string>
     <string name="linux_battery_body">อนุญาตแบตเตอรี่แบบไม่จำกัดเพื่อให้ Linux และเอเจนต์ทำงานต่อในเบื้องหลัง</string>
     <string name="linux_battery_open">เปิด</string>
+    <string name="linux_bgra_title">เฟรม bgra</string>
+    <string name="linux_bgra_on">เปิด · เกมที่ความละเอียดต่ำกว่าหน้าจอแสดงโดยไม่ต้องคัดลอก · มีผลกับโปรแกรมที่เริ่มตั้งแต่นี้ไป</string>
+    <string name="linux_bgra_off">ปิด · มีผลกับโปรแกรมที่เริ่มตั้งแต่นี้ไป</string>
+    <string name="linux_bgra_broken">ปิด · Android บนโทรศัพท์นี้แสดงได้ไม่ปลอดภัย</string>
+    <string name="linux_bgra_unknown">ปิด · ตรวจสอบไม่ได้ว่าปลอดภัยบนโทรศัพท์นี้หรือไม่</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>

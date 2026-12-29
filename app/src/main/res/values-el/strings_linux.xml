@@ -292,5 +292,10 @@
     <string name="linux_battery_title">μπαταρία στο παρασκήνιο</string>
     <string name="linux_battery_body">επέτρεψε απεριόριστη μπαταρία ώστε το Linux και οι agents να μένουν ενεργοί στο παρασκήνιο</string>
     <string name="linux_battery_open">άνοιγμα</string>
+    <string name="linux_bgra_title">καρέ bgra</string>
+    <string name="linux_bgra_on">ενεργά · παιχνίδια κάτω από την ανάλυση της οθόνης εμφανίζονται χωρίς αντιγραφή · για προγράμματα που ξεκινούν από εδώ και πέρα</string>
+    <string name="linux_bgra_off">ανενεργά · για προγράμματα που ξεκινούν από εδώ και πέρα</string>
+    <string name="linux_bgra_broken">ανενεργά · το Android αυτού του τηλεφώνου δεν μπορεί να τα εμφανίσει με ασφάλεια</string>
+    <string name="linux_bgra_unknown">ανενεργά · δεν ήταν δυνατός ο έλεγχος αν είναι ασφαλή σε αυτό το τηλέφωνο</string>
     <string name="linux_error_not_verified">δεν επιβεβαιώνεται ότι η λήψη προέρχεται από το Arch Linux ARM, γι\' αυτό δεν αποσυμπιέστηκε</string>
 </resources>

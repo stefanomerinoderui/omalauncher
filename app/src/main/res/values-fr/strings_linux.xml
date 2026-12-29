@@ -313,5 +313,10 @@
     <string name="linux_battery_title">batterie en arrière-plan</string>
     <string name="linux_battery_body">autorise la batterie sans restriction pour garder Linux et les agents actifs en arrière-plan</string>
     <string name="linux_battery_open">ouvrir</string>
+    <string name="linux_bgra_title">images bgra</string>
+    <string name="linux_bgra_on">activées · les jeux sous la résolution de l\'écran s\'affichent sans copie · pour les programmes lancés à partir de maintenant</string>
+    <string name="linux_bgra_off">désactivées · pour les programmes lancés à partir de maintenant</string>
+    <string name="linux_bgra_broken">désactivées · l\'Android de ce téléphone ne peut pas les afficher sans risque</string>
+    <string name="linux_bgra_unknown">désactivées · impossible de vérifier qu\'elles sont sûres sur ce téléphone</string>
     <string name="linux_error_not_verified">impossible de confirmer que le téléchargement vient d’Arch Linux ARM, il n’a donc pas été décompressé</string>
 </resources>

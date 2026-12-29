@@ -304,5 +304,10 @@
     <string name="linux_battery_title">baterai latar belakang</string>
     <string name="linux_battery_body">izinkan baterai tanpa batas agar Linux dan agen tetap aktif di latar belakang</string>
     <string name="linux_battery_open">buka</string>
+    <string name="linux_bgra_title">frame bgra</string>
+    <string name="linux_bgra_on">aktif · game di bawah resolusi layar tampil tanpa disalin · untuk program yang dijalankan mulai sekarang</string>
+    <string name="linux_bgra_off">nonaktif · untuk program yang dijalankan mulai sekarang</string>
+    <string name="linux_bgra_broken">nonaktif · Android di ponsel ini tidak bisa menampilkannya dengan aman</string>
+    <string name="linux_bgra_unknown">nonaktif · tidak bisa memeriksa keamanannya di ponsel ini</string>
     <string name="linux_error_not_verified">tidak bisa memastikan unduhan berasal dari Arch Linux ARM, jadi tidak diekstrak</string>
 </resources>

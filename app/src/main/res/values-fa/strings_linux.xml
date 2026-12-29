@@ -364,5 +364,10 @@
     <string name="linux_battery_title">باتری در پس‌زمینه</string>
     <string name="linux_battery_body">باتری نامحدود را مجاز کنید تا ⁨Linux⁩ و عامل‌ها در پس‌زمینه فعال بمانند</string>
     <string name="linux_battery_open">باز کردن</string>
+    <string name="linux_bgra_title">فریم‌های bgra</string>
+    <string name="linux_bgra_on">روشن · بازی‌های با وضوح کمتر از صفحه بدون کپی نمایش داده می‌شوند · برای برنامه‌هایی که از این پس اجرا می‌شوند</string>
+    <string name="linux_bgra_off">خاموش · برای برنامه‌هایی که از این پس اجرا می‌شوند</string>
+    <string name="linux_bgra_broken">خاموش · Android این گوشی نمی‌تواند آن‌ها را امن نمایش دهد</string>
+    <string name="linux_bgra_unknown">خاموش · بررسی امن بودن آن‌ها روی این گوشی ممکن نشد</string>
     <string name="linux_error_not_verified">نمی‌توان تأیید کرد که فایل بارگیری‌شده از ⁨Arch Linux ARM⁩ آمده است، برای همین استخراج نشد</string>
 </resources>

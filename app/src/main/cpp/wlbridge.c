@@ -19,6 +19,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/system_properties.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
@@ -262,6 +263,7 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
 #define WSI_MAX_PLANES 4
 enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4, WSI_CREATE_V2 = 5 };
 #define WSI_TELLS_SHOWN 1u
+enum { HAL_PIXEL_FORMAT_BGRA_8888 = 5 };
 
 typedef struct {
     uint32_t magic, op, a, b, c, d, e, f;
@@ -283,7 +285,7 @@ typedef struct {
     atomic_int refs;
     int socket;
     int count, width, height;
-    int linear;
+    int linear, bgra;
     uint64_t modifier;
     AHardwareBuffer *buffers[WSI_IMAGES];
 } Swapchain;
@@ -725,6 +727,8 @@ JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint wid
     s->socket = fd;
     s->width = width;
     s->height = height;
+    s->bgra = v2 && (vk_format == VK_FORMAT_B8G8R8A8_UNORM || vk_format == VK_FORMAT_B8G8R8A8_SRGB);
+    const uint32_t buffer_format = s->bgra ? HAL_PIXEL_FORMAT_BGRA_8888 : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
     int fds[WSI_IMAGES];
     int wanted = min_i(count, WSI_IMAGES);
     uint64_t mods[WSI_MAX_MODIFIERS] = {0};
@@ -738,7 +742,7 @@ JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint wid
             .width = (uint32_t) width,
             .height = (uint32_t) height,
             .layers = 1,
-            .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+            .format = buffer_format,
             .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                      AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
         };
@@ -750,7 +754,7 @@ JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint wid
             .width = (uint32_t) width,
             .height = (uint32_t) height,
             .layers = 1,
-            .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+            .format = buffer_format,
             .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                      AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
         };
@@ -1263,7 +1267,10 @@ JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, 
     for (int y = y0; y < y1; y++) {
         const uint32_t *src = (const uint32_t *) bits + (size_t) (((uint32_t) (y - dy) * sy) >> 16) * desc.stride;
         uint32_t *dst = (uint32_t *) win->buf.bits + (size_t) y * win->buf.stride;
-        for (int x = x0; x < x1; x++) dst[x] = src[((uint32_t) (x - dx) * sx) >> 16] | 0xff000000u;
+        for (int x = x0; x < x1; x++) {
+            uint32_t pixel = src[((uint32_t) (x - dx) * sx) >> 16];
+            dst[x] = (s->bgra ? swizzled(pixel) : pixel) | 0xff000000u;
+        }
     }
     AHardwareBuffer_unlock(s->buffers[index], NULL);
 }
@@ -1273,4 +1280,30 @@ JNIEXPORT void JNICALL FN(windowEnd)(JNIEnv *env, jclass cls, jlong ptr) {
     if (!win->locked) return;
     win->locked = 0;
     ANativeWindow_unlockAndPost(win->window);
+}
+
+JNIEXPORT jboolean JNICALL FN(postBgraColor)(JNIEnv *env, jclass cls, jobject surface, jint width, jint height, jint argb) {
+    ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
+    if (!window) return JNI_FALSE;
+    ANativeWindow_Buffer buffer;
+    int locked = ANativeWindow_setBuffersGeometry(window, width, height, HAL_PIXEL_FORMAT_BGRA_8888) == 0 &&
+                 ANativeWindow_lock(window, &buffer, NULL) == 0;
+    int bgra = locked && buffer.format == HAL_PIXEL_FORMAT_BGRA_8888;
+    if (bgra) {
+        uint32_t *row = buffer.bits;
+        for (int y = 0; y < buffer.height; y++, row += buffer.stride) {
+            for (int x = 0; x < buffer.width; x++) row[x] = (uint32_t) argb;
+        }
+    }
+    int posted = locked && ANativeWindow_unlockAndPost(window) == 0;
+    ANativeWindow_release(window);
+    return bgra && posted;
+}
+
+JNIEXPORT jstring JNICALL FN(systemProperty)(JNIEnv *env, jclass cls, jstring jname) {
+    char value[PROP_VALUE_MAX] = "";
+    const char *name = (*env)->GetStringUTFChars(env, jname, NULL);
+    __system_property_get(name, value);
+    (*env)->ReleaseStringUTFChars(env, jname, name);
+    return (*env)->NewStringUTF(env, value);
 }

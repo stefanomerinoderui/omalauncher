@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -29,11 +30,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,7 @@ import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.LinuxState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -66,6 +70,9 @@ import dev.omalauncher.ui.appDetails
 import dev.omalauncher.ui.card
 import dev.omalauncher.ui.passesKeys
 import dev.omalauncher.ui.takesPassedKeys
+import dev.omalauncher.wayland.BgraCheck
+import dev.omalauncher.wayland.BgraFrames
+import dev.omalauncher.wayland.checkBgra
 
 @Composable
 fun LinuxScreen(
@@ -165,6 +172,8 @@ private fun Installed(runtime: Runtime) {
     }
     Spacer(Modifier.height(8.dp))
     CpuPinningRow(runtime)
+    Spacer(Modifier.height(8.dp))
+    BgraFramesRow(runtime.bgraFrames)
     Spacer(Modifier.height(8.dp))
     AlertsRow(runtime.programAlerts)
     Spacer(Modifier.height(16.dp))
@@ -314,6 +323,21 @@ private fun FexRow(runtime: Runtime) {
 private fun CpuPinningRow(runtime: Runtime) {
     val proot = runtime.proot
     SwitchRow(R.string.linux_cpu_pinning_title, R.string.linux_cpu_pinning_on, R.string.linux_cpu_pinning_off, proot.cpuPinning, proot::changeCpuPinning)
+}
+
+@Composable
+private fun BgraFramesRow(frames: BgraFrames) {
+    val root = LocalView.current.rootView as ViewGroup
+    val scope = rememberCoroutineScope()
+    val off =
+        when (frames.refusal) {
+            BgraCheck.Broken -> R.string.linux_bgra_broken
+            BgraCheck.Unknown -> R.string.linux_bgra_unknown
+            else -> R.string.linux_bgra_off
+        }
+    SwitchRow(R.string.linux_bgra_title, R.string.linux_bgra_on, off, frames.on) { on ->
+        if (on) scope.launch { frames.turnOn { checkBgra(root) } } else frames.turnOff()
+    }
 }
 
 @Composable

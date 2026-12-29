@@ -314,5 +314,10 @@
     <string name="linux_battery_title">bateria em segundo plano</string>
     <string name="linux_battery_body">permita bateria irrestrita para manter o Linux e os agentes ativos em segundo plano</string>
     <string name="linux_battery_open">abrir</string>
+    <string name="linux_bgra_title">quadros bgra</string>
+    <string name="linux_bgra_on">ativados · jogos abaixo da resolução da tela aparecem sem cópia · para programas iniciados a partir de agora</string>
+    <string name="linux_bgra_off">desativados · para programas iniciados a partir de agora</string>
+    <string name="linux_bgra_broken">desativados · o Android deste celular não consegue mostrá-los com segurança</string>
+    <string name="linux_bgra_unknown">desativados · não deu para verificar se são seguros neste celular</string>
     <string name="linux_error_not_verified">não é possível confirmar que o download vem do Arch Linux ARM, então ele não foi descompactado</string>
 </resources>

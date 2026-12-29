@@ -322,5 +322,10 @@
     <string name="linux_battery_title">pin nền</string>
     <string name="linux_battery_body">cho phép pin không giới hạn để Linux và tác nhân luôn hoạt động trong nền</string>
     <string name="linux_battery_open">mở</string>
+    <string name="linux_bgra_title">khung hình bgra</string>
+    <string name="linux_bgra_on">bật · game có độ phân giải thấp hơn màn hình hiển thị không cần sao chép · cho chương trình khởi chạy từ giờ trở đi</string>
+    <string name="linux_bgra_off">tắt · cho chương trình khởi chạy từ giờ trở đi</string>
+    <string name="linux_bgra_broken">tắt · Android trên điện thoại này không thể hiển thị chúng an toàn</string>
+    <string name="linux_bgra_unknown">tắt · không thể kiểm tra xem có an toàn trên điện thoại này không</string>
     <string name="linux_error_not_verified">không xác nhận được tệp tải xuống đến từ Arch Linux ARM nên chưa giải nén</string>
 </resources>

@@ -295,6 +295,11 @@
     <string name="linux_battery_title">batteria in background</string>
     <string name="linux_battery_body">consenti batteria senza restrizioni per mantenere Linux e gli agenti attivi in background</string>
     <string name="linux_battery_open">apri</string>
+    <string name="linux_bgra_title">fotogrammi bgra</string>
+    <string name="linux_bgra_on">attivi · i giochi sotto la risoluzione dello schermo si vedono senza copie · per i programmi avviati da ora in poi</string>
+    <string name="linux_bgra_off">disattivati · per i programmi avviati da ora in poi</string>
+    <string name="linux_bgra_broken">disattivati · Android su questo telefono non può mostrarli in sicurezza</string>
+    <string name="linux_bgra_unknown">disattivati · impossibile verificare che siano sicuri su questo telefono</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

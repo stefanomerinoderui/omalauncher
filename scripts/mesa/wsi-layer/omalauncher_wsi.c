@@ -386,7 +386,11 @@ static VKAPI_ATTR void VKAPI_CALL destroy_surface(VkInstance instance, VkSurface
     instance_of(instance)->DestroySurfaceKHR(instance, surface, allocator);
 }
 
-static int showable(VkFormat format) { return format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB; }
+static int offered(VkFormat format) { return format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB; }
+
+static int showable(VkFormat format) {
+    return offered(format) || format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB;
+}
 
 static VKAPI_ATTR VkResult VKAPI_CALL surface_formats(VkPhysicalDevice physical, VkSurfaceKHR surface, uint32_t *count,
                                                       VkSurfaceFormatKHR *formats) {
@@ -398,7 +402,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL surface_formats(VkPhysicalDevice physical,
     VkResult result = in->GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, all);
     if (result != VK_SUCCESS && result != VK_INCOMPLETE) return result;
     for (uint32_t i = 0; i < n; i++) {
-        if (!showable(all[i].format)) continue;
+        if (!offered(all[i].format)) continue;
         if (formats) {
             if (kept == *count) return VK_INCOMPLETE;
             formats[kept] = all[i];
@@ -628,6 +632,7 @@ static uint32_t collect_modifiers(struct device *d, const VkSwapchainCreateInfoK
     in->GetPhysicalDeviceFormatProperties2(d->physical, info->imageFormat, &props2);
     VkFormatFeatureFlags wanted = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT;
     if (info->imageUsage & VK_IMAGE_USAGE_SAMPLED_BIT) wanted |= VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    if (info->imageUsage & VK_IMAGE_USAGE_STORAGE_BIT) wanted |= VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
     uint32_t kept = 0;
     for (uint32_t i = 0; i < list.drmFormatModifierCount && kept < MAX_MODIFIERS; i++) {
         if (all[i].drmFormatModifier == 0) continue;

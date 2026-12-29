@@ -303,5 +303,10 @@
     <string name="linux_battery_title">batéria na pozadí</string>
     <string name="linux_battery_body">povoľte neobmedzenú batériu, aby Linux a agenti zostali aktívni na pozadí</string>
     <string name="linux_battery_open">otvoriť</string>
+    <string name="linux_bgra_title">snímky bgra</string>
+    <string name="linux_bgra_on">zapnuté · hry s nižším rozlíšením než displej sa zobrazujú bez kopírovania · pre novospustené programy</string>
+    <string name="linux_bgra_off">vypnuté · pre novospustené programy</string>
+    <string name="linux_bgra_broken">vypnuté · Android na tomto telefóne ich nevie bezpečne zobraziť</string>
+    <string name="linux_bgra_unknown">vypnuté · nepodarilo sa overiť, či sú na tomto telefóne bezpečné</string>
     <string name="linux_error_not_verified">nedá sa overiť, že stiahnutý súbor pochádza od Arch Linux ARM, preto sa nerozbalil</string>
 </resources>

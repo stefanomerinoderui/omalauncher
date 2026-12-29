@@ -23,6 +23,8 @@ private const val WORD_F = 7
 private const val WORD_FENCE = 8
 private const val WORD_MODIFIERS = 9
 private const val MAX_MODIFIERS = 16
+private const val VK_FORMAT_B8G8R8A8_UNORM = 44
+private const val VK_FORMAT_B8G8R8A8_SRGB = 50
 private const val SURFACE_WAIT_MS = 1000
 internal const val HIDDEN_FRAME_MS = 100L
 
@@ -37,6 +39,8 @@ internal fun wsiIsMailbox(
     op: Int,
     flags: Int,
 ): Boolean = if (op == CREATE_V2) (flags and FLAG_MAILBOX) != 0 else flags != 0
+
+internal fun isBgra(vkFormat: Int): Boolean = vkFormat == VK_FORMAT_B8G8R8A8_UNORM || vkFormat == VK_FORMAT_B8G8R8A8_SRGB
 
 class WsiSwapchain(
     val ptr: Long,
@@ -193,6 +197,7 @@ internal class X11Frames(
 class WsiServer(
     private val server: WaylandServer,
     private val socketPath: String,
+    private val bgraFrames: () -> Boolean,
 ) {
     private val hidden by lazy { Handler(HandlerThread("wsi-hidden").apply { start() }.looper) }
     private val presenting = HashMap<Surface, Int>()
@@ -222,6 +227,7 @@ class WsiServer(
         val op = words[WORD_OP]
         if (op != CREATE && op != CREATE_V2) return Native.close(fd)
         val v2 = op == CREATE_V2
+        if (v2 && isBgra(words[WORD_F]) && !bgraFrames()) return Native.close(fd)
         val x11 = wsiIsX11(op, words[WORD_E])
         val mailbox = wsiIsMailbox(op, words[WORD_E])
         val id = words[WORD_A]

@@ -298,5 +298,10 @@
     <string name="linux_battery_title">baterie în fundal</string>
     <string name="linux_battery_body">permite bateria fără restricții ca Linux și agenții să rămână activi în fundal</string>
     <string name="linux_battery_open">deschide</string>
+    <string name="linux_bgra_title">cadre bgra</string>
+    <string name="linux_bgra_on">activate · jocurile sub rezoluția ecranului se afișează fără copiere · pentru programele pornite de acum înainte</string>
+    <string name="linux_bgra_off">dezactivate · pentru programele pornite de acum înainte</string>
+    <string name="linux_bgra_broken">dezactivate · Android de pe acest telefon nu le poate afișa în siguranță</string>
+    <string name="linux_bgra_unknown">dezactivate · nu s-a putut verifica dacă sunt sigure pe acest telefon</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

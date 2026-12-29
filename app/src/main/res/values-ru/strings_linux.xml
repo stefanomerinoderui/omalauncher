@@ -319,5 +319,10 @@
     <string name="linux_battery_title">батарея в фоне</string>
     <string name="linux_battery_body">разрешите фоновую работу без ограничений, чтобы Linux и агенты не останавливались</string>
     <string name="linux_battery_open">открыть</string>
+    <string name="linux_bgra_title">кадры bgra</string>
+    <string name="linux_bgra_on">вкл · игры с разрешением ниже экрана показываются без копирования · для программ, запущенных после включения</string>
+    <string name="linux_bgra_off">выкл · для программ, запущенных после выключения</string>
+    <string name="linux_bgra_broken">выкл · Android на этом телефоне не может безопасно их показывать</string>
+    <string name="linux_bgra_unknown">выкл · не удалось проверить, безопасны ли они на этом телефоне</string>
     <string name="linux_error_not_verified">не удаётся подтвердить, что загруженный файл получен от Arch Linux ARM, поэтому он не распакован</string>
 </resources>

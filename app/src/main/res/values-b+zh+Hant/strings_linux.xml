@@ -303,5 +303,10 @@
     <string name="linux_battery_title">背景電池</string>
     <string name="linux_battery_body">允許不受限制的電池用量，讓 Linux 和代理在背景持續執行</string>
     <string name="linux_battery_open">開啟</string>
+    <string name="linux_bgra_title">bgra 畫格</string>
+    <string name="linux_bgra_on">已開啟 · 低於螢幕解析度的遊戲不需複製即可顯示 · 對之後啟動的程式生效</string>
+    <string name="linux_bgra_off">已關閉 · 對之後啟動的程式生效</string>
+    <string name="linux_bgra_broken">已關閉 · 這支手機的 Android 無法安全顯示</string>
+    <string name="linux_bgra_unknown">已關閉 · 無法確認在這支手機上是否安全</string>
     <string name="linux_error_not_verified">無法確認下載的檔案來自 Arch Linux ARM，因此沒有解壓縮</string>
 </resources>
