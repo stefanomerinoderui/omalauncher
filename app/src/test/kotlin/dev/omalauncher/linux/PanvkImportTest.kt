@@ -24,7 +24,7 @@ class PanvkImportTest {
         }
 
     @Test
-    fun onlyTheLaunchersBuffersLoseSystemCoherency() {
+    fun onlyTheLaunchersBuffersAreSharedTheWayAndroidDoes() {
         val check = File(layer, "panvk_import_check.c")
         assumeTrue("run from the app module", check.isFile)
         val binary = File(tmp.root, "panvk-import-check")
