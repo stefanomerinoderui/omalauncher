@@ -3,6 +3,7 @@ package dev.omalauncher.ui.settings
 import dev.omalauncher.ui.LocalPanelScrollEnd
 import android.Manifest
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -117,8 +118,13 @@ private fun InstallOffer(runtime: Runtime) {
 
 @Composable
 private fun Installed(runtime: Runtime) {
-    var size by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(Unit) { size = withContext(Dispatchers.IO) { diskUsage(runtime.proot.rootfs) } }
+    val cacheKey = "${runtime.proot.rootfs.path}|${runtime.fex.installed}|${runtime.gpu.active}|${runtime.fex.state is JobState.Working}|${runtime.gpu.state is JobState.Working}"
+    var size by remember(cacheKey) { mutableStateOf(RootfsSizeCache.get(cacheKey)) }
+    LaunchedEffect(cacheKey) {
+        if (size == null) {
+            size = withContext(Dispatchers.IO) { diskUsage(runtime.proot.rootfs).also { RootfsSizeCache.put(cacheKey, it) } }
+        }
+    }
     Row(
         Modifier.card(),
         verticalAlignment = Alignment.CenterVertically,
@@ -147,6 +153,30 @@ private fun Installed(runtime: Runtime) {
     AlertsRow(runtime.programAlerts)
     Spacer(Modifier.height(16.dp))
     RemoveLinux(runtime::removeLinux)
+}
+
+private object RootfsSizeCache {
+    private const val TTL_MS = 5 * 60 * 1000L
+    private var key: String? = null
+    private var bytes: Long? = null
+    private var atMs: Long = 0L
+
+    @Synchronized
+    fun get(forKey: String): Long? {
+        val cached = bytes ?: return null
+        if (key != forKey || SystemClock.elapsedRealtime() - atMs > TTL_MS) return null
+        return cached
+    }
+
+    @Synchronized
+    fun put(
+        forKey: String,
+        value: Long,
+    ) {
+        key = forKey
+        bytes = value
+        atMs = SystemClock.elapsedRealtime()
+    }
 }
 
 @Composable
