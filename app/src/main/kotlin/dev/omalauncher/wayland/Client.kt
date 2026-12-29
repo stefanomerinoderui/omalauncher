@@ -108,6 +108,11 @@ class Client(
         role?.use(hotspotX, hotspotY) ?: showCursor(CursorShape.Hidden)
     }
 
+    fun setCursorShape(shape: CursorShape.Named) {
+        cursorRole = null
+        showCursor(shape)
+    }
+
     private val fds = ArrayDeque<Int>()
 
     /**
