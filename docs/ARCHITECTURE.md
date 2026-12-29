@@ -62,7 +62,7 @@ each is fixed in its own repository.
   Its font files come from the guest's `fc-match`, kept in cacheDir's `terminal-fonts` (`FontFilesCache`)
   until the guest's fontconfig dates change
 - `wayland/`: the Wayland server in Kotlin (wl_compositor, wl_shm,
-  wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter, wp_cursor_shape_manager_v1, wp_single_pixel_buffer_manager_v1, wp_alpha_modifier_v1, zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
+  wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter, wp_cursor_shape_manager_v1, wp_single_pixel_buffer_manager_v1, wp_alpha_modifier_v1, wp_presentation, zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
   xwayland_shell_v1, KDE server decoration, and
   text-input-v3 for where a client's text cursor is) and
   `WindowRenderer`, which draws one window into its activity's SurfaceView

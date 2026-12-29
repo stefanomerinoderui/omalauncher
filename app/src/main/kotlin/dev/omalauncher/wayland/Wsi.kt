@@ -66,6 +66,15 @@ class WsiFrame(
     private var awaitedId: Long = 0,
 ) {
     var inPlane = false
+    internal var presentation: MeasuredPresentation? = null
+
+    var dropped = false
+        private set
+
+    fun drop() {
+        dropped = true
+        tellShown()
+    }
 
     fun takeFence(): Int = fence.also { fence = -1 }
 
@@ -85,6 +94,10 @@ class WsiContent {
         private set
 
     val waiting get() = queue.isNotEmpty()
+
+    val newest get() = queue.lastOrNull() ?: shown
+
+    fun isQueued(frame: WsiFrame) = queue.any { it === frame }
 
     fun attachExternal() {
         externalAttachments++
@@ -128,7 +141,7 @@ class WsiContent {
     }
 
     private fun drop(frame: WsiFrame) {
-        frame.tellShown()
+        frame.drop()
         Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
         frame.swapchain.unref()
     }

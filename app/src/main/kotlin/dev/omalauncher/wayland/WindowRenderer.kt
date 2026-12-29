@@ -269,16 +269,19 @@ class WindowRenderer(
     }
 
     /** SurfaceHolder requires that no frame uses the surface once this returns. */
-    fun detach() =
+    fun detach() {
         lock.withLock {
             if (native != 0L) Native.windowRelease(native)
             native = 0L
         }
+        server.discardFeedback(window)
+    }
 
     fun release() {
         detach()
         performanceHints = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) handler.post { reportWork(0) }
+        handler.post(::discardEstimates)
         thread.quitSafely()
     }
 
@@ -311,13 +314,14 @@ class WindowRenderer(
         lastDrawNanos = maxOf(nanos, lastDrawNanos)
         val started = System.nanoTime()
         lock.withLock {
-            if (native == 0L) return
+            if (native == 0L) return server.discardFeedback(window)
             val layers =
                 synchronized(server) {
                     val time = (lastDrawNanos / 1_000_000).toInt()
                     buildScene().also { built -> built.forEach { it.surface.flushFrames(time) } }
                 }
             val images = synchronized(server) { layers.map { it.surface.wsi?.advance() } }
+            val feedback = synchronized(server) { layers.map { it.surface.takeShownFeedback() } }
             val planeIndex = if (translucent) -1 else images.indexOfLast { it != null }
             val top = if (planeIndex >= 0) images[planeIndex] else null
             val topLayer = if (planeIndex >= 0) layers[planeIndex] else null
@@ -329,10 +333,11 @@ class WindowRenderer(
             if (copies != copied) redrawAll = true
             copied = copies
             redrawAll = collectDirty(painted) && !draw(painted, below)
-            showOnPlane(top, topLayer)
+            val measured = showOnPlane(top, topLayer, feedback.getOrElse(planeIndex) { emptyList() })
             overlayRedrawAll = drawOverlay(overlayLayers)
             synchronized(server) { images.forEach { it?.tellShown() } }
-            if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true } }) requestFrame()
+            estimate(feedback.filterIndexed { i, _ -> !measured || i != planeIndex }.flatten())
+            if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true || it.surface.awaitsFeedback } }) requestFrame()
             drawn = painted
             scene = layers
         }
@@ -355,13 +360,17 @@ class WindowRenderer(
     private fun showOnPlane(
         image: WsiFrame?,
         layer: Layer?,
-    ) {
+        feedback: List<Feedback>,
+    ): Boolean {
         if (image == null || layer == null) {
             if (onPlane != null) Native.windowHidePlane(native)
             onPlane = null
-            return
+            return false
         }
-        if (onPlane?.first === image && onPlane?.second == layer) return
+        val known = image.presentation
+        known?.let { server.presentationTimes.add(it, feedback) }
+        if (onPlane?.first === image && onPlane?.second == layer) return known != null
+        val (token, measured) = if (known == null && layer.surface.asksForTimes) server.presentationTimes.measure(vsyncPeriod) else 0L to null
         image.inPlane =
             Native.windowPresent(
                 native,
@@ -374,8 +383,47 @@ class WindowRenderer(
                 layer.height,
                 layer.alpha,
                 queued = !image.swapchain.mailbox,
+                token,
             )
+        if (measured != null) {
+            server.presentationTimes.add(measured, feedback)
+            image.presentation = measured
+            if (!image.inPlane) server.presentationTimes.notShown(token)
+        }
         onPlane = image to layer
+        return image.presentation != null
+    }
+
+    private class Estimate(
+        val posted: Long,
+        val feedback: List<Feedback>,
+    )
+
+    private val estimates = ArrayList<Estimate>()
+
+    private fun estimate(feedback: List<Feedback>) {
+        if (feedback.isEmpty()) return
+        estimates += Estimate(System.nanoTime(), feedback)
+        if (estimates.size > 1) return
+        val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            c.postVsyncCallback { data -> data.frameTimelines.first().let { answerEstimates(it.deadlineNanos, it.expectedPresentationTimeNanos) } }
+        } else {
+            c.postFrameCallback { vsync -> answerEstimates(vsync, vsync + vsyncPeriod) }
+        }
+    }
+
+    private fun answerEstimates(
+        deadline: Long,
+        present: Long,
+    ) {
+        for (e in estimates) server.presentationTimes.answer(e.feedback, presentationAfter(e.posted, deadline, present, vsyncPeriod), vsyncPeriod, measured = false)
+        estimates.clear()
+    }
+
+    private fun discardEstimates() {
+        synchronized(server) { estimates.forEach { e -> e.feedback.forEach(Feedback::discarded) } }
+        estimates.clear()
     }
 
     private fun drawOverlay(layers: List<Layer>): Boolean {

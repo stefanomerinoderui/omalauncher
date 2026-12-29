@@ -4,7 +4,7 @@ add_link_options($<$<NOT:$<CONFIG:Debug>>:-Wl,--strip-all>)
 add_library(wlbridge SHARED wlbridge.c blit.c)
 # Pixel copies and compositing run per frame; debug builds would otherwise use -O0.
 target_compile_options(wlbridge PRIVATE -O3 -Wall)
-target_link_libraries(wlbridge android log)
+target_link_libraries(wlbridge android log sync)
 add_library(scene3d SHARED scene3d.c mesh3d.c)
 target_compile_options(scene3d PRIVATE -O3 -Wall -ffp-contract=off)
 target_link_libraries(scene3d m)

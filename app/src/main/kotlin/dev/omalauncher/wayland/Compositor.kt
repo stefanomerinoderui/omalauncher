@@ -136,6 +136,8 @@ class Surface(
     private val pendingBufferDamage = ArrayList<IntArray>()
     private val pendingFrames = mutableListOf<Int>()
     private val frames = mutableListOf<Int>()
+    private val pendingFeedback = mutableListOf<Feedback>()
+    private val feedback = FeedbackQueue()
 
     @Volatile
     var store: PixelStore? = null
@@ -159,6 +161,7 @@ class Surface(
         bufferWidth = frame.swapchain.width
         bufferHeight = frame.swapchain.height
         content.add(frame)
+        feedback.frameArrived(frame, System.nanoTime())
         val xdg = role as? XdgSurface
         if (xdg != null) {
             if (!xdg.initialCommitDone) xdg.onCommit()
@@ -263,10 +266,13 @@ class Surface(
         val damage: MutableList<IntArray>,
         val bufferDamage: MutableList<IntArray>,
         val frames: MutableList<Int>,
+        val feedback: MutableList<Feedback>,
     ) {
         fun merge(newer: Latched) {
             if (newer.attach) {
                 if (attach) buffer?.release()
+                feedback.forEach { it.discarded() }
+                feedback.clear()
                 buffer = newer.buffer
                 attach = true
             }
@@ -287,6 +293,7 @@ class Surface(
             damage += newer.damage
             bufferDamage += newer.bufferDamage
             frames += newer.frames
+            feedback += newer.feedback
         }
     }
 
@@ -305,6 +312,7 @@ class Surface(
             pendingDamage.toMutableList(),
             pendingBufferDamage.toMutableList(),
             pendingFrames.toMutableList(),
+            pendingFeedback.toMutableList(),
         ).also {
             pendingBuffer = null
             pendingAttach = false
@@ -314,6 +322,7 @@ class Surface(
             pendingDamage.clear()
             pendingBufferDamage.clear()
             pendingFrames.clear()
+            pendingFeedback.clear()
         }
 
     private fun commit() {
@@ -360,6 +369,8 @@ class Surface(
                 upload(buffer, scaleChanged, latched)
             }
         }
+        if (latched.attach) feedback.contentReplaced()
+        feedback.committed(latched.feedback, wsi?.newest, System.nanoTime())
         frames += latched.frames
         children.forEach {
             it.applyPending()
@@ -428,6 +439,21 @@ class Surface(
         frames.clear()
     }
 
+    @Volatile
+    internal var asksForTimes = false
+        private set
+
+    fun addFeedback(feedback: Feedback) {
+        asksForTimes = true
+        pendingFeedback += feedback
+    }
+
+    internal fun takeShownFeedback() = feedback.takeShown(wsi, System.nanoTime())
+
+    internal fun discardFeedback() = feedback.contentReplaced()
+
+    internal val awaitsFeedback get() = !feedback.isEmpty
+
     val wantsFrame get() = frames.isNotEmpty()
 
     override fun onDestroy() {
@@ -436,6 +462,9 @@ class Surface(
         (frames + pendingFrames + (cached?.frames ?: emptyList())).forEach { client.send(Event(1, 1).uint(it)) }
         frames.clear()
         pendingFrames.clear()
+        discardFeedback()
+        (pendingFeedback + (cached?.feedback ?: emptyList())).forEach { it.discarded() }
+        pendingFeedback.clear()
         cached = null
         children.toList().forEach { it.parentDestroyed() }
         replaceStore(null)

@@ -591,7 +591,7 @@ class Runtime(
         }
         scope.launch { gpu.recheck() }
         server.offersPointerCapture = { !fex.installed || proot.hostFile(Fex.THUNK_STAMP).exists() }
-        server.offersTablet = { client -> !fex.installed || !isFexProcess(client.pid) }
+        server.takesEveryEvent = { client -> !fex.installed || !isFexProcess(client.pid) }
         scope.launch { snapshotFlow { gpu.active }.collect { updateOutput() } }
     }
 

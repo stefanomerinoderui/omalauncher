@@ -65,14 +65,15 @@ class WaylandServer(
             Global("org_kde_kwin_server_decoration_manager", 1, ::ServerDecorationManager),
             Global("zwp_relative_pointer_manager_v1", 1, ::RelativePointerManagerResource) { offersPointerCapture() },
             Global("zwp_pointer_constraints_v1", 1, ::PointerConstraintsResource) { offersPointerCapture() },
-            Global("zwp_tablet_manager_v2", 1, ::TabletManagerResource) { offersTablet(it) },
+            Global("zwp_tablet_manager_v2", 1, ::TabletManagerResource) { takesEveryEvent(it) },
+            Global("wp_presentation", 2, ::PresentationResource) { takesEveryEvent(it) },
         )
 
     @Volatile
     var offersPointerCapture: () -> Boolean = { true }
 
     @Volatile
-    var offersTablet: (Client) -> Boolean = { true }
+    var takesEveryEvent: (Client) -> Boolean = { true }
 
     val constraints = mutableStateListOf<PointerConstraint>()
 
@@ -106,6 +107,8 @@ class WaylandServer(
     fun clipboardChanged() = inputThread.execute { synchronized(this) { selection.systemChanged() } }
 
     fun insertText(text: String) = inputThread.execute { synchronized(this) { selection.insert(text) } }
+
+    internal val presentationTimes = PresentationTimes(this)
 
     private val serial = AtomicInteger(1)
     private var listenFd = -1
@@ -174,6 +177,9 @@ class WaylandServer(
         answerWhileClosing(window)
     }
 
+    @Synchronized
+    fun discardFeedback(window: XdgToplevel) = window.client.all(Surface::class.java).filter { it.awaitsFeedback && toplevelOf(it) === window }.forEach { it.discardFeedback() }
+
     fun answerWhileClosing(window: XdgToplevel) {
         if (window.closing) main.postDelayed({ flushClosing(window, SystemClock.uptimeMillis().toInt()) }, HIDDEN_FRAME_MS)
     }
@@ -190,6 +196,7 @@ class WaylandServer(
     fun surfaceCommitted(surface: Surface) {
         val window = toplevelOf(surface)
         val renderer = window?.renderer
+        if (renderer == null) surface.discardFeedback()
         when {
             renderer != null -> renderer.requestFrame()
             // A client may wait on the frame callbacks of a surface no window draws, a cursor say.

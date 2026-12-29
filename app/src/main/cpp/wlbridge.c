@@ -9,6 +9,7 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
+#include <android/sync.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -873,7 +874,23 @@ typedef struct {
     ASurfaceControl *plane;
     Swapchain *swapchain;
     int index;
-} Replaced;
+    int64_t presented_token;
+} Completed;
+
+typedef struct {
+    int64_t token, latched;
+    ASurfaceControl *plane;
+    int fence;
+} Presented;
+
+enum { NOT_SHOWN = -1, LATCHED = 0, MEASURED = 1 };
+
+static int presented_pipe[2] = {-1, -1};
+static pthread_once_t presented_once = PTHREAD_ONCE_INIT;
+
+static void open_presented_pipe(void) {
+    if (pipe2(presented_pipe, O_CLOEXEC) != 0) __android_log_print(ANDROID_LOG_WARN, TAG, "no pipe for presentation times: %d", errno);
+}
 
 typedef struct {
     ASurfaceControl *overlay;
@@ -881,11 +898,18 @@ typedef struct {
     int slot;
 } OverlayReplaced;
 
-static void on_replaced(void *context, ASurfaceTransactionStats *stats) {
-    Replaced *r = context;
-    swapchain_release(r->swapchain, r->index, ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, r->plane));
-    swapchain_unref(r->swapchain);
-    free(r);
+static void on_complete(void *context, ASurfaceTransactionStats *stats) {
+    Completed *c = context;
+    if (c->swapchain) {
+        swapchain_release(c->swapchain, c->index, ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, c->plane));
+        swapchain_unref(c->swapchain);
+    }
+    if (c->presented_token) {
+        Presented p = {c->presented_token, ASurfaceTransactionStats_getLatchTime(stats), c->plane,
+                       ASurfaceTransactionStats_getPresentFenceFd(stats)};
+        if (write(presented_pipe[1], &p, sizeof p) != sizeof p && p.fence >= 0) close(p.fence);
+    }
+    free(c);
 }
 
 static void on_overlay_replaced(void *context, ASurfaceTransactionStats *stats) {
@@ -906,12 +930,12 @@ static void set_back_pressure(ASurfaceTransaction *t, ASurfaceControl *plane, bo
     if (set) set(t, plane, enabled);
 }
 
-static void release_shown(Window *win, ASurfaceTransaction *t) {
-    if (!win->shown) return;
-    Replaced *r = malloc(sizeof *r);
-    if (r) {
-        *r = (Replaced) {win->plane, win->shown, win->shown_index};
-        ASurfaceTransaction_setOnComplete(t, r, on_replaced);
+static void release_shown(Window *win, ASurfaceTransaction *t, int64_t presented_token) {
+    if (!win->shown && !presented_token) return;
+    Completed *c = malloc(sizeof *c);
+    if (c) {
+        *c = (Completed) {win->plane, win->shown, win->shown_index, presented_token};
+        ASurfaceTransaction_setOnComplete(t, c, on_complete);
     }
     win->shown = NULL;
 }
@@ -930,7 +954,7 @@ static void release_overlay_shown(Window *win, ASurfaceTransaction *t) {
 static void hide_plane(Window *win) {
     if (!win->plane) return;
     ASurfaceTransaction *t = ASurfaceTransaction_create();
-    release_shown(win, t);
+    release_shown(win, t, 0);
     ASurfaceTransaction_reparent(t, win->plane, NULL);
     ASurfaceTransaction_apply(t);
     ASurfaceTransaction_delete(t);
@@ -1162,7 +1186,7 @@ JNIEXPORT void JNICALL FN(windowHideOverlay)(JNIEnv *env, jclass cls, jlong ptr)
 }
 
 JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint x,
-                                             jint y, jint width, jint height, jint alpha, jboolean queued) {
+                                             jint y, jint width, jint height, jint alpha, jboolean queued, jlong presented_token) {
     Window *win = (Window *) (intptr_t) ptr;
     Swapchain *s = (Swapchain *) (intptr_t) swapchain;
     if (!win->plane) win->plane = ASurfaceControl_createFromWindow(win->window, "vulkan");
@@ -1170,15 +1194,22 @@ JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr,
         if (fence >= 0) close(fence);
         return JNI_FALSE;
     }
+    if (presented_token) pthread_once(&presented_once, open_presented_pipe);
     ASurfaceTransaction *t = ASurfaceTransaction_create();
     if (win->shown != s || win->shown_index != index) {
-        release_shown(win, t);
+        release_shown(win, t, presented_token);
         ASurfaceTransaction_setBuffer(t, win->plane, s->buffers[index], fence);
         atomic_fetch_add(&s->refs, 1);
         win->shown = s;
         win->shown_index = index;
-    } else if (fence >= 0) {
-        close(fence);
+    } else {
+        if (fence >= 0) close(fence);
+        Completed *c = presented_token ? calloc(1, sizeof *c) : NULL;
+        if (c) {
+            c->plane = win->plane;
+            c->presented_token = presented_token;
+            ASurfaceTransaction_setOnComplete(t, c, on_complete);
+        }
     }
     ARect from = {0, 0, s->width, s->height};
     ARect to = {x, y, x + width, y + height};
@@ -1190,6 +1221,44 @@ JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr,
     set_back_pressure(t, win->plane, queued);
     ASurfaceTransaction_apply(t);
     ASurfaceTransaction_delete(t);
+    return JNI_TRUE;
+}
+
+static int64_t signalled_at(int fence, int timeout_ms) {
+    struct pollfd done = {fence, POLLIN, 0};
+    struct sync_file_info *info = fence >= 0 && poll(&done, 1, timeout_ms) > 0 ? sync_file_info(fence) : NULL;
+    if (!info) return 0;
+    const struct sync_fence_info *fences = sync_get_fence_info(info);
+    int64_t at = 0;
+    for (uint32_t i = 0; info->status == 1 && i < info->num_fences; i++) {
+        if ((int64_t) fences[i].timestamp_ns > at) at = (int64_t) fences[i].timestamp_ns;
+    }
+    sync_file_info_free(info);
+    return at;
+}
+
+static int read_presented(Presented *p) {
+    ssize_t n;
+    while ((n = read(presented_pipe[0], p, sizeof *p)) < 0 && errno == EINTR) {
+    }
+    return n == sizeof *p;
+}
+
+JNIEXPORT jboolean JNICALL FN(nextPresented)(JNIEnv *env, jclass cls, jlongArray out) {
+    static Presented following;
+    static int has_following;
+    pthread_once(&presented_once, open_presented_pipe);
+    Presented p = following;
+    if (!has_following && !read_presented(&p)) return JNI_FALSE;
+    int64_t at = signalled_at(p.fence, 1000);
+    if (p.fence >= 0) close(p.fence);
+    struct pollfd more = {presented_pipe[0], POLLIN, 0};
+    has_following = poll(&more, 1, 0) > 0 && read_presented(&following);
+    int replaced = has_following && following.plane == p.plane &&
+                   (following.latched == p.latched || (at > 0 && signalled_at(following.fence, 0) == at));
+    jlong result[3] = {p.token, at > 0 ? at : p.latched, at > 0 ? MEASURED : LATCHED};
+    if (p.latched <= 0 || replaced) result[2] = NOT_SHOWN;
+    (*env)->SetLongArrayRegion(env, out, 0, 3, result);
     return JNI_TRUE;
 }
 

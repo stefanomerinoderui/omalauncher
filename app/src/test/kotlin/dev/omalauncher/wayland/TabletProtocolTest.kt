@@ -61,7 +61,7 @@ class TabletProtocolTest {
         val blockedOut = ArrayList<Event>()
         val allowed = Client(server, -1, allowedOut::add)
         val blocked = Client(server, -1, blockedOut::add).also { blockedClient = it }
-        server.offersTablet = { it !== blockedClient }
+        server.takesEveryEvent = { it !== blockedClient }
 
         fun advertised(
             client: Client,

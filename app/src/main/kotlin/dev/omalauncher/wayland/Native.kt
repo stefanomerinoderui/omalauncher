@@ -1,6 +1,7 @@
 package dev.omalauncher.wayland
 
 import android.view.Surface
+import androidx.annotation.WorkerThread
 import java.nio.ByteBuffer
 
 /** cpp/wlbridge.c. Negative int results are -errno; 0 pointers mean failure. */
@@ -90,7 +91,11 @@ object Native {
         height: Int,
         alpha: Int,
         queued: Boolean,
+        presentedToken: Long,
     ): Boolean
+
+    @WorkerThread
+    @JvmStatic external fun nextPresented(out: LongArray): Boolean
 
     @JvmStatic external fun windowHidePlane(window: Long)
 
