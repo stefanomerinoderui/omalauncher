@@ -602,7 +602,8 @@ they cover, in `owl/src/test` or `app/src/test`.
 - **FEX's code cache and per-app FEX options**: the switches in a window's edge panel (or
   `omalauncher display <app> fexcache|fastx87|fastmemory`) go with `AppDisplay` and set
   `FEX_DISKCACHE`, `FEX_X87REDUCEDPRECISION` and `FEX_TSOENABLED` for the next launch, over what
-  `~/.fex-emu` says. Programs that share a cache file slow each other down, so
+  `~/.fex-emu` says. `fastx87` switched off sets nothing: ARM64 Proton is fast by default, and an explicit 0 would slow
+  its games down. Programs that share a cache file slow each other down, so
   `linux/FexCachePresets.kt` seeds one `AppConfig` file per known program (including `steam` and
   `webkit` presets) with a folder of its own. A preset never turns the cache on: that's the
   switch's job. Entering game mode also calls `Runtime.trimMemoryForGame()` to drop `Thumbnails`

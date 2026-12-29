@@ -92,8 +92,13 @@ class AppDisplayTest {
             fexOptionsEnv(auto.copy(fastX87 = true, fastMemory = true), plain, fexInstalled = true),
         )
         assertEquals(
-            listOf("FEX_X87REDUCEDPRECISION=0", "FEX_TSOENABLED=1"),
+            listOf("FEX_TSOENABLED=1"),
             fexOptionsEnv(auto.copy(fastX87 = false, fastMemory = false), plain, fexInstalled = true),
+        )
+        assertEquals(
+            "off keeps the default of what runs the program, which is fast on ARM64 Proton",
+            emptyList<String>(),
+            fexOptionsEnv(auto.copy(fastX87 = false), plain.copy(fastX87 = true), fexInstalled = true),
         )
         assertEquals(
             emptyList<String>(),

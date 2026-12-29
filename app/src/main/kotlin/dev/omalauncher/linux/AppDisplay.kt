@@ -87,8 +87,7 @@ internal fun fexOptionsEnv(
     return buildList {
         val cache = display.fexCache ?: app.fexCache.takeIf { it }
         if (cache != null) add("FEX_DISKCACHE=${if (cache) 1 else 0}")
-        val fastX87 = display.fastX87 ?: app.fastX87.takeIf { it }
-        if (fastX87 != null) add("FEX_X87REDUCEDPRECISION=${if (fastX87) 1 else 0}")
+        if (display.fastX87 ?: app.fastX87) add("FEX_X87REDUCEDPRECISION=1")
         val fastMemory = display.fastMemory ?: app.fastMemory.takeIf { it }
         if (fastMemory != null) add("FEX_TSOENABLED=${if (fastMemory) 0 else 1}")
     }
