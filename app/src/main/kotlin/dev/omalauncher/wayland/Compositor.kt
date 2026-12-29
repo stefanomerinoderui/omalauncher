@@ -2,6 +2,8 @@ package dev.omalauncher.wayland
 
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val COPY_CHECK_NANOS = 1_000_000L
+
 class CompositorResource(
     client: Client,
     id: Int,
@@ -117,6 +119,9 @@ class Surface(
     private var pendingSourceSet = false
     private var pendingAlpha = OPAQUE_ALPHA
     private var pendingContentType = CONTENT_NONE
+    private var pendingSetsBarrier = false
+    private var pendingWaitsForBarrier = false
+    private var pendingTarget: Long? = null
 
     @Volatile
     var source: SourceRect? = null
@@ -223,6 +228,20 @@ class Surface(
         pendingContentType = type
     }
 
+    fun setBarrier() {
+        pendingSetsBarrier = true
+    }
+
+    fun waitForBarrier() {
+        pendingWaitsForBarrier = true
+    }
+
+    fun showAt(nanos: Long): Boolean {
+        if (pendingTarget != null) return false
+        pendingTarget = nanos
+        return true
+    }
+
     val hasContent get() = bufferWidth > 0
 
     /** wxWidgets' GL views (PrusaSlicer's 3D view) are a subsurface with an empty input region, for input to go to the widget beneath. */
@@ -284,7 +303,23 @@ class Surface(
         val bufferDamage: MutableList<IntArray>,
         val frames: MutableList<Int>,
         val feedback: MutableList<Feedback>,
+        val constraints: CommitConstraints,
     ) {
+        var held = false
+            private set
+
+        fun hold(client: Client) {
+            buffer = buffer?.takeIf { client.objects[it.id] === it }
+            buffer?.keepReadable()
+            held = true
+        }
+
+        fun drop() {
+            if (attach) buffer?.release()
+            if (held) buffer?.doneReading()
+            feedback.forEach { it.discarded() }
+        }
+
         fun merge(newer: Latched) {
             if (newer.attach) {
                 if (attach) buffer?.release()
@@ -332,7 +367,11 @@ class Surface(
             pendingBufferDamage.toMutableList(),
             pendingFrames.toMutableList(),
             pendingFeedback.toMutableList(),
+            CommitConstraints(pendingSetsBarrier, pendingWaitsForBarrier, pendingTarget),
         ).also {
+            pendingSetsBarrier = false
+            pendingWaitsForBarrier = false
+            pendingTarget = null
             pendingBuffer = null
             pendingAttach = false
             pendingDestinationSet = false
@@ -350,8 +389,54 @@ class Surface(
             cached?.merge(latched) ?: run { cached = latched }
             return
         }
+        val now = System.nanoTime()
+        if (held.isEmpty() && !copyingHeld && waitFor(latched, now) == 0L) return show(latched, now)
+        latched.hold(client)
+        held += latched
+        client.server.commitPacer.check(this)
+    }
+
+    private val held = ArrayDeque<Latched>()
+    private var copyingHeld = false
+    private val gate = CommitGate()
+    private val copies = AtomicInteger()
+
+    private fun waitFor(
+        latched: Latched,
+        now: Long,
+    ) = gate.waitFor(latched.constraints, now, client.server.presentationTimes.lead)
+
+    private fun show(
+        latched: Latched,
+        now: Long,
+    ) {
         apply(latched)
+        gate.applied(latched.constraints, now)
         client.server.toplevelOf(this)?.drew()
+    }
+
+    internal fun applyHeld(now: Long): Long? {
+        while (true) {
+            val next = held.firstOrNull() ?: return null
+            if (copies.get() > 0) return COPY_CHECK_NANOS
+            val wait = waitFor(next, now)
+            if (wait > 0) return wait
+            held.removeFirst()
+            copyingHeld = true
+            show(next, now)
+        }
+    }
+
+    internal fun heldCopied() {
+        copyingHeld = false
+    }
+
+    internal val copied get() = copies.get() == 0
+
+    internal fun shownOnce() {
+        if (!gate.closed) return
+        gate.shown()
+        if (held.isNotEmpty()) client.server.commitPacer.check(this)
     }
 
     fun applyCached() {
@@ -375,7 +460,7 @@ class Surface(
         contentType = latched.contentType
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
-            val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
+            val buffer = latched.buffer?.takeIf { latched.held || client.objects[it.id] === it }
             if (buffer == null) {
                 closeWsi()
                 bufferWidth = 0
@@ -383,12 +468,14 @@ class Surface(
                 replaceStore(null)
             } else if (wsi?.external == true) {
                 buffer.release()
+                if (latched.held) buffer.doneReading()
             } else {
                 closeWsi()
                 bufferWidth = buffer.width
                 bufferHeight = buffer.height
                 countPicture()
                 upload(buffer, scaleChanged, latched)
+                if (latched.held) buffer.doneReading()
             }
         }
         if (latched.attach) feedback.contentReplaced()
@@ -421,7 +508,9 @@ class Surface(
                 damageInBuffer(latched.damage, latched.bufferDamage, buffer.width, buffer.height, bufferScale, source, destination)
             }
         buffer.keepReadable()
-        client.defer {
+        copies.incrementAndGet()
+        val batch = client.batch
+        batch.add {
             var published = false
             try {
                 target.ensureAllocated()
@@ -438,11 +527,12 @@ class Surface(
                     replaceStore(target)
                     published = true
                 }
-                client.contentChangedAfterBatch(this)
+                batch.changed(this)
             } finally {
                 if (fresh && !published) target.free()
                 buffer.doneReading()
                 buffer.release()
+                copies.decrementAndGet()
             }
         }
     }
@@ -488,6 +578,11 @@ class Surface(
         (pendingFeedback + (cached?.feedback ?: emptyList())).forEach { it.discarded() }
         pendingFeedback.clear()
         cached = null
+        held.forEach { latched ->
+            latched.frames.forEach { client.send(Event(1, 1).uint(it)) }
+            latched.drop()
+        }
+        held.clear()
         children.toList().forEach { it.parentDestroyed() }
         replaceStore(null)
         closeWsi()
@@ -636,11 +731,16 @@ abstract class BufferResource(
         opcode: Int,
         args: Args,
     ) {
-        if (opcode == 0) destroy()
+        if (opcode != 0) return
+        destroyed = true
+        destroy()
     }
 
+    @Volatile
+    private var destroyed = false
+
     fun release() {
-        if (client.alive) send(event(0))
+        if (client.alive && !destroyed) send(event(0))
     }
 }
 

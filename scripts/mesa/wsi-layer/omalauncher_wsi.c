@@ -19,7 +19,7 @@
 #include "panvk_import.h"
 
 #define EXPORT __attribute__((visibility("default")))
-#define MAX_IMAGES 4
+#define MAX_IMAGES 8
 #define MAX_MODIFIERS 16
 #define MAX_PLANES 4
 #define MAX_TABLES 16
@@ -659,7 +659,6 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
     s->surface = surface->surface;
     s->mailbox = info->presentMode == VK_PRESENT_MODE_MAILBOX_KHR || info->presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR;
     s->socket = connect_launcher();
-    uint32_t wanted = s->mailbox || info->minImageCount > MAX_IMAGES ? MAX_IMAGES : info->minImageCount < 3 ? 3 : info->minImageCount;
     int fds[MAX_IMAGES];
     int received = 0;
     struct create_response reply = {0};
@@ -670,7 +669,7 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
         .target_id = surface->xid ? surface->xid : wl_proxy_get_id((struct wl_proxy *) s->surface),
         .width = info->imageExtent.width,
         .height = info->imageExtent.height,
-        .count = wanted,
+        .count = MAX_IMAGES,
         .flags = (s->mailbox ? WSI_FLAG_MAILBOX : 0) | (surface->xid ? WSI_FLAG_X11 : 0),
         .vk_format = (uint32_t) info->imageFormat,
     };
@@ -818,14 +817,28 @@ static uint64_t deadline_after(uint64_t timeout) {
     return timeout > UINT64_MAX - now ? UINT64_MAX : now + timeout;
 }
 
+static int ready_now(int fence) {
+    struct pollfd done = {fence, POLLIN, 0};
+    return fence < 0 || poll(&done, 1, 0) > 0;
+}
+
+static uint32_t free_image(const struct swapchain *s) {
+    uint32_t waiting = s->count;
+    for (uint32_t i = 0; i < s->count; i++) {
+        if (s->images[i].busy) continue;
+        if (ready_now(s->images[i].release_fd)) return i;
+        if (waiting == s->count) waiting = i;
+    }
+    return waiting;
+}
+
 static VkResult acquire(struct device *d, VkDevice device, struct swapchain *s, uint64_t timeout, VkSemaphore semaphore, VkFence fence,
                         uint32_t *index) {
     uint64_t deadline = deadline_after(timeout);
     int release_fd = -1;
     pthread_mutex_lock(&s->lock);
     for (;;) {
-        uint32_t i = 0;
-        while (i < s->count && s->images[i].busy) i++;
+        uint32_t i = free_image(s);
         if (i < s->count) {
             s->images[i].busy = 1;
             release_fd = s->images[i].release_fd;

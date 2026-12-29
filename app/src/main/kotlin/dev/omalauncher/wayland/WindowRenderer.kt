@@ -344,6 +344,7 @@ class WindowRenderer(
             followVideoRate(layers)
             val images = synchronized(server) { layers.map { it.surface.wsi?.advance() } }
             val feedback = synchronized(server) { layers.map { it.surface.takeShownFeedback() } }
+            val complete = layers.map { it.surface }.filter { it.copied }
             val planeIndex = if (translucent) -1 else images.indexOfLast { it != null }
             val top = if (planeIndex >= 0) images[planeIndex] else null
             val topLayer = if (planeIndex >= 0) layers[planeIndex] else null
@@ -357,7 +358,10 @@ class WindowRenderer(
             redrawAll = collectDirty(painted) && !draw(painted, below)
             val measured = showOnPlane(top, topLayer, feedback.getOrElse(planeIndex) { emptyList() })
             overlayRedrawAll = drawOverlay(overlayLayers)
-            synchronized(server) { images.forEach { it?.tellShown() } }
+            synchronized(server) {
+                images.forEach { it?.tellShown() }
+                complete.forEach { it.shownOnce() }
+            }
             estimate(feedback.filterIndexed { i, _ -> !measured || i != planeIndex }.flatten())
             if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true || it.surface.awaitsFeedback } }) requestFrame()
             drawn = painted
@@ -439,7 +443,11 @@ class WindowRenderer(
         deadline: Long,
         present: Long,
     ) {
-        for (e in estimates) server.presentationTimes.answer(e.feedback, presentationAfter(e.posted, deadline, present, vsyncPeriod), vsyncPeriod, measured = false)
+        for (e in estimates) {
+            val at = presentationAfter(e.posted, deadline, present, vsyncPeriod)
+            server.presentationTimes.showed(e.posted, at, vsyncPeriod)
+            server.presentationTimes.answer(e.feedback, at, vsyncPeriod, measured = false)
+        }
         estimates.clear()
     }
 

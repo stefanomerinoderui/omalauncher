@@ -159,7 +159,7 @@ class PresentationTest {
         val first = frame(0)
         arrive(first, 0)
         content.advance()
-        first.presentation = MeasuredPresentation(8 * MS, server.presentationTimes::answer).also { it.shown(at = 50 * MS, measured = true) }
+        first.presentation = MeasuredPresentation(8 * MS, posted = 0, server.presentationTimes::answer).also { it.shown(at = 50 * MS, measured = true) }
         commit(100, MS)
         arrive(frame(1), 2 * MS)
         commit(101, 2 * MS)
@@ -173,7 +173,7 @@ class PresentationTest {
 
     @Test
     fun aMeasuredTimeAnswersEarlierAndLaterQuestionsAboutTheSamePicture() {
-        val shown = MeasuredPresentation(8 * MS, server.presentationTimes::answer)
+        val shown = MeasuredPresentation(8 * MS, posted = 0, server.presentationTimes::answer)
         shown.add(listOf(Feedback(client, 100)))
         assertEquals(emptyList<Pair<Int, Int>>(), answers())
         shown.shown(at = 50 * MS, measured = true)
@@ -185,7 +185,7 @@ class PresentationTest {
 
     @Test
     fun aPictureReplacedBeforeTheScreenTookItIsDiscarded() {
-        val replaced = MeasuredPresentation(8 * MS, server.presentationTimes::answer)
+        val replaced = MeasuredPresentation(8 * MS, posted = 0, server.presentationTimes::answer)
         replaced.add(listOf(Feedback(client, 100)))
         replaced.notShown()
         replaced.add(listOf(Feedback(client, 101)))

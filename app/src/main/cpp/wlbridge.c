@@ -259,7 +259,7 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
 }
 
 #define WSI_MAGIC 0x49535741u
-#define WSI_IMAGES 4
+#define WSI_IMAGES 8
 #define WSI_MAX_MODIFIERS 16
 #define WSI_MAX_PLANES 4
 enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4, WSI_CREATE_V2 = 5 };

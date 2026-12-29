@@ -6,6 +6,7 @@ import android.os.Process
 import android.util.Log
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.math.ceil
 
 private const val TAG = "wsi"
 private const val CREATE = 1
@@ -26,6 +27,9 @@ private const val MAX_MODIFIERS = 16
 private const val VK_FORMAT_B8G8R8A8_UNORM = 44
 private const val VK_FORMAT_B8G8R8A8_SRGB = 50
 private const val SURFACE_WAIT_MS = 1000
+private const val PICTURE_IN_USE_SECONDS = 0.05
+private const val FEWEST_IMAGES = 3
+private const val MOST_IMAGES = 8
 internal const val HIDDEN_FRAME_MS = 100L
 
 internal fun awaitedId(words: IntArray): Long = (words[WORD_B].toLong() and 0xffffffffL) or (words[WORD_C].toLong() shl 32)
@@ -39,6 +43,11 @@ internal fun wsiIsMailbox(
     op: Int,
     flags: Int,
 ): Boolean = if (op == CREATE_V2) (flags and FLAG_MAILBOX) != 0 else flags != 0
+
+internal fun imagesFor(refreshMilliHertz: Int): Int {
+    val shownDuringUse = ceil(PICTURE_IN_USE_SECONDS * refreshMilliHertz / 1000).toInt()
+    return (shownDuringUse + 1).coerceIn(FEWEST_IMAGES, MOST_IMAGES)
+}
 
 internal fun isBgra(vkFormat: Int): Boolean = vkFormat == VK_FORMAT_B8G8R8A8_UNORM || vkFormat == VK_FORMAT_B8G8R8A8_SRGB
 
@@ -248,9 +257,10 @@ class WsiServer(
         val surface = if (x11) null else find(Native.peerPid(fd), id) ?: return Native.close(fd)
         val width = words[WORD_B]
         val height = words[WORD_C]
-        val ptr = Native.wsiCreate(fd, width, height, words[WORD_D], v2, words[WORD_F], modifiers, words[WORD_MODIFIERS])
+        val images = minOf(words[WORD_D], imagesFor(server.output.refreshMilliHertz))
+        val ptr = Native.wsiCreate(fd, width, height, images, v2, words[WORD_F], modifiers, words[WORD_MODIFIERS])
         if (ptr == 0L) return Native.close(fd)
-        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}")
+        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}, $images images")
         val swapchain = WsiSwapchain(ptr, width, height, mailbox = mailbox)
         val frames = if (surface == null) X11Frames({ server.xwayland?.surfaceOf(topLevel) }, ::moved) else null
         synchronized(server) {

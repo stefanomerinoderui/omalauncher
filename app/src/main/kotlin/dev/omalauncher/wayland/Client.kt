@@ -2,6 +2,7 @@ package dev.omalauncher.wayland
 
 import android.os.Process
 import android.util.Log
+import androidx.annotation.WorkerThread
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
@@ -126,14 +127,32 @@ class Client(
         if (resource.iface in FD_REQUESTS) zombies[resource.id] = resource.iface
     }
 
-    private val batch = DeferredBatch<Surface>(
-        onFailure = { Log.w(TAG, "deferred work", it) },
-        publish = { server.contentChanged(it) },
-    )
+    private fun newBatch() =
+        DeferredBatch<Surface>(
+            onFailure = { Log.w(TAG, "deferred work", it) },
+            publish = { server.contentChanged(it) },
+        )
 
-    fun defer(work: Deferred) = batch.add(work)
+    private val readBatch = newBatch()
+    private val pacedBatch = newBatch()
 
-    fun contentChangedAfterBatch(surface: Surface) = batch.changed(surface)
+    internal var batch = readBatch
+        private set
+
+    @WorkerThread
+    internal fun <T> applyPaced(work: () -> T): T {
+        val result =
+            synchronized(server) {
+                batch = pacedBatch
+                try {
+                    work()
+                } finally {
+                    batch = readBatch
+                }
+            }
+        pacedBatch.run()
+        return result
+    }
 
     /** Clients stall often under proot. */
     private val outbox = LinkedBlockingQueue<Event>()
@@ -269,11 +288,11 @@ class Client(
                             args.reset(pos + 8, pos + size)
                             dispatch(objectId, word and 0xffff, args)
                             pos += size
-                            if (!batch.isEmpty) break
+                            if (!readBatch.isEmpty) break
                         }
                     }
-                    if (batch.isEmpty) break
-                    batch.run()
+                    if (readBatch.isEmpty) break
+                    readBatch.run()
                 }
                 if (len - pos > 0) {
                     buf.limit(len).position(pos)

@@ -67,6 +67,8 @@ class WaylandServer(
             Global("zwp_relative_pointer_manager_v1", 1, ::RelativePointerManagerResource) { offersPointerCapture() },
             Global("zwp_pointer_constraints_v1", 1, ::PointerConstraintsResource) { offersPointerCapture() },
             Global("zwp_tablet_manager_v2", 1, ::TabletManagerResource) { takesEveryEvent(it) },
+            Global("wp_fifo_manager_v1", 1, ::FifoManagerResource),
+            Global("wp_commit_timing_manager_v1", 1, ::CommitTimingManagerResource),
             Global("wp_presentation", 2, ::PresentationResource) { takesEveryEvent(it) },
         )
 
@@ -110,6 +112,7 @@ class WaylandServer(
     fun insertText(text: String) = inputThread.execute { synchronized(this) { selection.insert(text) } }
 
     internal val presentationTimes = PresentationTimes(this)
+    internal val commitPacer = CommitPacer(this)
 
     private val serial = AtomicInteger(1)
     private var listenFd = -1

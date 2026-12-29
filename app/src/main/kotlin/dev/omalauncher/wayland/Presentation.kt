@@ -145,7 +145,8 @@ internal class VsyncCounter {
 }
 
 internal class MeasuredPresentation(
-    private val period: Long,
+    val period: Long,
+    val posted: Long,
     private val answer: (List<Feedback>, at: Long, period: Long, measured: Boolean) -> Unit,
 ) {
     private class Result(
@@ -188,6 +189,19 @@ internal class PresentationTimes(
     private val vsyncs = VsyncCounter()
     private val awaited = HashMap<Long, MeasuredPresentation>()
     private var lastToken = 0L
+    private var delay = TYPICAL_DELAY_NANOS
+    private var lastPeriod = 0L
+
+    val lead get() = delay + lastPeriod / 2
+
+    fun showed(
+        posted: Long,
+        at: Long,
+        period: Long,
+    ) = synchronized(server) {
+        delay += ((at - posted).coerceIn(0, LONGEST_DELAY_NANOS) - delay) / 8
+        lastPeriod = period
+    }
 
     fun answer(
         feedback: List<Feedback>,
@@ -202,7 +216,7 @@ internal class PresentationTimes(
     fun measure(period: Long): Pair<Long, MeasuredPresentation> =
         synchronized(server) {
             if (lastToken == 0L) thread(name = "wl-presented", isDaemon = true) { readMeasured() }
-            val presentation = MeasuredPresentation(period, ::answer)
+            val presentation = MeasuredPresentation(period, System.nanoTime(), ::answer)
             awaited[++lastToken] = presentation
             lastToken to presentation
         }
@@ -219,12 +233,21 @@ internal class PresentationTimes(
         while (Native.nextPresented(out)) {
             val (token, at, outcome) = out
             synchronized(server) {
-                if (outcome == NOT_SHOWN) notShown(token) else awaited.remove(token)?.shown(at, measured = outcome == MEASURED)
+                if (outcome == NOT_SHOWN) {
+                    notShown(token)
+                } else {
+                    awaited.remove(token)?.let {
+                        showed(it.posted, at, it.period)
+                        it.shown(at, measured = outcome == MEASURED)
+                    }
+                }
             }
         }
     }
 
     private companion object {
+        const val TYPICAL_DELAY_NANOS = 33_000_000L
+        const val LONGEST_DELAY_NANOS = 100_000_000L
         const val NOT_SHOWN = -1L
         const val MEASURED = 1L
         const val VSYNC = 1
