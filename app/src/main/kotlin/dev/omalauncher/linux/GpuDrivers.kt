@@ -45,6 +45,7 @@ internal data class GpuDriver(
         "GALLIUM_DRIVER=zink",
         "LIBGL_DRIVERS_PATH=/usr/local/omalauncher-mesa/lib/dri",
         "__EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
+        "LIBGL_KOPPER_DRI2=true",
     ),
     val retryEnv: List<String> = emptyList(),
 ) {

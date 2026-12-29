@@ -50,6 +50,11 @@ class GpuTest {
         assertTrue(GpuDrivers.mesaZinkScript().contains(GpuDrivers.WSI_LAYER_JSON))
     }
 
+    @Test fun openGlOnX11PresentsThroughVulkanAndSoTheSwapchainLayer() {
+        for (kind in GpuKind.entries) assertTrue("LIBGL_KOPPER_DRI2=true" in GpuDrivers.of(kind).env)
+        assertFalse(SOFTWARE_ENV.any { it.startsWith("LIBGL_KOPPER_DRI2=") })
+    }
+
     @Test fun programsKeepSystemCoherencyForTheirOwnMemory() {
         for (kind in GpuKind.entries) assertFalse(GpuDrivers.of(kind).env.any { it.startsWith("PANVK_KBASE_IMPORT_CLEAR=") })
     }
