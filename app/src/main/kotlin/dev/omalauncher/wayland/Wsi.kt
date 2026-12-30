@@ -65,7 +65,7 @@ internal fun shownFormats(
 ): Int {
     val offered =
         listOf(
-            SHOWS_TEN_BITS to tenBits,
+            SHOWS_TEN_BITS to (tenBits && hdr),
             SHOWS_HDR10 to (tenBits && hdr),
             SHOWS_SCRGB to (scrgb && hdr),
         )

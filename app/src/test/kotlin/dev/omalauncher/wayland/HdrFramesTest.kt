@@ -18,15 +18,15 @@ class HdrFramesTest {
     }
 
     @Test
-    fun hdrIsOfferedOnlyTogetherWithTenBits() {
+    fun tenBitsAreOfferedOnlyWithHdrOn() {
         assertEquals(0, shownFormats(tenBits = false, scrgb = false, hdr = true))
-        assertEquals(1, shownFormats(tenBits = true, scrgb = false, hdr = false))
+        assertEquals(0, shownFormats(tenBits = true, scrgb = false, hdr = false))
         assertEquals(3, shownFormats(tenBits = true, scrgb = false, hdr = true))
     }
 
     @Test
     fun scrgbIsOfferedOnlyWithHdrOn() {
-        assertEquals(1, shownFormats(tenBits = true, scrgb = true, hdr = false))
+        assertEquals(0, shownFormats(tenBits = true, scrgb = true, hdr = false))
         assertEquals(7, shownFormats(tenBits = true, scrgb = true, hdr = true))
     }
 

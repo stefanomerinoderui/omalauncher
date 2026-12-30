@@ -263,11 +263,14 @@ Where it can't be used the driver presents without the launcher's pacing, and th
 (`without the launcher's vsync`); `adb logcat -s wsi` lists the swapchains that use it. A program that waits for a
 present (`VK_KHR_present_wait`) hears from the launcher when that frame was drawn.
 The layer asks the launcher which formats it shows before it offers them, so an old launcher or an old layer keeps
-working. Frames with 10 bits a colour (`A2B10G10R10`) are always offered. HDR10 is offered only while settings › linux ›
-hdr is on, which is off by default and only there on an HDR10 screen (`wayland/HdrFrames.kt`): the plane then gets
+working. Frames with 10 bits a colour (`A2B10G10R10`) and HDR10 are offered only while settings › linux › hdr is on,
+which is off by default and only there on an HDR10 screen (`wayland/HdrFrames.kt`). For HDR10 the plane gets
 Android's `BT2020_PQ` dataspace and the program's brightness data, of which Android keeps only the last kind set.
 `wp_color_manager_v1` (`wayland/ColorManagement.kt`) tells Wine and video players about the screen, also only then; it
 is not for x86 programs. HDR is the preferred picture only for windows whose frames are shown directly.
+Android 17's GPU composition, which screenshots use, shows pixels with alpha 0 as black in plain 10-bit and scRGB
+frames, even in an opaque layer; 8-bit and HDR10 frames are fine. Unreal Engine games such as Deep Rock Galactic leave
+alpha 0 in their 3D picture and pick 10 bits when they can, so theirs flickered to black under an intact HUD.
 scRGB (`R16G16B16A16_SFLOAT`) is offered under the same switch, from Android 16 on. In scRGB 1.0 means 80 nits, but
 Android's `SCRGB_LINEAR` shows 1.0 as normal white (203 nits here), so the plane gets a LUT that multiplies by 80/203,
 and an extended brightness range so that Android treats it as HDR. The plane is marked translucent even though the
