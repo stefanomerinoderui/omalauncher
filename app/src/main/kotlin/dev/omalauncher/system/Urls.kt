@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.core.net.toUri
 import dev.omalauncher.storage.mimeOf
 
@@ -20,7 +21,13 @@ fun Context.openUrl(url: String): Boolean =
 fun Context.copyText(
     label: String,
     text: String,
-) = getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+) {
+    try {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+    } catch (e: RuntimeException) {
+        Log.w("clipboard", "Android's clipboard didn't take ${text.length} characters", e)
+    }
+}
 
 fun Context.clipboardText(max: Int): String =
     getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty().take(max)

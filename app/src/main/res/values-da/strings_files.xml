@@ -96,4 +96,14 @@
     <string name="files_install_proton_title">installér Proton?</string>
     <string name="files_install_proton_body">%1$s er et Windows-program. Hent GE-Proton (ca. 600 MB) for at køre det?</string>
     <string name="files_install_proton_action">installér</string>
+    <string name="files_exists">%1$s findes allerede</string>
+    <string name="files_invalid_name">ugyldigt navn</string>
+    <string name="files_into_itself">en mappe kan ikke lægges i sig selv</string>
+    <string name="files_phone_folder_itself">selve telefonmappen tilføjes og fjernes i indstillinger (tilladelser)</string>
+    <string name="files_phone_folder_needed">tilføj telefonmapper i indstillinger (tilladelser); filerne skal ligge i dem</string>
+    <string name="files_cant_create">kan ikke oprette %1$s</string>
+    <string name="files_cant_delete">kan ikke slette %1$s</string>
+    <string name="files_outside_linux">det fører ud af Linux</string>
+    <string name="files_gone">%1$s er der ikke længere</string>
+    <string name="files_not_copyable">%1$s er hverken en fil eller en mappe</string>
 </resources>

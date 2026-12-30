@@ -29,4 +29,22 @@ class AudioBridgeTest {
         assertFalse(failedToStart(code = 137, ranMs = 300))
         assertFalse(failedToStart(code = 1, ranMs = 60_000))
     }
+
+    @Test
+    fun partialPcmFramesCarryAcrossReads() {
+        val stream = ByteArray(12) { it.toByte() }
+        val buf = ByteArray(8)
+        val out = ArrayList<Byte>()
+        var carry = 0
+        for (chunk in listOf(0 until 3, 3 until 5, 5 until 10, 10 until 12)) {
+            val len = chunk.last - chunk.first + 1
+            System.arraycopy(stream, chunk.first, buf, carry, len)
+            val total = carry + len
+            val aligned = alignedFrameBytes(total)
+            for (i in 0 until aligned) out += buf[i]
+            carry = carryRemainder(buf, aligned, total - aligned)
+        }
+        assertEquals(0, carry)
+        assertEquals(stream.toList(), out)
+    }
 }

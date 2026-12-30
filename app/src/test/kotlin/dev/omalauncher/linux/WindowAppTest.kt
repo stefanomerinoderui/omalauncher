@@ -31,4 +31,11 @@ class WindowAppTest {
     }
 
     @Test fun anotherClassHasNoApp() = assertNull(listOf(packaged).ofWindow("foot", tracker::lastLaunch))
+
+    @Test
+    fun aSteamShortcutOwnsItsGamesWindow() {
+        val shortcut = LinuxApp("Deep Rock Galactic", "steam-fex -silent steam://rungameid/548430", terminal = false, id = "Deep Rock Galactic", wmClass = null)
+        assertEquals(shortcut, listOf(packaged, shortcut).ofWindow("steam_app_548430", tracker::lastLaunch))
+        assertNull(listOf(packaged, shortcut).ofWindow("steam_app_54843", tracker::lastLaunch))
+    }
 }

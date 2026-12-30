@@ -8,25 +8,55 @@
 
 static int clamp(int i, int len) { return i < 0 ? 0 : i >= len ? len - 1 : i; }
 
-static void box(const uint32_t *src, uint32_t *dst, int len, int lines, int r, int step, int stride, const uint8_t *div) {
-    for (int line = 0; line < lines; line++) {
-        const uint32_t *s = src + (size_t)line * stride;
-        uint32_t *d = dst + (size_t)line * stride;
+static void box_horizontal(const uint32_t *restrict src, uint32_t *restrict dst, int w, int h, int r, const uint8_t *restrict div) {
+    for (int line = 0; line < h; line++) {
+        const uint32_t *s = src + (size_t)line * w;
+        uint32_t *d = dst + (size_t)line * w;
         int a = 0, red = 0, g = 0, b = 0;
         for (int i = -r; i <= r; i++) {
-            uint32_t c = s[(size_t)clamp(i, len) * step];
+            uint32_t c = s[clamp(i, w)];
             a += c >> 24;
             red += (c >> 16) & 0xff;
             g += (c >> 8) & 0xff;
             b += c & 0xff;
         }
-        for (int i = 0; i < len; i++) {
-            d[(size_t)i * step] = (uint32_t)div[a] << 24 | (uint32_t)div[red] << 16 | (uint32_t)div[g] << 8 | div[b];
-            uint32_t out = s[(size_t)clamp(i - r, len) * step], in = s[(size_t)clamp(i + r + 1, len) * step];
+        for (int i = 0; i < w; i++) {
+            d[i] = (uint32_t)div[a] << 24 | (uint32_t)div[red] << 16 | (uint32_t)div[g] << 8 | div[b];
+            uint32_t out = s[clamp(i - r, w)], in = s[clamp(i + r + 1, w)];
             a += (int)(in >> 24) - (int)(out >> 24);
             red += (int)((in >> 16) & 0xff) - (int)((out >> 16) & 0xff);
             g += (int)((in >> 8) & 0xff) - (int)((out >> 8) & 0xff);
             b += (int)(in & 0xff) - (int)(out & 0xff);
+        }
+    }
+}
+
+static void box_vertical(const uint32_t *restrict src, uint32_t *restrict dst, int w, int h, int r, const uint8_t *restrict div) {
+    for (int col = 0; col < w; col += 16) {
+        int n = col + 16 <= w ? 16 : w - col;
+        int a[16] = {0}, red[16] = {0}, g[16] = {0}, b[16] = {0};
+        for (int i = -r; i <= r; i++) {
+            const uint32_t *row = src + (size_t)clamp(i, h) * w + col;
+            for (int c = 0; c < n; c++) {
+                uint32_t p = row[c];
+                a[c] += p >> 24;
+                red[c] += (p >> 16) & 0xff;
+                g[c] += (p >> 8) & 0xff;
+                b[c] += p & 0xff;
+            }
+        }
+        for (int i = 0; i < h; i++) {
+            uint32_t *drow = dst + (size_t)i * w + col;
+            const uint32_t *orow = src + (size_t)clamp(i - r, h) * w + col;
+            const uint32_t *irow = src + (size_t)clamp(i + r + 1, h) * w + col;
+            for (int c = 0; c < n; c++) {
+                drow[c] = (uint32_t)div[a[c]] << 24 | (uint32_t)div[red[c]] << 16 | (uint32_t)div[g[c]] << 8 | div[b[c]];
+                uint32_t out = orow[c], in = irow[c];
+                a[c] += (int)(in >> 24) - (int)(out >> 24);
+                red[c] += (int)((in >> 16) & 0xff) - (int)((out >> 16) & 0xff);
+                g[c] += (int)((in >> 8) & 0xff) - (int)((out >> 8) & 0xff);
+                b[c] += (int)(in & 0xff) - (int)(out & 0xff);
+            }
         }
     }
 }
@@ -47,8 +77,8 @@ JNIEXPORT jboolean JNICALL FN(blur)(JNIEnv *env, jclass cls, jintArray jpx, jint
     for (int x = 0; x <= 255 * n; x++) div[x] = (uint8_t)(x / n);
     (*env)->GetIntArrayRegion(env, jpx, 0, (jsize)size, (jint *)px);
     for (int k = 0; k < 3; k++) {
-        box(px, tmp, w, h, radius, 1, w, div);
-        box(tmp, px, h, w, radius, w, 1, div);
+        box_horizontal(px, tmp, w, h, radius, div);
+        box_vertical(tmp, px, w, h, radius, div);
     }
     (*env)->SetIntArrayRegion(env, jpx, 0, (jsize)size, (const jint *)px);
     free(px);

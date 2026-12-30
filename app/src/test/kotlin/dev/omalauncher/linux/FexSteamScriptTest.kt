@@ -87,7 +87,7 @@ class FexSteamScriptTest {
     @Test fun preparesTheStandInShimsLsofAndStartsSteamOnVulkanOrCpu() {
         installSteamInRootfs()
         val panvk = GpuDrivers.of(GpuKind.MALI).icdPath
-        val gpu = run("steam://open/games", env = mapOf("VK_DRIVER_FILES" to panvk))
+        val gpu = run("steam://open/games", env = mapOf("VK_DRIVER_FILES" to panvk, "LIBGL_KOPPER_DRI2" to "true"))
         assertEquals(gpu.out, 0, gpu.code)
         assertTrue(gpu.out, gpu.out.startsWith("run /bin/sh /usr/bin/steam -no-cef-sandbox -cef-disable-hang-timeouts -cef-force-gpu -cef-use-vulkan steam://open/games\n"))
         assertEquals(":0", gpu.env["DISPLAY"])
@@ -95,6 +95,7 @@ class FexSteamScriptTest {
         assertEquals("zink", gpu.env["GALLIUM_DRIVER"])
         assertFalse("WAYLAND_DISPLAY" in gpu.env)
         assertFalse("MESA_LOADER_DRIVER_OVERRIDE" in gpu.env)
+        assertEquals("true", gpu.env["LIBGL_KOPPER_DRI2"])
         assertTrue("\"Vulkan\":1" in File(gpu.env.getValue("FEX_THUNKCONFIG")).readText())
 
         assertEquals(File(rootfs, "usr/lib/steam").toPath(), Files.readSymbolicLink(File(system, "usr/lib/steam").toPath()))

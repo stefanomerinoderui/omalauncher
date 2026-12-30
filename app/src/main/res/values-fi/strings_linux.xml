@@ -189,7 +189,7 @@
     <string name="licenses_use_ghostty_part">osa omaterminalin moottoria</string>
 
     <string name="link_title">yhdistä laite</string>
-    <string name="link_ask">%1$s haluaa yhdistää tähän laitteeseen</string>
+    <string name="link_ask">%1$s haluaa muodostaa yhteyden tähän laitteeseen</string>
     <string name="link_what">yhdistettynä se voi luetella, lisätä, muuttaa ja poistaa widgetejäsi sekä pitää ne, niiden arvot, teeman ja taustan samoina verkon kautta, kun linux on käynnissä. ei mitään muuta tällä laitteella.</string>
     <string name="link_compare">yhdistä vain, jos laitteessa %1$s näkyy tämä koodi:</string>
     <string name="link_confirm">yhdistä</string>
@@ -223,7 +223,7 @@
     <string name="link_code_scan">skannaa se toisen laitteen kameralla; se kysyy vahvistusta. yhdistä vain, jos siinä näkyy:</string>
     <string name="link_code_waiting">odotetaan laitetta…</string>
     <string name="link_code_done">yhdistetty: %1$s.</string>
-    <string name="link_code_failed">mikään laite ei yhdistänyt. yritä uudelleen: molemmat tarvitsevat linuxin ja saman verkon.</string>
+    <string name="link_code_failed">mikään laite ei saanut yhteyttä. yritä uudelleen: molemmat tarvitsevat linuxin ja saman verkon.</string>
     <string name="link_device_asking">kysytään siltä, mitä synkronoidaan…</string>
     <string name="link_pause">keskeytä</string>
     <string name="link_resume">jatka</string>
@@ -305,4 +305,16 @@
     <string name="linux_window_stats_bigger">suurempi teksti</string>
     <string name="linux_window_stats_smaller">pienempi teksti</string>
     <string name="linux_window_shaders">varjostimien kääntö</string>
+    <string name="linux_battery_title">tausta-akku</string>
+    <string name="linux_battery_body">salli rajoittamaton akku, jotta Linux ja agentit pysyvät aktiivisina taustalla</string>
+    <string name="linux_battery_open">avaa</string>
+    <string name="linux_bgra_title">bgra-kuvat</string>
+    <string name="linux_bgra_on">päällä · näytön tarkkuutta pienemmät pelit näkyvät ilman kopiointia · tästä lähtien käynnistetyille ohjelmille</string>
+    <string name="linux_bgra_off">pois · tästä lähtien käynnistetyille ohjelmille</string>
+    <string name="linux_bgra_broken">pois · tämän puhelimen Android ei voi näyttää niitä turvallisesti</string>
+    <string name="linux_bgra_unknown">pois · niiden turvallisuutta tässä puhelimessa ei voitu tarkistaa</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">päällä · kirkkaammat HDR-pelit ja -videot, kuluttaa enemmän akkua · tästä lähtien käynnistetyille ohjelmille</string>
+    <string name="linux_hdr_off">pois · HDR-pelit ja -videot näkyvät tavallisella kirkkaudella</string>
+    <string name="linux_error_not_verified">ei voi varmistaa, että lataus on peräisin Arch Linux ARMilta, joten sitä ei purettu</string>
 </resources>

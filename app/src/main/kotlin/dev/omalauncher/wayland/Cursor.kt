@@ -9,6 +9,10 @@ sealed interface CursorShape {
 
     data object Hidden : CursorShape
 
+    data class Named(
+        val pointerIconType: Int,
+    ) : CursorShape
+
     class Picture(
         val bitmap: Bitmap,
         val width: Int,

@@ -43,6 +43,8 @@ interface WindowManagerHooks {
 class WaylandServer(
     private val socketPath: String,
     val windowManager: WindowManagerHooks,
+    bgraFrames: () -> Boolean = { true },
+    internal val hdrPeakNits: () -> Int? = { null },
 ) {
     val globals =
         listOf(
@@ -55,20 +57,36 @@ class WaylandServer(
             Global("xdg_wm_base", 6, ::XdgWmBase),
             Global("zxdg_decoration_manager_v1", 1, ::DecorationManager),
             Global("wp_viewporter", 1, ::ViewporterResource),
+            Global("wp_fractional_scale_manager_v1", 1, ::FractionalScaleManagerResource) { takesEveryEvent(it) && !sizesItselfInPixels(it) },
+            Global("wp_single_pixel_buffer_manager_v1", 1, ::SinglePixelBufferManagerResource),
+            Global("wp_alpha_modifier_v1", 1, ::AlphaModifierResource),
+            Global("wp_content_type_manager_v1", 1, ::ContentTypeManagerResource),
+            Global("wp_cursor_shape_manager_v1", 2, ::CursorShapeManagerResource),
             Global("zwp_idle_inhibit_manager_v1", 1, ::IdleInhibitManagerResource),
             Global("xwayland_shell_v1", 1, ::XwaylandShellResource),
             Global("zwp_text_input_manager_v3", 1, ::TextInputManager),
             Global("org_kde_kwin_server_decoration_manager", 1, ::ServerDecorationManager),
             Global("zwp_relative_pointer_manager_v1", 1, ::RelativePointerManagerResource) { offersPointerCapture() },
             Global("zwp_pointer_constraints_v1", 1, ::PointerConstraintsResource) { offersPointerCapture() },
-            Global("zwp_tablet_manager_v2", 1, ::TabletManagerResource) { offersTablet(it) },
+            Global("zwp_tablet_manager_v2", 1, ::TabletManagerResource) { takesEveryEvent(it) },
+            Global("wp_fifo_manager_v1", 1, ::FifoManagerResource),
+            Global("wp_commit_timing_manager_v1", 1, ::CommitTimingManagerResource),
+            Global("wp_presentation", 2, ::PresentationResource) { takesEveryEvent(it) },
+            Global("wp_color_manager_v1", 1, ::ColorManagerResource) { hdrPeakNits() != null && takesEveryEvent(it) },
         )
 
     @Volatile
     var offersPointerCapture: () -> Boolean = { true }
 
     @Volatile
-    var offersTablet: (Client) -> Boolean = { true }
+    var takesEveryEvent: (Client) -> Boolean = { true }
+
+    @Volatile
+    var sizesItselfInPixels: (Client) -> Boolean = { false }
+
+    private var imageIdentities = 0
+
+    internal fun nextImageIdentity(first: Int) = first + imageIdentities++
 
     val constraints = mutableStateListOf<PointerConstraint>()
 
@@ -103,12 +121,15 @@ class WaylandServer(
 
     fun insertText(text: String) = inputThread.execute { synchronized(this) { selection.insert(text) } }
 
+    internal val presentationTimes = PresentationTimes(this)
+    internal val commitPacer = CommitPacer(this)
+
     private val serial = AtomicInteger(1)
     private var listenFd = -1
 
     fun nextSerial() = serial.getAndIncrement()
 
-    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi")
+    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi", bgraFrames) { hdrPeakNits() != null }
 
     fun start() {
         listenFd = Native.listen(socketPath)
@@ -166,9 +187,29 @@ class WaylandServer(
     }
 
     fun rendererLeft(window: XdgToplevel) {
-        wsi.rendererLeft(window)
+        wsi.stoppedShowing(window)
         answerWhileClosing(window)
     }
+
+    fun stoppedShowing(window: XdgToplevel) {
+        discardFeedback(window)
+        wsi.stoppedShowing(window)
+    }
+
+    @Synchronized
+    internal fun preferScale(
+        window: XdgToplevel,
+        scale: Int,
+    ) {
+        window.preferredScale = scale
+        window.client
+            .all(FractionalScaleResource::class.java)
+            .filter { toplevelOf(it.surface) === window }
+            .forEach { it.prefer(scale) }
+    }
+
+    @Synchronized
+    fun discardFeedback(window: XdgToplevel) = window.client.all(Surface::class.java).filter { it.awaitsFeedback && toplevelOf(it) === window }.forEach { it.discardFeedback() }
 
     fun answerWhileClosing(window: XdgToplevel) {
         if (window.closing) main.postDelayed({ flushClosing(window, SystemClock.uptimeMillis().toInt()) }, HIDDEN_FRAME_MS)
@@ -186,6 +227,7 @@ class WaylandServer(
     fun surfaceCommitted(surface: Surface) {
         val window = toplevelOf(surface)
         val renderer = window?.renderer
+        if (renderer == null) surface.discardFeedback()
         when {
             renderer != null -> renderer.requestFrame()
             // A client may wait on the frame callbacks of a surface no window draws, a cursor say.

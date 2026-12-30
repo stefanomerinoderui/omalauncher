@@ -62,7 +62,7 @@ each is fixed in its own repository.
   Its font files come from the guest's `fc-match`, kept in cacheDir's `terminal-fonts` (`FontFilesCache`)
   until the guest's fontconfig dates change
 - `wayland/`: the Wayland server in Kotlin (wl_compositor, wl_shm,
-  wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter (destination only), zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
+  wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter, wp_fractional_scale_manager_v1 (not for Wine, SDL and x86 programs), wp_color_manager_v1 (only with hdr on, not for x86 programs), wp_cursor_shape_manager_v1, wp_single_pixel_buffer_manager_v1, wp_alpha_modifier_v1, wp_content_type_manager_v1, wp_presentation, wp_fifo_manager_v1, wp_commit_timing_manager_v1, zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
   xwayland_shell_v1, KDE server decoration, and
   text-input-v3 for where a client's text cursor is) and
   `WindowRenderer`, which draws one window into its activity's SurfaceView
@@ -239,9 +239,10 @@ under `/usr/local`, and both ICD manifests live under
 `/usr/local/share/vulkan/icd.d`, which pacman does not own. A download that
 fails deletes its temp files on the way out. Turning one on also installs
 Mesa and the Vulkan loader with pacman. OpenGL is zink. On both Adreno and Mali the guest
-uses a patched Mesa 26.2.4 (`scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patch`,
-`0002-zink-acquire-swapchain-resolve-before-use.patch` for zink acquiring a swapchain image it hasn't, and
-`0003-egl-default-to-zink.patch`):
+uses a patched Mesa 26.2.8 (`scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patch`,
+`0002-zink-acquire-swapchain-resolve-before-use.patch` for zink acquiring a swapchain image it hasn't,
+`0003-egl-default-to-zink.patch`, and `0004-zink-read-finished-queries-without-a-stall.patch` for programs that
+time their drawing):
 the compositor only offers `wl_shm`, stock Mesa clears zink after the Wayland
 DRM path fails, and the shm buffer stays black while frames still count.
 The patched EGL takes zink by itself and keeps it, so kopper presents through
@@ -261,6 +262,21 @@ software mode disables it. `OMALAUNCHER_VK_WSI_DISABLE=1` turns it off for one a
 Where it can't be used the driver presents without the launcher's pacing, and the program's stderr says why
 (`without the launcher's vsync`); `adb logcat -s wsi` lists the swapchains that use it. A program that waits for a
 present (`VK_KHR_present_wait`) hears from the launcher when that frame was drawn.
+The layer asks the launcher which formats it shows before it offers them, so an old launcher or an old layer keeps
+working. Frames with 10 bits a colour (`A2B10G10R10`) and HDR10 are offered only while settings › linux › hdr is on,
+which is off by default and only there on an HDR10 screen (`wayland/HdrFrames.kt`). For HDR10 the plane gets
+Android's `BT2020_PQ` dataspace and the program's brightness data, of which Android keeps only the last kind set.
+`wp_color_manager_v1` (`wayland/ColorManagement.kt`) tells Wine and video players about the screen, also only then; it
+is not for x86 programs. HDR is the preferred picture only for windows whose frames are shown directly.
+Android 17's GPU composition, which screenshots use, shows pixels with alpha 0 as black in plain 10-bit and scRGB
+frames, even in an opaque layer; 8-bit and HDR10 frames are fine. Unreal Engine games such as Deep Rock Galactic leave
+alpha 0 in their 3D picture and pick 10 bits when they can, so theirs flickered to black under an intact HUD.
+scRGB (`R16G16B16A16_SFLOAT`) is offered under the same switch, from Android 16 on. In scRGB 1.0 means 80 nits, but
+Android's `SCRGB_LINEAR` shows 1.0 as normal white (203 nits here), so the plane gets a LUT that multiplies by 80/203,
+and an extended brightness range so that Android treats it as HDR. The plane is marked translucent even though the
+window is opaque: Android's blend for opaque half-float buffers cuts everything above 1.0. Copied windows get scRGB
+converted to normal colours (`scrgb_to_rgba` in `cpp/layout.c`). vkd3d-proton looks for HDR formats without enabling
+`VK_EXT_swapchain_colorspace`, so the layer lists them for it anyway; otherwise no Direct3D 12 program finds HDR.
 On Mali, PanVK imports those buffers as system-coherent, unlike Android's own driver, and the GPU can't share one
 buffer both ways: the last thing drawn, such as MangoHud, lost 64-byte pieces, and a `GPU_SHAREABILITY_FAULT` (0x88)
 could end the program with a lost device. Android's driver shares them inside the GPU only (`BASE_MEM_COHERENT_LOCAL`),
@@ -325,6 +341,10 @@ and the window freezes: plain text or boxes with a border are enough
 avoids it, so the scripts set it, for the native processes only: games started by the app don't get
 it. ANGLE instead of zink hits the same fault. If a page freezes, look for those words in
 `adb logcat` and compare with `FEXWEBKIT_GL=llvmpipe`.
+
+PanVK also loses the GPU when GTK 4 clears parts of a window with `vkCmdClearAttachments`: fault 0x69 a few seconds
+after `gtk4-widget-factory` starts, then a black or frozen window, with GTK's Vulkan and OpenGL renderers and with
+PanVK 27.0.0 too. `GSK_GPU_DISABLE=clear`, set on Mali only, makes GTK clear with a shader instead.
 
 `linux/Gpu.kt` only switches guest apps to the GPU (`Proot.graphicsEnv`)
 after a check passes (vulkaninfo finds PanVK or Turnip, eglinfo gets zink),

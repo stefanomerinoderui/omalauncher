@@ -1,6 +1,7 @@
 package dev.omalauncher.wayland
 
 import android.view.Surface
+import androidx.annotation.WorkerThread
 import java.nio.ByteBuffer
 
 /** cpp/wlbridge.c. Negative int results are -errno; 0 pointers mean failure. */
@@ -36,6 +37,8 @@ object Native {
 
     @JvmStatic external fun storeRead(ptr: Long, out: IntArray): Boolean
 
+    @JvmStatic external fun storeFill(ptr: Long, abgr: Int)
+
     @JvmStatic external fun storeCopy(shm: Long, offset: Int, stride: Int, format: Int, store: Long, rects: IntArray, count: Int): Int
 
     @JvmStatic external fun windowCreate(surface: Surface, width: Int, height: Int, translucent: Boolean): Long
@@ -52,7 +55,7 @@ object Native {
 
     @JvmStatic external fun storeOpaque(store: Long): Boolean
 
-    @JvmStatic external fun windowBlit(window: Long, store: Long, x: Int, y: Int, width: Int, height: Int, opaque: Boolean, sourceX: Int, sourceY: Int, sourceWidth: Int, sourceHeight: Int)
+    @JvmStatic external fun windowBlit(window: Long, store: Long, x: Int, y: Int, width: Int, height: Int, opaque: Boolean, alpha: Int, sourceX: Int, sourceY: Int, sourceWidth: Int, sourceHeight: Int)
 
     @JvmStatic external fun wsiListen(path: String): Int
 
@@ -67,6 +70,7 @@ object Native {
         count: Int,
         v2: Boolean,
         vkFormat: Int,
+        hdr10: Boolean,
         modifiers: LongArray,
         modifierCount: Int,
     ): Long
@@ -74,6 +78,14 @@ object Native {
     @JvmStatic external fun wsiRelease(swapchain: Long, index: Int, fence: Int)
 
     @JvmStatic external fun wsiShown(swapchain: Long, id: Long)
+
+    @JvmStatic external fun tenBitBuffers(): Boolean
+
+    @JvmStatic external fun scrgbBuffers(): Boolean
+
+    @JvmStatic external fun wsiAnswer(fd: Int, shows: Int)
+
+    @JvmStatic external fun wsiHdrMetadata(swapchain: Long, words: IntArray, first: Int)
 
     @JvmStatic external fun wsiFree(swapchain: Long)
 
@@ -86,8 +98,14 @@ object Native {
         y: Int,
         width: Int,
         height: Int,
+        alpha: Int,
         queued: Boolean,
+        presentedToken: Long,
+        hdrNits: Int,
     ): Boolean
+
+    @WorkerThread
+    @JvmStatic external fun nextPresented(out: LongArray): Boolean
 
     @JvmStatic external fun windowHidePlane(window: Long)
 
@@ -101,6 +119,7 @@ object Native {
         width: Int,
         height: Int,
         opaque: Boolean,
+        alpha: Int,
         sourceX: Int,
         sourceY: Int,
         sourceWidth: Int,
@@ -111,7 +130,11 @@ object Native {
 
     @JvmStatic external fun windowHideOverlay(window: Long)
 
-    @JvmStatic external fun windowBlitBuffer(window: Long, swapchain: Long, index: Int, fence: Int, x: Int, y: Int, width: Int, height: Int)
+    @JvmStatic external fun windowBlitBuffer(window: Long, swapchain: Long, index: Int, fence: Int, x: Int, y: Int, width: Int, height: Int, alpha: Int)
 
     @JvmStatic external fun windowEnd(window: Long)
+
+    @JvmStatic external fun postBgraColor(surface: Surface, width: Int, height: Int, argb: Int): Boolean
+
+    @JvmStatic external fun systemProperty(name: String): String
 }

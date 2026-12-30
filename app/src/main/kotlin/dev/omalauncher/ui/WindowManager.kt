@@ -96,10 +96,21 @@ class WindowManager : WindowManagerHooks {
         main.post {
             if (!choosingSize.remove(toplevel)) return@post
             val handle = handleOf(toplevel) ?: return@post
-            val size = synchronized(server) { toplevel.xdg.effectiveGeometry }
-            val unit = if (toplevel.client.pixelUnits) 1 else scale
-            openAppWindow(handle, Size(size.width * unit, size.height * unit))
+            openAppWindow(handle, shownSize(toplevel))
         }
+    }
+
+    private fun shownSize(window: XdgToplevel): Size {
+        val size = synchronized(server) { window.xdg.effectiveGeometry }
+        val unit = if (window.client.pixelUnits) 1 else scale
+        return Size(size.width * unit, size.height * unit)
+    }
+
+    @MainThread
+    fun reopen(window: XdgToplevel): Boolean {
+        val handle = handleOf(window) ?: return false
+        openAppWindow(handle, if (window.fullscreen || !floats(window)) null else shownSize(window))
+        return true
     }
 
     override fun toplevelDestroyed(toplevel: XdgToplevel) {
@@ -139,8 +150,19 @@ class WindowManager : WindowManagerHooks {
         width: Int,
         height: Int,
     ) {
-        sizes[window] = width to height
+        val size = width to height
+        val resized = sizes.put(window, size).let { it != null && it != size }
         synchronized(server) { configure(window) }
+        if (resized) repeatMissedSize(window, size)
+    }
+
+    private fun repeatMissedSize(
+        window: XdgToplevel,
+        size: Pair<Int, Int>,
+    ) {
+        for (delay in MISSED_SIZE_CHECKS_MS) {
+            main.postDelayed({ if (sizes[window] == size) synchronized(server) { window.repeatMissedSize() } }, delay)
+        }
     }
 
     @MainThread
@@ -333,3 +355,4 @@ internal fun <W> hiddenPrograms(
 
 private const val WHEEL_STEP = 10f
 private const val DRAWING_MS = 500L
+private val MISSED_SIZE_CHECKS_MS = longArrayOf(400, 1200, 3000)

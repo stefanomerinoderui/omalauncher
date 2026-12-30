@@ -2,7 +2,13 @@ package dev.omalauncher.ui.settings
 
 import dev.omalauncher.ui.LocalPanelScrollEnd
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -24,14 +30,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.omalauncher.Runtime
 import dev.omalauncher.R
 import dev.omalauncher.linux.ProgramAlerts
@@ -39,6 +48,7 @@ import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.LinuxState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -56,9 +66,14 @@ import dev.omalauncher.ui.OverlayPanel
 import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.ReadingWidth
 import dev.omalauncher.ui.TextSize
+import dev.omalauncher.ui.appDetails
 import dev.omalauncher.ui.card
 import dev.omalauncher.ui.passesKeys
 import dev.omalauncher.ui.takesPassedKeys
+import dev.omalauncher.wayland.BgraCheck
+import dev.omalauncher.wayland.BgraFrames
+import dev.omalauncher.wayland.HdrFrames
+import dev.omalauncher.wayland.checkBgra
 
 @Composable
 fun LinuxScreen(
@@ -117,8 +132,19 @@ private fun InstallOffer(runtime: Runtime) {
 
 @Composable
 private fun Installed(runtime: Runtime) {
-    var size by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(Unit) { size = withContext(Dispatchers.IO) { diskUsage(runtime.proot.rootfs) } }
+    val context = LocalContext.current
+    val cacheKey = "${runtime.proot.rootfs.path}|${runtime.fex.installed}|${runtime.gpu.active}|${runtime.fex.state is JobState.Working}|${runtime.gpu.state is JobState.Working}"
+    var size by remember(cacheKey) { mutableStateOf(RootfsSizeCache.get(cacheKey)) }
+    LaunchedEffect(cacheKey) {
+        if (size == null) {
+            size = withContext(Dispatchers.IO) { diskUsage(runtime.proot.rootfs).also { RootfsSizeCache.put(cacheKey, it) } }
+        }
+    }
+    var unrestrictedBattery by remember { mutableStateOf(isIgnoringBattery(context)) }
+    LifecycleResumeEffect(Unit) {
+        unrestrictedBattery = isIgnoringBattery(context)
+        onPauseOrDispose {}
+    }
     Row(
         Modifier.card(),
         verticalAlignment = Alignment.CenterVertically,
@@ -133,6 +159,10 @@ private fun Installed(runtime: Runtime) {
     }
     Spacer(Modifier.height(8.dp))
     RunningRow(runtime.linuxStopped, runtime.linuxRunning, runtime::startLinux, runtime::stopLinux)
+    if (!unrestrictedBattery && !runtime.linuxStopped) {
+        Spacer(Modifier.height(8.dp))
+        BatteryRow(context)
+    }
     if (runtime.gpu.supported && !runtime.linuxStopped) {
         Spacer(Modifier.height(8.dp))
         GpuRow(runtime)
@@ -144,9 +174,59 @@ private fun Installed(runtime: Runtime) {
     Spacer(Modifier.height(8.dp))
     CpuPinningRow(runtime)
     Spacer(Modifier.height(8.dp))
+    BgraFramesRow(runtime.bgraFrames)
+    if (runtime.hdrFrames.supported) {
+        Spacer(Modifier.height(8.dp))
+        HdrFramesRow(runtime.hdrFrames)
+    }
+    Spacer(Modifier.height(8.dp))
     AlertsRow(runtime.programAlerts)
     Spacer(Modifier.height(16.dp))
     RemoveLinux(runtime::removeLinux)
+}
+
+private fun isIgnoringBattery(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+@Composable
+private fun BatteryRow(context: Context) {
+    Row(Modifier.card(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.linux_battery_title), style = Mono.copy(fontSize = TextSize.Item))
+            BasicText(
+                stringResource(R.string.linux_battery_body),
+                style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+            )
+        }
+        BracketAction(stringResource(R.string.linux_battery_open), Palette.accent, Modifier.takesPassedKeys().passesKeys()) {
+            val batterySettings = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(batterySettings) }.onFailure { runCatching { context.startActivity(appDetails(context)) } }
+        }
+    }
+}
+
+private object RootfsSizeCache {
+    private const val TTL_MS = 5 * 60 * 1000L
+    private var key: String? = null
+    private var bytes: Long? = null
+    private var atMs: Long = 0L
+
+    @Synchronized
+    fun get(forKey: String): Long? {
+        val cached = bytes ?: return null
+        if (key != forKey || SystemClock.elapsedRealtime() - atMs > TTL_MS) return null
+        return cached
+    }
+
+    @Synchronized
+    fun put(
+        forKey: String,
+        value: Long,
+    ) {
+        key = forKey
+        bytes = value
+        atMs = SystemClock.elapsedRealtime()
+    }
 }
 
 @Composable
@@ -249,6 +329,24 @@ private fun CpuPinningRow(runtime: Runtime) {
     val proot = runtime.proot
     SwitchRow(R.string.linux_cpu_pinning_title, R.string.linux_cpu_pinning_on, R.string.linux_cpu_pinning_off, proot.cpuPinning, proot::changeCpuPinning)
 }
+
+@Composable
+private fun BgraFramesRow(frames: BgraFrames) {
+    val root = LocalView.current.rootView as ViewGroup
+    val scope = rememberCoroutineScope()
+    val off =
+        when (frames.refusal) {
+            BgraCheck.Broken -> R.string.linux_bgra_broken
+            BgraCheck.Unknown -> R.string.linux_bgra_unknown
+            else -> R.string.linux_bgra_off
+        }
+    SwitchRow(R.string.linux_bgra_title, R.string.linux_bgra_on, off, frames.on) { on ->
+        if (on) scope.launch { frames.turnOn { checkBgra(root) } } else frames.turnOff()
+    }
+}
+
+@Composable
+private fun HdrFramesRow(frames: HdrFrames) = SwitchRow(R.string.linux_hdr_title, R.string.linux_hdr_on, R.string.linux_hdr_off, frames.on, frames::change)
 
 @Composable
 private fun AlertsRow(alerts: ProgramAlerts) =

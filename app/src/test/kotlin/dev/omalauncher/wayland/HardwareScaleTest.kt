@@ -15,6 +15,11 @@ class HardwareScaleTest {
     }
 
     @Test
+    fun aSinglePixelIsNot() {
+        assertNull(hardwareScale(intArrayOf(0, 0, 1000, 1000), 1, 1, 1000, 1000))
+    }
+
+    @Test
     fun aBufferOfTheViewsSizeOrLargerIsNot() {
         assertNull(hardwareScale(fullScreen, 2712, 1220, 2712, 1220))
         assertNull(hardwareScale(fullScreen, 2800, 1220, 2712, 1220))

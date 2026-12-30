@@ -45,7 +45,9 @@ internal data class GpuDriver(
         "GALLIUM_DRIVER=zink",
         "LIBGL_DRIVERS_PATH=/usr/local/omalauncher-mesa/lib/dri",
         "__EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
+        "LIBGL_KOPPER_DRI2=true",
     ),
+    val gtkEnv: List<String> = emptyList(),
     val retryEnv: List<String> = emptyList(),
 ) {
     val env: List<String> =
@@ -57,7 +59,7 @@ internal data class GpuDriver(
             "MESA_SHADER_CACHE_MAX_SIZE=2G",
             "OMALAUNCHER_VK_WSI=1",
             "XDG_DATA_DIRS=/usr/local/share:/usr/share:${GpuDrivers.WSI_LAYER_DATA}",
-        ) + openGlEnv
+        ) + openGlEnv + gtkEnv
 
     val librarySha256: String
         get() = when (val payload = payload) {
@@ -115,7 +117,7 @@ internal object GpuDrivers {
     }
 
     /**
-     * Patched Mesa 26.2.4 (scripts/mesa/0001 to 0003).
+     * Patched Mesa 26.2.8 (scripts/mesa/0001 to 0004).
      * The tar is staged into the guest from the APK before [installScript] runs.
      * Not on the default linker path, so software mode keeps Arch's Mesa.
      */
@@ -126,9 +128,9 @@ internal object GpuDrivers {
     const val WSI_LAYER_DATA = "/usr/local/omalauncher-mesa/share"
     const val WSI_LAYER_JSON = "$WSI_LAYER_DATA/vulkan/implicit_layer.d/omalauncher_wsi.json"
     const val LEGACY_WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
-    const val MESA_ZINK_TAR_SHA256 = "76a1306705b7d53deee65cabe257fde776c7681d096d1945195e9663f8aad63d"
+    const val MESA_ZINK_TAR_SHA256 = "f24e2ef0d35bc3873e6f24ce4f7c58d1cfed577aa305208e19a3bb7a629628c5"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
-    const val MESA_ZINK_LIB_SHA256 = "20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"
+    const val MESA_ZINK_LIB_SHA256 = "4bb44847decbb07753f8de27e90f324b7af81df2247719fb58b061ae4fcf47ed"
     /**
      * The archive's sha256, written after a good extract. Zink lives in
      * libgallium, so a rebuilt bundle can keep the same libEGL; this changes anyway.
@@ -140,14 +142,15 @@ internal object GpuDrivers {
         probeId = "DRIVER_ID_MESA_PANVK",
         label = "Mali",
         packages = basePackages,
-        // PanVK-kbase 26.3.1, the glibc build. Mesa 26 Zink needs its VK_EXT_robustness2, which rc2 lacked (#404).
-        url = "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/libvulkan_panfrost-glibc-aarch64.so",
+        // PanVK-kbase 27.0.0, the glibc build. Mesa 26 Zink needs its VK_EXT_robustness2, which rc2 lacked (#404).
+        url = "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v27.0.0/libvulkan_panfrost-glibc-aarch64.so",
         payload = DriverPayload.RawLibrary(
-            sha256 = "063bcf0cacd6605458f01530e7fc4f4de43cda7d7a995d9518e1a6e38f5d0db6",
+            sha256 = "36b5f0d5adad187c98079a519caf8a323c23b4836d07ed058fe0e284bf19bfcf",
         ),
         driverPath = "/usr/local/lib64/libvulkan_panfrost.so",
         icdPath = "/usr/local/share/vulkan/icd.d/panfrost_icd.aarch64.json",
         apiVersion = "1.4.363",
+        gtkEnv = listOf("GSK_GPU_DISABLE=clear"),
         retryEnv = listOf("PANVK_KBASE_TILER_IR=0"),
     )
 
@@ -185,6 +188,7 @@ internal object GpuDrivers {
         val tarOk = "echo '$MESA_ZINK_TAR_SHA256  $MESA_ZINK_BUNDLE' | sha256sum -c -"
         val libOk = "echo '$MESA_ZINK_LIB_SHA256  $MESA_ZINK_LIB' | sha256sum -c -"
         val stamp = shellQuote(MESA_ZINK_STAMP)
+        val prefix = shellQuote(MESA_ZINK_STAMP.substringBeforeLast('/'))
         // Refuse a member that leaves the prefix or walks up. Then extract.
         // Arch's tar is GNU tar. It has no --no-absolute-names (that flag is
         // bsdtar) and exits 64 before unpacking. GNU tar already strips a
@@ -195,7 +199,7 @@ internal object GpuDrivers {
                 "! grep -Ev '^usr/local/omalauncher-mesa/' $list && " +
                 "! grep -E '(^/|\\.\\.)' $list"
         val unpack =
-            "$tarOk && $members && tar -xJf $bundle -C / && $libOk && rm -f $list && " +
+            "$tarOk && $members && rm -rf $prefix && tar -xJf $bundle -C / && $libOk && rm -f $list && " +
                 "echo '$MESA_ZINK_TAR_SHA256' > $stamp"
         return "{ grep -qx '$MESA_ZINK_TAR_SHA256' $stamp 2>/dev/null || { $unpack; }; } && rm -f $list && " +
             "mkdir -p ${shellQuote(MESA_EGL_JSON.substringBeforeLast('/'))} && " +

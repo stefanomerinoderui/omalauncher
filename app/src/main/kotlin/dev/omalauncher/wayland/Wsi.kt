@@ -6,11 +6,17 @@ import android.os.Process
 import android.util.Log
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.math.ceil
 
 private const val TAG = "wsi"
 private const val CREATE = 1
 private const val PRESENT = 2
 private const val CREATE_V2 = 5
+private const val QUERY = 6
+private const val HDR_METADATA = 7
+private const val SHOWS_TEN_BITS = 1
+private const val SHOWS_HDR10 = 2
+private const val SHOWS_SCRGB = 4
 private const val FLAG_MAILBOX = 1
 private const val FLAG_X11 = 2
 private const val WORD_OP = 1
@@ -22,8 +28,17 @@ private const val WORD_E = 6
 private const val WORD_F = 7
 private const val WORD_FENCE = 8
 private const val WORD_MODIFIERS = 9
+private const val WORD_COLOR_SPACE = 10
+private const val WORDS = 11
 private const val MAX_MODIFIERS = 16
+private const val VK_FORMAT_B8G8R8A8_UNORM = 44
+private const val VK_FORMAT_B8G8R8A8_SRGB = 50
+private const val VK_FORMAT_R16G16B16A16_SFLOAT = 97
+private const val VK_COLOR_SPACE_HDR10_ST2084_EXT = 1000104008
 private const val SURFACE_WAIT_MS = 1000
+private const val PICTURE_IN_USE_SECONDS = 0.05
+private const val FEWEST_IMAGES = 3
+private const val MOST_IMAGES = 8
 internal const val HIDDEN_FRAME_MS = 100L
 
 internal fun awaitedId(words: IntArray): Long = (words[WORD_B].toLong() and 0xffffffffL) or (words[WORD_C].toLong() shl 32)
@@ -37,6 +52,27 @@ internal fun wsiIsMailbox(
     op: Int,
     flags: Int,
 ): Boolean = if (op == CREATE_V2) (flags and FLAG_MAILBOX) != 0 else flags != 0
+
+internal fun imagesFor(refreshMilliHertz: Int): Int {
+    val shownDuringUse = ceil(PICTURE_IN_USE_SECONDS * refreshMilliHertz / 1000).toInt()
+    return (shownDuringUse + 1).coerceIn(FEWEST_IMAGES, MOST_IMAGES)
+}
+
+internal fun shownFormats(
+    tenBits: Boolean,
+    scrgb: Boolean,
+    hdr: Boolean,
+): Int {
+    val offered =
+        listOf(
+            SHOWS_TEN_BITS to (tenBits && hdr),
+            SHOWS_HDR10 to (tenBits && hdr),
+            SHOWS_SCRGB to (scrgb && hdr),
+        )
+    return offered.filter { (_, shown) -> shown }.sumOf { (flag, _) -> flag }
+}
+
+internal fun isBgra(vkFormat: Int): Boolean = vkFormat == VK_FORMAT_B8G8R8A8_UNORM || vkFormat == VK_FORMAT_B8G8R8A8_SRGB
 
 class WsiSwapchain(
     val ptr: Long,
@@ -62,6 +98,15 @@ class WsiFrame(
     private var awaitedId: Long = 0,
 ) {
     var inPlane = false
+    internal var presentation: MeasuredPresentation? = null
+
+    var dropped = false
+        private set
+
+    fun drop() {
+        dropped = true
+        tellShown()
+    }
 
     fun takeFence(): Int = fence.also { fence = -1 }
 
@@ -81,6 +126,10 @@ class WsiContent {
         private set
 
     val waiting get() = queue.isNotEmpty()
+
+    val newest get() = queue.lastOrNull() ?: shown
+
+    fun isQueued(frame: WsiFrame) = queue.any { it === frame }
 
     fun attachExternal() {
         externalAttachments++
@@ -124,7 +173,7 @@ class WsiContent {
     }
 
     private fun drop(frame: WsiFrame) {
-        frame.tellShown()
+        frame.drop()
         Native.wsiRelease(frame.swapchain.ptr, frame.index, frame.takeFence())
         frame.swapchain.unref()
     }
@@ -140,10 +189,25 @@ internal fun advanceHidden(
     server: WaylandServer,
     surface: Surface,
 ): Boolean {
-    if (server.toplevelOf(surface)?.renderer != null) return false
+    if (server.toplevelOf(surface)?.showing == true) return false
     val content = surface.wsi ?: return false
     content.advance()?.tellShown()
     return content.waiting
+}
+
+internal class HiddenFrames<W>(
+    private val later: (() -> Unit) -> Unit,
+    private val advance: (W) -> Boolean,
+) {
+    private val scheduled = HashSet<W>()
+
+    fun schedule(window: W) {
+        if (!synchronized(scheduled) { scheduled.add(window) }) return
+        later {
+            synchronized(scheduled) { scheduled.remove(window) }
+            if (advance(window)) schedule(window)
+        }
+    }
 }
 
 internal class X11Frames(
@@ -193,10 +257,14 @@ internal class X11Frames(
 class WsiServer(
     private val server: WaylandServer,
     private val socketPath: String,
+    private val bgraFrames: () -> Boolean,
+    private val hdrFrames: () -> Boolean,
 ) {
     private val hidden by lazy { Handler(HandlerThread("wsi-hidden").apply { start() }.looper) }
     private val presenting = HashMap<Surface, Int>()
     private val x11Frames = HashMap<X11Frames, Int>()
+    private val hiddenSurfaces = HiddenFrames<Surface>(::whenHiddenFrameIsDue) { synchronized(server) { advanceHidden(server, it) } }
+    private val hiddenX11 = HiddenFrames<X11Frames>(::whenHiddenFrameIsDue, ::advanceUnlessShown)
 
     fun start() {
         server.x11SurfaceAppeared = ::x11SurfaceAppeared
@@ -216,12 +284,17 @@ class WsiServer(
 
     private fun serve(fd: Int) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
-        val words = IntArray(10)
+        val words = IntArray(WORDS)
         val modifiers = LongArray(MAX_MODIFIERS)
         if (!Native.wsiReceive(fd, words, modifiers)) return Native.close(fd)
         val op = words[WORD_OP]
+        if (op == QUERY) {
+            Native.wsiAnswer(fd, shownFormats(Native.tenBitBuffers(), Native.scrgbBuffers(), hdrFrames()))
+            return Native.close(fd)
+        }
         if (op != CREATE && op != CREATE_V2) return Native.close(fd)
         val v2 = op == CREATE_V2
+        if (v2 && isBgra(words[WORD_F]) && !bgraFrames()) return Native.close(fd)
         val x11 = wsiIsX11(op, words[WORD_E])
         val mailbox = wsiIsMailbox(op, words[WORD_E])
         val id = words[WORD_A]
@@ -229,9 +302,11 @@ class WsiServer(
         val surface = if (x11) null else find(Native.peerPid(fd), id) ?: return Native.close(fd)
         val width = words[WORD_B]
         val height = words[WORD_C]
-        val ptr = Native.wsiCreate(fd, width, height, words[WORD_D], v2, words[WORD_F], modifiers, words[WORD_MODIFIERS])
+        val images = minOf(words[WORD_D], imagesFor(server.output.refreshMilliHertz))
+        val hdr10 = v2 && words[WORD_COLOR_SPACE] == VK_COLOR_SPACE_HDR10_ST2084_EXT
+        val ptr = Native.wsiCreate(fd, width, height, images, v2, words[WORD_F], hdr10, modifiers, words[WORD_MODIFIERS])
         if (ptr == 0L) return Native.close(fd)
-        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}")
+        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}, $images images${if (hdr10) ", hdr" else if (words[WORD_F] == VK_FORMAT_R16G16B16A16_SFLOAT) ", scrgb" else ""}")
         val swapchain = WsiSwapchain(ptr, width, height, mailbox = mailbox)
         val frames = if (surface == null) X11Frames({ server.xwayland?.surfaceOf(topLevel) }, ::moved) else null
         synchronized(server) {
@@ -244,6 +319,7 @@ class WsiServer(
         }
         try {
             while (Native.wsiReceive(fd, words, modifiers)) {
+                if (words[WORD_OP] == HDR_METADATA) Native.wsiHdrMetadata(ptr, words, WORD_A)
                 if (words[WORD_OP] != PRESENT) continue
                 val frame = WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words))
                 if (frames != null) presentX11(frames, frame) else if (surface != null) present(surface, frame)
@@ -306,12 +382,12 @@ class WsiServer(
         frame: WsiFrame,
     ) {
         val surface = synchronized(server) { frames.present(frame) }
-        if (surface != null) presented(surface) else advanceUntilShown(frames)
+        if (surface != null) presented(surface) else hiddenX11.schedule(frames)
     }
 
     private fun presented(surface: Surface) {
         val renderer = synchronized(server) { server.toplevelOf(surface)?.also { it.drew() }?.renderer }
-        if (renderer != null) renderer.requestFrame() else advanceWhileHidden(surface)
+        if (renderer?.showing == true) renderer.requestFrame() else hiddenSurfaces.schedule(surface)
     }
 
     private fun x11SurfaceAppeared(windowId: Int) {
@@ -320,21 +396,16 @@ class WsiServer(
         }
     }
 
-    private fun advanceUntilShown(frames: X11Frames) {
-        hidden.postDelayed({
-            val waiting =
-                synchronized(server) {
-                    if (frames.surface == null) frames.advance()
-                    frames.waiting
-                }
-            if (waiting) advanceUntilShown(frames)
-        }, HIDDEN_FRAME_MS)
+    private fun advanceUnlessShown(frames: X11Frames): Boolean =
+        synchronized(server) {
+            if (frames.surface == null) frames.advance()
+            frames.waiting
+        }
+
+    private fun whenHiddenFrameIsDue(action: () -> Unit) {
+        hidden.postDelayed(action, HIDDEN_FRAME_MS)
     }
 
-    fun rendererLeft(window: XdgToplevel) =
-        synchronized(server) { presenting.keys.filter { server.toplevelOf(it) === window } }.forEach(::advanceWhileHidden)
-
-    private fun advanceWhileHidden(surface: Surface) {
-        hidden.postDelayed({ if (synchronized(server) { advanceHidden(server, surface) }) advanceWhileHidden(surface) }, HIDDEN_FRAME_MS)
-    }
+    fun stoppedShowing(window: XdgToplevel) =
+        synchronized(server) { presenting.keys.filter { server.toplevelOf(it) === window } }.forEach(hiddenSurfaces::schedule)
 }

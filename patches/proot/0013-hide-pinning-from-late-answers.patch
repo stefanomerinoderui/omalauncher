@@ -1,0 +1,99 @@
+Hide the pinning also when a thread is released before its answer is read
+
+The kernel answers sched_getaffinity() while proot keeps the thread on its
+CPU, and proot can release that thread before it gets to rewriting the
+answer, which it only did for threads still marked pinned. The program
+then sees one CPU. Proton asks this once when it starts a game and limits
+the whole game to what it gets (WINE_CPU_TOPOLOGY): Deep Rock Galactic ran
+with all its threads on one CPU, at 3 instead of 13 pictures a second.
+
+sched_setaffinity() has the same gap the other way round: proot can pin or
+release the thread after the kernel set the guest's mask and before proot
+knows of it, and the thread then keeps proot's mask for good.
+
+--- a/src/tracee/affinity.c
++++ b/src/tracee/affinity.c
+@@ -326,20 +326,47 @@
+ 	foreach_tracee(check_tracee, &now);
+ }
+ 
+-/* A thread of another proot, as Wine's server asks about one, has no
+- * Tracee here: whether it is pinned shows in its tracer's affinity.  */
+-static void report_pinned_elsewhere(Tracee *tracee, pid_t pid, size_t size)
++static size_t read_mask(Tracee *tracee, size_t size, cpu_set_t *mask)
++{
++	if (size > sizeof(*mask))
++		size = sizeof(*mask);
++	CPU_ZERO(mask);
++	if (read_data(tracee, mask, peek_reg(tracee, ORIGINAL, SYSARG_3), size) < 0)
++		return 0;
++	return size;
++}
++
++/* The answer itself is compared, not whether the thread is marked
++ * pinned: it may have been released since the kernel answered.  A thread
++ * of another proot, as Wine's server asks about one, has no Tracee here:
++ * whether it is pinned shows in its tracer's affinity.  */
++static void hide_pinning(Tracee *tracee, const Tracee *target, pid_t pid, size_t size)
+ {
+-	word_t address = peek_reg(tracee, ORIGINAL, SYSARG_3);
+ 	cpu_set_t answer;
++	bool ours;
+ 
+-	if (size > sizeof(answer))
+-		size = sizeof(answer);
+-	CPU_ZERO(&answer);
+-	if (read_data(tracee, &answer, address, size) < 0)
++	size = read_mask(tracee, size, &answer);
++	if (size == 0)
+ 		return;
+-	if (pinned_elsewhere(pid, &answer))
+-		(void) write_data(tracee, address, &all_set, size);
++	if (target == NULL)
++		ours = pinned_elsewhere(pid, &answer);
++	else
++		ours = !target->affinity.guest && CPU_EQUAL(&answer, &home_set);
++	if (ours)
++		(void) write_data(tracee, peek_reg(tracee, ORIGINAL, SYSARG_3), &all_set, size);
++}
++
++/* The thread may have been pinned or released since the kernel set the
++ * guest's mask, which replaced that mask: set it again.  */
++static void keep_guest_mask(Tracee *tracee, Tracee *target)
++{
++	cpu_set_t mask;
++
++	target->affinity.known = true;
++	target->affinity.guest = true;
++	target->affinity.pinned = false;
++	if (read_mask(tracee, (size_t) peek_reg(tracee, ORIGINAL, SYSARG_2), &mask) > 0)
++		(void) sched_setaffinity(target->pid, sizeof(mask), &mask);
+ }
+ 
+ /* The guest sees and sets affinities as if nothing were pinned: a pinned
+@@ -355,21 +382,9 @@
+ 
+ 	pid = (pid_t) peek_reg(tracee, ORIGINAL, SYSARG_1);
+ 	target = pid == 0 ? tracee : get_tracee(tracee, pid, false);
+-	if (target == NULL) {
+-		if (sysnum == PR_sched_getaffinity && result > 0)
+-			report_pinned_elsewhere(tracee, pid, (size_t) result);
+-		return;
+-	}
+ 
+-	if (sysnum == PR_sched_setaffinity) {
+-		target->affinity.known = true;
+-		target->affinity.guest = true;
+-		target->affinity.pinned = false;
+-		return;
+-	}
+-
+-	if (target->affinity.pinned && result > 0) {
+-		size_t size = (size_t) result < sizeof(all_set) ? (size_t) result : sizeof(all_set);
+-		(void) write_data(tracee, peek_reg(tracee, ORIGINAL, SYSARG_3), &all_set, size);
+-	}
++	if (sysnum == PR_sched_getaffinity)
++		hide_pinning(tracee, target, pid, (size_t) result);
++	else if (target != NULL)
++		keep_guest_mask(tracee, target);
+ }

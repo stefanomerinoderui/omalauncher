@@ -1,0 +1,27 @@
+From 26.2.4, still on main. A waited read of a query result maps the result
+buffer synchronized. zink_buffer_map() only does that directly when the memory
+is host cached and coherent; otherwise it records a copy to a staging buffer in
+the current batch, flushes it and waits. PanVK has no memory type with both, so
+each glGetQueryObject(GL_QUERY_RESULT) stalled for the frame being drawn, even
+when the query had finished frames ago. mpv --vo=gpu times every pass that way
+and showed a 60 FPS video at 45 FPS.
+
+Read the results directly when the batch that wrote them has finished, as reads
+that don't wait already do.
+
+diff --git a/src/gallium/drivers/zink/zink_query.c b/src/gallium/drivers/zink/zink_query.c
+--- a/src/gallium/drivers/zink/zink_query.c
++++ b/src/gallium/drivers/zink/zink_query.c
+@@ -1149,6 +1149,12 @@
+       return true;
+    }
+ 
++   /* The batch that ended the query also copied its results. Once it finished
++    * there is nothing to wait for, and a synchronized read would copy the
++    * buffer on the GPU and stall for everything recorded since. */
++   if (wait && !query->needs_update && zink_screen_usage_check_completion(screen, query->batch_uses))
++      return get_query_result(pctx, q, false, result);
++
+    if (query->needs_update) {
+       assert(!ctx->tc || !threaded_query(q)->flushed);
+       update_qbo(ctx, query);

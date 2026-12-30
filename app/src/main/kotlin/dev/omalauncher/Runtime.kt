@@ -98,6 +98,8 @@ import dev.omalauncher.wayland.AndroidClipboard
 import dev.omalauncher.linux.GuestImages
 import dev.omalauncher.wayland.OutputInfo
 import dev.omalauncher.wayland.Size
+import dev.omalauncher.wayland.BgraFrames
+import dev.omalauncher.wayland.HdrFrames
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.XdgToplevel
 import dev.omalauncher.wayland.fastestRefreshRate
@@ -129,6 +131,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
+import dev.omalauncher.apps.appOf
 import dev.omalauncher.apps.AndroidAppCatalog
 import dev.omalauncher.apps.AppUsage
 import dev.omalauncher.linux.LinuxAppCatalog
@@ -137,6 +140,7 @@ import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.Fex
 import dev.omalauncher.linux.isFexProcess
+import dev.omalauncher.linux.sizesItselfInPixels
 import dev.omalauncher.linux.autostartCommands
 import dev.omalauncher.linux.FloatingWindows
 import dev.omalauncher.linux.GamepadBridge
@@ -161,14 +165,16 @@ class Runtime(
     val proot = Proot(context, launcherBinds(context))
     val gamepad = GamepadBridge(proot.padStreams, proot.padRumble)
     val wm = WindowManager()
-    val server = WaylandServer(proot.waylandSocket.path, wm).also { wm.server = it }
+    val bgraFrames = BgraFrames(context)
+    val hdrFrames = HdrFrames(context)
+    val server = WaylandServer(proot.waylandSocket.path, wm, bgraFrames::on, hdrFrames::peakNits).also { wm.server = it }
     private val guestImages = GuestImages(context, File(proot.tmpDir, "clipboard"), proot::guestPath)
     val keyboard = KeyboardBridge(WaylandKeys(wm), guestImages)
     val terminals = TerminalTiles(this)
     val style = StyleStore(context)
     val terminalFont = TerminalFont(proot, style)
     val launcherFont = LauncherFont(proot, style, context.resources).also { it.restore() }
-    val gestures = Gestures(context, style)
+    val gestures = Gestures(context, style) { appOf(this, it)?.spoken }
     val linuxApps = LinuxAppCatalog(context, proot)
     val androidApps = AndroidAppCatalog(context)
     val usage = AppUsage(context)
@@ -401,7 +407,7 @@ class Runtime(
     fun start() {
         if (started) return
         started = true
-        if (ScreenAgent.declared(context) && !ScreenAgent.enabled(context)) screenApps.forget()
+        if (ScreenAgent.declared(context)) screenApps.forgetUnless(ScreenAgent.enabled(context))
         scope.launch {
             withContext(Dispatchers.IO) {
                 launcherFiles.sync()
@@ -588,7 +594,8 @@ class Runtime(
         }
         scope.launch { gpu.recheck() }
         server.offersPointerCapture = { !fex.installed || proot.hostFile(Fex.THUNK_STAMP).exists() }
-        server.offersTablet = { client -> !fex.installed || !isFexProcess(client.pid) }
+        server.takesEveryEvent = { client -> !fex.installed || !isFexProcess(client.pid) }
+        server.sizesItselfInPixels = { client -> sizesItselfInPixels(client.pid) }
         scope.launch { snapshotFlow { gpu.active }.collect { updateOutput() } }
     }
 
@@ -708,9 +715,13 @@ class Runtime(
     fun installMissing(apps: List<MissingApp>) {
         scope.launch {
             missingApps.install(apps)
-            widgets.recheckDependencies()
-            refreshApps()
+            packagesChanged()
         }
+    }
+
+    suspend fun packagesChanged() {
+        widgets.recheckDependencies()
+        refreshApps()
     }
 
     suspend fun refreshApps() {
@@ -729,7 +740,7 @@ class Runtime(
                     is AppRemoval.Program -> withContext(Dispatchers.IO) { removal.file.delete() }
                     is AppRemoval.Entry -> withContext(Dispatchers.IO) { removal.file.delete() }
                 }
-            refreshApps()
+            packagesChanged()
             if (!removed) {
                 Toast.makeText(context, context.getString(R.string.linux_app_uninstall_failed, app.name), Toast.LENGTH_LONG).show()
                 return@launch
@@ -785,6 +796,7 @@ class Runtime(
     private fun openOmaterminal() = terminal(null, OMATERMINAL_COMMAND, builtIn = TerminalLibrary.available)
 
     fun open(shortcut: Shortcut) {
+        looks.usageKeyOf(shortcut)?.let(usage::record)
         shortcut.linux?.let { pinned -> launch(linuxApps.apps.firstOrNull { it.id == pinned.id } ?: pinned) }
         shortcut.component?.let { c -> androidApps.pinned(c, shortcut.profile)?.let(androidApps::open) ?: androidApps.open(c, shortcut.profile) }
         shortcut.androidShortcut?.let { androidApps.open(it, shortcut.profile) }
@@ -807,7 +819,7 @@ class Runtime(
         if (app.exec == TERMINAL_COMMAND && builtInTerminal) return terminal(null, app.name)
         // Single-instance apps exit on a second launch, showing nothing. Quickshell apps (App Finder) all share the
         // app_id org.quickshell; their window title is their name.
-        windowOf(app)?.let { if (bringToFront(it)) return }
+        windowOf(app)?.let { if (showAgain(it)) return }
         val stamp = launchTracker.launched(app.id)
         pinOutput(app.id, linuxApps.displayOf(app).orientation)
         scope.launch {
@@ -863,12 +875,13 @@ class Runtime(
 
     fun isOpening(app: LinuxApp) = launchTracker.opening(app.id, windowOf(app) != null)
 
-    private fun bringToFront(window: XdgToplevel): Boolean {
+    private fun showAgain(window: XdgToplevel): Boolean {
         val handle = wm.handleOf(window) ?: return false
         val task =
             context.getSystemService(ActivityManager::class.java).appTasks.firstOrNull {
                 runCatching { it.taskInfo?.baseIntent?.data?.lastPathSegment }.getOrNull() == handle
-            } ?: return false
+            }
+        if (task == null) return wm.reopen(window)
         return runCatching { task.moveToFront() }.isSuccess
     }
 

@@ -24,7 +24,11 @@ data class LinuxApp(
 
 enum class AppOrientation { LANDSCAPE, PORTRAIT }
 
+private val STEAM_GAME = Regex("steam://rungameid/(\\d+)")
+
+private val LinuxApp.steamWindowClass get() = STEAM_GAME.find(exec)?.let { "steam_app_${it.groupValues[1]}" }
+
 fun LinuxApp.matches(appId: String): Boolean {
     val id = appId.lowercase()
-    return this.id.lowercase() == id || wmClass?.lowercase() == id || this.id.substringAfterLast('.').lowercase() == id
+    return this.id.lowercase() == id || wmClass?.lowercase() == id || this.id.substringAfterLast('.').lowercase() == id || steamWindowClass == id
 }

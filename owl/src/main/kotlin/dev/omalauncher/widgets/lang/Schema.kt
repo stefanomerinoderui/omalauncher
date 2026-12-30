@@ -137,7 +137,7 @@ internal val SINCE =
         listOf(STRIP_FILE, "android.strip", "Row.scroll").associateWith { 24 } +
         mapOf("volume(\"request\")" to 25) +
         mapOf("appAction(\"voice\")" to 26) +
-        listOf("landscape", "portrait", "autorotate", "fullscreen", "windowed", "game", "normal").associate { "appAction(\"$it\")" to 36 } +
+        listOf("landscape", "portrait", "autorotate", "fullscreen", "windowed", "game", "normal").associate { "appAction(\"$it\")" to 37 } +
         mapOf("Input.font" to 29) +
         listOf("android.calls", "calls").associateWith { 29 } +
         mapOf("paste" to 29) +
@@ -148,7 +148,8 @@ internal val SINCE =
         mapOf(STORE_ACTION to 32, WALLPAPER_FILE to 32) +
         listOf("android.acceleration", "android.environment", "android.compass", "android.steps", "steps", "android.motion.spin").associateWith { 33 } +
         mapOf("pixelIcons" to 34) +
-        mapOf(PANEL_BAR to 35)
+        mapOf(PANEL_BAR to 35) +
+        listOf("launcher(\"notifications\")", "launcher(\"quick-settings\")").associateWith { 36 }
 
 const val STORE_APP = "launcher:store"
 

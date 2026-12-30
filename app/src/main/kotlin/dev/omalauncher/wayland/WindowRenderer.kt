@@ -27,6 +27,7 @@ data class Layer(
     val inPopup: Boolean,
     val scaleY: Float = scale,
     val source: SourceRect? = null,
+    val alpha: Int = OPAQUE_ALPHA,
 )
 
 data class SurfaceHit(
@@ -72,7 +73,8 @@ internal fun hardwareScale(
     viewHeight: Int,
 ): HardwareScale? {
     val (x, y, w, h) = layer
-    if (storeWidth <= 0 || storeHeight <= 0 || w <= 0 || h <= 0) return null
+    val singlePixel = storeWidth == 1 && storeHeight == 1
+    if (singlePixel || storeWidth <= 0 || storeHeight <= 0 || w <= 0 || h <= 0) return null
     val scaleX = w.toFloat() / storeWidth
     val scaleY = h.toFloat() / storeHeight
     if (scaleX <= 1f || kotlin.math.abs(scaleX - scaleY) > scaleX * ASPECT_TOLERANCE) return null
@@ -202,6 +204,9 @@ class WindowRenderer(
     private var native = 0L
     val showing get() = native != 0L
 
+    private var target: android.view.Surface? = null
+    private var videoRate = 0
+
     private var width = 0
     private var height = 0
     private var bufferWidth = 0
@@ -259,24 +264,45 @@ class WindowRenderer(
             bufferHeight = h
             buffers = BufferDamage()
             redrawAll = true
-            if (uncappedRefresh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display()?.let { surface.setFrameRate(it.fastestRefreshRate(), android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
-            }
+            target = surface
+            videoRate = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) askForRefreshRate(surface)
         }
         requestFrame()
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun askForRefreshRate(surface: android.view.Surface) {
+        if (videoRate > 0) {
+            surface.setFrameRate(videoRate.toFloat(), android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        } else {
+            val fastest = if (uncappedRefresh) display()?.fastestRefreshRate() else null
+            surface.setFrameRate(fastest ?: 0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        }
+    }
+
+    private fun followVideoRate(layers: List<Layer>) {
+        val rate = windowVideoRate(layers, width, height)
+        if (rate == videoRate) return
+        videoRate = rate
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) target?.let(::askForRefreshRate)
+    }
+
     /** SurfaceHolder requires that no frame uses the surface once this returns. */
-    fun detach() =
+    fun detach() {
         lock.withLock {
             if (native != 0L) Native.windowRelease(native)
             native = 0L
+            target = null
         }
+        server.stoppedShowing(window)
+    }
 
     fun release() {
         detach()
         performanceHints = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) handler.post { reportWork(0) }
+        handler.post(::discardEstimates)
         thread.quitSafely()
     }
 
@@ -309,13 +335,16 @@ class WindowRenderer(
         lastDrawNanos = maxOf(nanos, lastDrawNanos)
         val started = System.nanoTime()
         lock.withLock {
-            if (native == 0L) return
+            if (native == 0L) return server.discardFeedback(window)
             val layers =
                 synchronized(server) {
                     val time = (lastDrawNanos / 1_000_000).toInt()
                     buildScene().also { built -> built.forEach { it.surface.flushFrames(time) } }
                 }
+            followVideoRate(layers)
             val images = synchronized(server) { layers.map { it.surface.wsi?.advance() } }
+            val feedback = synchronized(server) { layers.map { it.surface.takeShownFeedback() } }
+            val complete = layers.map { it.surface }.filter { it.copied }
             val planeIndex = if (translucent) -1 else images.indexOfLast { it != null }
             val top = if (planeIndex >= 0) images[planeIndex] else null
             val topLayer = if (planeIndex >= 0) layers[planeIndex] else null
@@ -327,10 +356,14 @@ class WindowRenderer(
             if (copies != copied) redrawAll = true
             copied = copies
             redrawAll = collectDirty(painted) && !draw(painted, below)
-            showOnPlane(top, topLayer)
+            val measured = showOnPlane(top, topLayer, feedback.getOrElse(planeIndex) { emptyList() })
             overlayRedrawAll = drawOverlay(overlayLayers)
-            synchronized(server) { images.forEach { it?.tellShown() } }
-            if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true } }) requestFrame()
+            synchronized(server) {
+                images.forEach { it?.tellShown() }
+                complete.forEach { it.shownOnce() }
+            }
+            estimate(feedback.filterIndexed { i, _ -> !measured || i != planeIndex }.flatten())
+            if (synchronized(server) { layers.any { it.surface.wsi?.waiting == true || it.surface.awaitsFeedback } }) requestFrame()
             drawn = painted
             scene = layers
         }
@@ -353,13 +386,17 @@ class WindowRenderer(
     private fun showOnPlane(
         image: WsiFrame?,
         layer: Layer?,
-    ) {
+        feedback: List<Feedback>,
+    ): Boolean {
         if (image == null || layer == null) {
             if (onPlane != null) Native.windowHidePlane(native)
             onPlane = null
-            return
+            return false
         }
-        if (onPlane?.first === image && onPlane?.second == layer) return
+        val known = image.presentation
+        known?.let { server.presentationTimes.add(it, feedback) }
+        if (onPlane?.first === image && onPlane?.second == layer) return known != null
+        val (token, measured) = if (known == null && layer.surface.asksForTimes) server.presentationTimes.measure(vsyncPeriod) else 0L to null
         image.inPlane =
             Native.windowPresent(
                 native,
@@ -370,9 +407,54 @@ class WindowRenderer(
                 layer.y,
                 layer.width,
                 layer.height,
+                layer.alpha,
                 queued = !image.swapchain.mailbox,
+                token,
+                layer.surface.hdrNits ?: NOT_HDR,
             )
+        if (measured != null) {
+            server.presentationTimes.add(measured, feedback)
+            image.presentation = measured
+            if (!image.inPlane) server.presentationTimes.notShown(token)
+        }
         onPlane = image to layer
+        return image.presentation != null
+    }
+
+    private class Estimate(
+        val posted: Long,
+        val feedback: List<Feedback>,
+    )
+
+    private val estimates = ArrayList<Estimate>()
+
+    private fun estimate(feedback: List<Feedback>) {
+        if (feedback.isEmpty()) return
+        estimates += Estimate(System.nanoTime(), feedback)
+        if (estimates.size > 1) return
+        val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            c.postVsyncCallback { data -> data.frameTimelines.first().let { answerEstimates(it.deadlineNanos, it.expectedPresentationTimeNanos) } }
+        } else {
+            c.postFrameCallback { vsync -> answerEstimates(vsync, vsync + vsyncPeriod) }
+        }
+    }
+
+    private fun answerEstimates(
+        deadline: Long,
+        present: Long,
+    ) {
+        for (e in estimates) {
+            val at = presentationAfter(e.posted, deadline, present, vsyncPeriod)
+            server.presentationTimes.showed(e.posted, at, vsyncPeriod)
+            server.presentationTimes.answer(e.feedback, at, vsyncPeriod, measured = false)
+        }
+        estimates.clear()
+    }
+
+    private fun discardEstimates() {
+        synchronized(server) { estimates.forEach { e -> e.feedback.forEach(Feedback::discarded) } }
+        estimates.clear()
     }
 
     private fun drawOverlay(layers: List<Layer>): Boolean {
@@ -414,6 +496,7 @@ class WindowRenderer(
             layer.width,
             layer.height,
             store.opaque,
+            layer.alpha,
             fixed16(source?.x ?: 0f),
             fixed16(source?.y ?: 0f),
             fixed16(source?.width ?: store.width.toFloat()),
@@ -487,14 +570,14 @@ class WindowRenderer(
                     cleared = true
                 }
                 image.inPlane = false
-                Native.windowBlitBuffer(native, image.swapchain.ptr, image.index, image.takeFence(), layer.x, layer.y, layer.width, layer.height)
+                Native.windowBlitBuffer(native, image.swapchain.ptr, image.index, image.takeFence(), layer.x, layer.y, layer.width, layer.height, layer.alpha)
                 continue
             }
             val store = layer.store ?: continue
             synchronized(store) {
                 val live = store.ptr != 0L
                 if (!cleared) {
-                    val covers = live && (store.opaque || Native.storeOpaque(store.ptr))
+                    val covers = live && layer.alpha == OPAQUE_ALPHA && (store.opaque || Native.storeOpaque(store.ptr))
                     val n = if (covers) uncovered(dirty, layer.x, layer.y, layer.x + layer.width, layer.y + layer.height, fills) else whole(dirty, fills)
                     Native.windowClear(native, dirty, fills, n, background)
                     cleared = true
@@ -521,6 +604,7 @@ class WindowRenderer(
             layer.width,
             layer.height,
             store.opaque,
+            layer.alpha,
             fixed16(source?.x ?: 0f),
             fixed16(source?.y ?: 0f),
             fixed16(source?.width ?: store.width.toFloat()),
@@ -533,7 +617,7 @@ class WindowRenderer(
     private fun buildScene(): List<Layer> {
         val g = window.xdg.effectiveGeometry
         val output = if (window.client.pixelUnits) 1 else server.output.scale
-        val scale = output * fitScale(g.width * output, g.height * output, width, visibleBottom())
+        val scale = drawnScale(output * fitScale(g.width * output, g.height * output, width, visibleBottom()))
         val layers = ArrayList<Layer>()
         contentOffset = centeredOffset(g.width * scale, g.height * scale, width, visibleBottom())
         addTree(layers, window.surface, contentOffset.first - g.x * scale, contentOffset.second - g.y * scale, scale, inPopup = false)
@@ -545,6 +629,20 @@ class WindowRenderer(
         }
         return layers
     }
+
+    private fun drawnScale(fitting: Float): Float {
+        if (!window.client.scalesFractionally) return fitting
+        val fraction = fractionalScale(fitting)
+        if (fraction != offeredScale) {
+            offeredScale = fraction
+            handler.removeCallbacks(offerScale)
+            handler.postDelayed(offerScale, SCALE_SETTLES_MS)
+        }
+        return scaleOf(fraction)
+    }
+
+    private var offeredScale = 0
+    private val offerScale = Runnable { server.preferScale(window, offeredScale) }
 
     private fun addTree(
         layers: MutableList<Layer>,
@@ -563,9 +661,9 @@ class WindowRenderer(
         if (destination != null && !window.stretch) {
             val fit = fitAspect(w.roundToInt(), h.roundToInt(), surface.contentWidth, surface.contentHeight)
             layers +=
-                Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second, crop)
+                Layer(surface, store, x.roundToInt() + fit[0], y.roundToInt() + fit[1], fit[2], fit[3], fit[2].toFloat() / destination.first, inPopup, fit[3].toFloat() / destination.second, crop, surface.alpha)
         } else {
-            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w.roundToInt(), h.roundToInt(), scale, inPopup, source = crop)
+            layers += Layer(surface, store, x.roundToInt(), y.roundToInt(), w.roundToInt(), h.roundToInt(), scale, inPopup, source = crop, alpha = surface.alpha)
         }
         for (sub in surface.stack.above) addTree(layers, sub.surface, x + sub.x * scale, y + sub.y * scale, scale, inPopup)
     }
@@ -608,5 +706,7 @@ class WindowRenderer(
     private companion object {
         /** Linux apps draw in software under proot: following a 120 Hz screen took twice the CPU and battery. */
         const val LINUX_APP_FPS = 60
+        const val SCALE_SETTLES_MS = 150L
+        const val NOT_HDR = -1
     }
 }

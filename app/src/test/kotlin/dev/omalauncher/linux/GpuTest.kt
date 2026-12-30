@@ -44,10 +44,21 @@ class GpuTest {
         }
     }
 
+    @Test fun gtkClearsWithAShaderOnMaliOnly() {
+        assertTrue("GSK_GPU_DISABLE=clear" in GpuDrivers.of(GpuKind.MALI).env)
+        assertTrue(GpuDrivers.of(GpuKind.TURNIP).env.none { it.startsWith("GSK_") })
+        assertTrue(SOFTWARE_ENV.none { it.startsWith("GSK_") })
+    }
+
     @Test fun theSwapchainLayerIsOnForAGpuAndOffInSoftware() {
         assertTrue("OMALAUNCHER_VK_WSI=1" in GpuDrivers.of(GpuKind.MALI).env)
         assertTrue("OMALAUNCHER_VK_WSI_DISABLE=1" in SOFTWARE_ENV)
         assertTrue(GpuDrivers.mesaZinkScript().contains(GpuDrivers.WSI_LAYER_JSON))
+    }
+
+    @Test fun openGlOnX11PresentsThroughVulkanAndSoTheSwapchainLayer() {
+        for (kind in GpuKind.entries) assertTrue("LIBGL_KOPPER_DRI2=true" in GpuDrivers.of(kind).env)
+        assertFalse(SOFTWARE_ENV.any { it.startsWith("LIBGL_KOPPER_DRI2=") })
     }
 
     @Test fun programsKeepSystemCoherencyForTheirOwnMemory() {
@@ -99,8 +110,8 @@ class GpuTest {
         val driver = GpuDrivers.of(GpuKind.MALI)
         val script = GpuDrivers.installScript(driver)
         assertTrue(script.contains("libvulkan_panfrost-glibc-aarch64.so"))
-        assertTrue(script.contains("063bcf0cacd6605458f01530e7fc4f4de43cda7d7a995d9518e1a6e38f5d0db6  /usr/local/lib64/libvulkan_panfrost.so"))
-        assertTrue(script.contains("063bcf0cacd6605458f01530e7fc4f4de43cda7d7a995d9518e1a6e38f5d0db6  /tmp/omalauncher-gpu.so"))
+        assertTrue(script.contains("36b5f0d5adad187c98079a519caf8a323c23b4836d07ed058fe0e284bf19bfcf  /usr/local/lib64/libvulkan_panfrost.so"))
+        assertTrue(script.contains("36b5f0d5adad187c98079a519caf8a323c23b4836d07ed058fe0e284bf19bfcf  /tmp/omalauncher-gpu.so"))
         assertTrue(script.contains("\"api_version\":\"1.4.363\""))
         assertTrue(script.contains("> '/usr/local/share/vulkan/icd.d/panfrost_icd.aarch64.json'"))
         assertTrue(trapCoversCurl(script))
@@ -192,13 +203,14 @@ class GpuTest {
         assertTrue(probe.contains("export LIBGL_DRIVERS_PATH='/usr/local/omalauncher-mesa/lib/dri';"))
         assertTrue(probe.contains("export __EGL_VENDOR_LIBRARY_FILENAMES='/usr/local/share/glvnd/egl_vendor.d/50_mesa.json';"))
         val extractAt = script.indexOf("tar -xJf '/usr/local/share/omalauncher/mesa-zink.tar.xz' -C / &&")
-        val tarHashAt = script.indexOf("76a1306705b7d53deee65cabe257fde776c7681d096d1945195e9663f8aad63d")
+        val tarHashAt = script.indexOf("f24e2ef0d35bc3873e6f24ce4f7c58d1cfed577aa305208e19a3bb7a629628c5")
         assertTrue(tarHashAt >= 0 && extractAt > tarHashAt)
+        assertTrue(script.indexOf("rm -rf '/usr/local/omalauncher-mesa' && tar -xJf") > tarHashAt)
         assertFalse(script.contains("--absolute-names"))
         assertTrue(script.contains("! grep -Ev '^usr/local/omalauncher-mesa/'"))
         assertTrue(script.contains("/usr/local/omalauncher-mesa/lib/libEGL_mesa.so"))
-        assertTrue(script.contains("20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"))
-        assertTrue(script.contains("{ grep -qx '76a1306705b7d53deee65cabe257fde776c7681d096d1945195e9663f8aad63d' '/usr/local/omalauncher-mesa/bundle.sha256'"))
+        assertTrue(script.contains("4bb44847decbb07753f8de27e90f324b7af81df2247719fb58b061ae4fcf47ed"))
+        assertTrue(script.contains("{ grep -qx 'f24e2ef0d35bc3873e6f24ce4f7c58d1cfed577aa305208e19a3bb7a629628c5' '/usr/local/omalauncher-mesa/bundle.sha256'"))
         assertTrue(script.indexOf("> '/usr/local/omalauncher-mesa/bundle.sha256'") > extractAt)
         assertEquals("Adreno", driver.label)
     }

@@ -237,6 +237,8 @@ class XdgToplevel(
         awaitingPong = false
     }
 
+    internal var preferredScale: Int? = null
+
     var title by mutableStateOf("")
         private set
     var appId by mutableStateOf("")
@@ -262,6 +264,8 @@ class XdgToplevel(
             field = value
             if (value == null) client.server.rendererLeft(this) else closing = false
         }
+
+    val showing get() = renderer?.showing == true
 
     @Volatile
     var closing = false
@@ -348,6 +352,16 @@ class XdgToplevel(
 
     fun forgetConfigure() {
         configuredWidth = -1
+    }
+
+    fun repeatMissedSize(): Boolean {
+        if (external != null || !xdg.mapped || configuredWidth < 0) return false
+        val drawn = xdg.effectiveGeometry
+        if (drawn.width == configuredWidth && drawn.height == configuredHeight) return false
+        val (width, height) = configuredWidth to configuredHeight
+        forgetConfigure()
+        configure(width, height, configuredActive)
+        return true
     }
 
     fun close() {

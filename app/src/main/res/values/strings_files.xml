@@ -117,29 +117,35 @@
     <string name="editor_changed_message">Something else changed this file after you opened it. Overwriting it loses those changes, reloading it drops yours.</string>
     <string name="editor_overwrite">overwrite</string>
     <string name="editor_reload">reload</string>
-    <!-- Speech input errors, in the prompt bar and to widgets. -->
-    <!-- %1$d is the recognizer's error code. -->
-    <!-- An x86 program was tapped. %1$s is a file name; \"settings › linux\" is the settings page. -->
     <string name="files_needs_x86">%1$s is an x86 program: set up x86 support in settings › linux first</string>
-    <!-- %1$s is a program file, shown while it starts. -->
     <string name="files_starting">starting %1$s</string>
-    <!-- The title of the file picker a Linux program opened without naming it. -->
     <string name="files_pick_title">choose a file</string>
-    <!-- Hands the selected files to the program that asked. -->
     <string name="files_pick_open">open</string>
-    <!-- Hands the folder on screen to the program that asked. -->
     <string name="files_pick_folder">choose this folder</string>
-    <!-- Saves in the folder on screen, for a program; also the title of the dialog that asks for the name. -->
     <string name="files_pick_save">save here</string>
-    <!-- %1$s is a file name. -->
     <string name="files_replace">replace %1$s?</string>
-    <!-- Under files_replace. -->
     <string name="files_replace_message">A file with this name is already here. Its content will be lost.</string>
-    <!-- The button under files_replace. -->
     <string name="files_replace_confirm">replace</string>
-    <!-- Dialog title when tapping a Windows .exe in Files before Proton is installed. -->
     <string name="files_install_proton_title">install Proton?</string>
-    <!-- %1$s: the Windows .exe file name. -->
     <string name="files_install_proton_body">%1$s is a Windows program. Download GE-Proton (about 600 MB) to run it?</string>
     <string name="files_install_proton_action">install</string>
+    <!-- A file operation failed: %1$s is the name that is taken. -->
+    <string name="files_exists">%1$s already exists</string>
+    <!-- The name typed for a file or folder is empty or has a slash. -->
+    <string name="files_invalid_name">invalid name</string>
+    <string name="files_into_itself">can\'t put a folder inside itself</string>
+    <!-- Renaming, moving or deleting a granted phone folder in Files. \"settings (permissions)\" is the settings page. -->
+    <string name="files_phone_folder_itself">a phone folder itself is added and removed in settings (permissions)</string>
+    <!-- Putting a file in the list of phone folders, not in one of them. -->
+    <string name="files_phone_folder_needed">add phone folders in settings (permissions); files go in them</string>
+    <!-- %1$s is a file or folder name. -->
+    <string name="files_cant_create">can\'t create %1$s</string>
+    <!-- %1$s is a file or folder name. -->
+    <string name="files_cant_delete">can\'t delete %1$s</string>
+    <!-- Why a link can\'t be opened: its target is outside Linux. Also shown as %2$s of files_cant_open. -->
+    <string name="files_outside_linux">it leads out of Linux</string>
+    <!-- %1$s is the path of a file or folder that was deleted meanwhile. -->
+    <string name="files_gone">%1$s isn\'t there anymore</string>
+    <!-- %1$s is a name, of a broken link or a socket. -->
+    <string name="files_not_copyable">%1$s isn\'t a file or folder</string>
 </resources>

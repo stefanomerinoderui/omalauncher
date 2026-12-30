@@ -3,6 +3,8 @@ A gamepad for the guest: an open of /dev/input/eventN is given a FIFO of its own
 the evdev ioctls on such a FIFO are answered by PRoot (patches/proot/evdev) as an
 Xbox 360 pad. Android doesn't let an app open the real devices, and the fast lane
 leaves anything but regular files and directories to PRoot, so both calls reach it.
+The seccomp filter only reports the ioctls it knows by number, so it also has to report
+every one of the evdev type.
 
 diff --git a/src/GNUmakefile b/src/GNUmakefile
 --- a/src/GNUmakefile
@@ -61,3 +63,71 @@ diff --git a/src/syscall/enter.c b/src/syscall/enter.c
  		/* SIOCGIFINDEX: Android often denies this with EACCES for
  		 * real interfaces (and loopback), so resolve the index in
  		 * the tracer instead — bubblewrap's loopback_setup() and
+diff --git a/src/syscall/seccomp.c b/src/syscall/seccomp.c
+--- a/src/syscall/seccomp.c
++++ b/src/syscall/seccomp.c
+@@ -49,6 +49,7 @@
+ #include "syscall/syscall.h"
+ #include "syscall/sysnum.h"
+ #include "extension/extension.h"
++#include "syscall/evdev_hook.h"
+ #include "cli/note.h"
+ 
+ #include "compat.h"
+@@ -111,6 +112,10 @@
+ 	size_t nb_values;
+ 	uint32_t values[8];
+ 
++	/* Or it is an ioctl(2) request of this type, the second byte,
++	 * unless it is 0.  */
++	unsigned char ioctl_type;
++
+ 	/* Besides, the argument @pointer_arg isn't NULL, unless it is
+ 	 * NO_POINTER.  */
+ 	int pointer_arg;
+@@ -141,6 +146,7 @@
+ 			TCSETSW2,
+ 			TCSETSF2,
+ 		},
++		.ioctl_type = EVIOC_TYPE,
+ 		.pointer_arg = NO_POINTER,
+ 	},
+ #endif
+@@ -256,9 +262,10 @@
+ /* Number of statements add_trace_syscall() needs.  */
+ #define LENGTH_TRACE_SYSCALL 2
+ #define LENGTH_CHECK_VALUES(nb_values) ((nb_values) + 2)
++#define LENGTH_CHECK_IOCTL_TYPE 3
+ #define LENGTH_CHECK_POINTER 5
+ #define LENGTH_CHECK_FASTPATH 5
+-#define MAX_LENGTH_TRACE_SYSCALL (LENGTH_TRACE_SYSCALL + LENGTH_CHECK_FASTPATH + LENGTH_CHECK_POINTER	\
++#define MAX_LENGTH_TRACE_SYSCALL (LENGTH_TRACE_SYSCALL + LENGTH_CHECK_FASTPATH + LENGTH_CHECK_POINTER + LENGTH_CHECK_IOCTL_TYPE	\
+ 	+ LENGTH_CHECK_VALUES(sizeof(args_filters[0].values) / sizeof(args_filters[0].values[0])))
+ 
+ /**
+@@ -274,6 +281,7 @@
+ 		return length;
+ 
+ 	return length + LENGTH_CHECK_VALUES(args_filter->nb_values)
++		+ (args_filter->ioctl_type != 0 ? LENGTH_CHECK_IOCTL_TYPE : 0)
+ 		+ (args_filter->pointer_arg != NO_POINTER ? LENGTH_CHECK_POINTER : 0);
+ }
+ 
+@@ -332,10 +340,16 @@
+ 	if (args_filter != NULL) {
+ 		/* Skip the "allow" below if the argument has one of
+ 		 * the expected values.  */
++		const size_t length_check_type = args_filter->ioctl_type != 0 ? LENGTH_CHECK_IOCTL_TYPE : 0;
+ 		ADD(BPF_STMT(BPF_LD + BPF_W + BPF_ABS, LOW_HALF_OFFSET(args_filter->value_arg)));
+ 		for (i = 0; i < args_filter->nb_values; i++)
+ 			ADD(BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, args_filter->values[i],
+-					args_filter->nb_values - i, 0));
++					args_filter->nb_values - i + length_check_type, 0));
++		if (args_filter->ioctl_type != 0) {
++			ADD(BPF_STMT(BPF_ALU + BPF_RSH + BPF_K, _IOC_TYPESHIFT));
++			ADD(BPF_STMT(BPF_ALU + BPF_AND + BPF_K, _IOC_TYPEMASK));
++			ADD(BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, args_filter->ioctl_type, 1, 0));
++		}
+ 		ADD(BPF_STMT(BPF_RET + BPF_K, SECCOMP_RET_ALLOW));
+ 
+ 		/* Skip the "allow" below if a half of the pointer

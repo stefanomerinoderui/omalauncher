@@ -2,6 +2,8 @@ package dev.omalauncher.wayland
 
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val COPY_CHECK_NANOS = 1_000_000L
+
 class CompositorResource(
     client: Client,
     id: Int,
@@ -106,7 +108,7 @@ class Surface(
 ) : Resource(client, id, version) {
     override val iface = "wl_surface"
 
-    private var pendingBuffer: ShmBuffer? = null
+    private var pendingBuffer: BufferResource? = null
     private var pendingAttach = false
     private var pendingScale = 1
     private var pendingInput: List<IntArray>? = null
@@ -115,6 +117,12 @@ class Surface(
     private var pendingDestinationSet = false
     private var pendingSource: SourceRect? = null
     private var pendingSourceSet = false
+    private var pendingAlpha = OPAQUE_ALPHA
+    private var pendingContentType = CONTENT_NONE
+    private var pendingHdrNits: Int? = null
+    private var pendingSetsBarrier = false
+    private var pendingWaitsForBarrier = false
+    private var pendingTarget: Long? = null
 
     @Volatile
     var source: SourceRect? = null
@@ -125,12 +133,28 @@ class Surface(
         private set
 
     @Volatile
+    var alpha = OPAQUE_ALPHA
+        private set
+
+    @Volatile
+    var contentType = CONTENT_NONE
+        private set
+
+    @Volatile
+    var hdrNits: Int? = null
+        private set
+
+    internal val videoRate = VideoRate()
+
+    @Volatile
     private var inputRegion: List<IntArray>? = null
 
     private val pendingDamage = ArrayList<IntArray>()
     private val pendingBufferDamage = ArrayList<IntArray>()
     private val pendingFrames = mutableListOf<Int>()
     private val frames = mutableListOf<Int>()
+    private val pendingFeedback = mutableListOf<Feedback>()
+    private val feedback = FeedbackQueue()
 
     @Volatile
     var store: PixelStore? = null
@@ -149,11 +173,15 @@ class Surface(
     }
 
     fun presented(frame: WsiFrame) {
+        val first = wsi == null
         val content = wsi ?: WsiContent().also { wsi = it }
+        if (first) tellPreferredPicture(this)
         if (store != null) replaceStore(null)
         bufferWidth = frame.swapchain.width
         bufferHeight = frame.swapchain.height
         content.add(frame)
+        countPicture()
+        feedback.frameArrived(frame, System.nanoTime())
         val xdg = role as? XdgSurface
         if (xdg != null) {
             if (!xdg.initialCommitDone) xdg.onCommit()
@@ -161,9 +189,15 @@ class Surface(
         }
     }
 
+    private fun countPicture() {
+        if (contentType == CONTENT_VIDEO) videoRate.picture(System.nanoTime())
+    }
+
     private fun closeWsi() {
-        wsi?.close()
+        val content = wsi ?: return
+        content.close()
         wsi = null
+        tellPreferredPicture(this)
     }
 
     var bufferScale = 1
@@ -195,6 +229,32 @@ class Surface(
         pendingSourceSet = true
     }
 
+    fun setAlpha(alpha: Int) {
+        pendingAlpha = alpha
+    }
+
+    fun setContentType(type: Int) {
+        pendingContentType = type
+    }
+
+    fun setHdr(brightestNits: Int?) {
+        pendingHdrNits = brightestNits
+    }
+
+    fun setBarrier() {
+        pendingSetsBarrier = true
+    }
+
+    fun waitForBarrier() {
+        pendingWaitsForBarrier = true
+    }
+
+    fun showAt(nanos: Long): Boolean {
+        if (pendingTarget != null) return false
+        pendingTarget = nanos
+        return true
+    }
+
     val hasContent get() = bufferWidth > 0
 
     /** wxWidgets' GL views (PrusaSlicer's 3D view) are a subsurface with an empty input region, for input to go to the widget beneath. */
@@ -223,7 +283,7 @@ class Surface(
         when (opcode) {
             0 -> destroy()
             1 -> { // attach
-                pendingBuffer = client.get<ShmBuffer>(args.obj())
+                pendingBuffer = client.get<BufferResource>(args.obj())
                 pendingAttach = true
             }
             2 -> pendingDamage += intArrayOf(args.int(), args.int(), args.int(), args.int())
@@ -241,26 +301,51 @@ class Surface(
     }
 
     private class Latched(
-        var buffer: ShmBuffer?,
+        var buffer: BufferResource?,
         var attach: Boolean,
         var scale: Int,
         var destination: Pair<Int, Int>?,
         var destinationSet: Boolean,
         var source: SourceRect?,
         var sourceSet: Boolean,
+        var alpha: Int,
+        var contentType: Int,
+        var hdrNits: Int?,
         var input: List<IntArray>?,
         var inputSet: Boolean,
         val damage: MutableList<IntArray>,
         val bufferDamage: MutableList<IntArray>,
         val frames: MutableList<Int>,
+        val feedback: MutableList<Feedback>,
+        val constraints: CommitConstraints,
     ) {
+        var held = false
+            private set
+
+        fun hold(client: Client) {
+            buffer = buffer?.takeIf { client.objects[it.id] === it }
+            buffer?.keepReadable()
+            held = true
+        }
+
+        fun drop() {
+            if (attach) buffer?.release()
+            if (held) buffer?.doneReading()
+            feedback.forEach { it.discarded() }
+        }
+
         fun merge(newer: Latched) {
             if (newer.attach) {
                 if (attach) buffer?.release()
+                feedback.forEach { it.discarded() }
+                feedback.clear()
                 buffer = newer.buffer
                 attach = true
             }
             scale = newer.scale
+            alpha = newer.alpha
+            contentType = newer.contentType
+            hdrNits = newer.hdrNits
             if (newer.destinationSet) {
                 destination = newer.destination
                 destinationSet = true
@@ -276,6 +361,7 @@ class Surface(
             damage += newer.damage
             bufferDamage += newer.bufferDamage
             frames += newer.frames
+            feedback += newer.feedback
         }
     }
 
@@ -288,12 +374,20 @@ class Surface(
             pendingDestinationSet,
             pendingSource,
             pendingSourceSet,
+            pendingAlpha,
+            pendingContentType,
+            pendingHdrNits,
             pendingInput,
             pendingInputSet,
             pendingDamage.toMutableList(),
             pendingBufferDamage.toMutableList(),
             pendingFrames.toMutableList(),
+            pendingFeedback.toMutableList(),
+            CommitConstraints(pendingSetsBarrier, pendingWaitsForBarrier, pendingTarget),
         ).also {
+            pendingSetsBarrier = false
+            pendingWaitsForBarrier = false
+            pendingTarget = null
             pendingBuffer = null
             pendingAttach = false
             pendingDestinationSet = false
@@ -302,6 +396,7 @@ class Surface(
             pendingDamage.clear()
             pendingBufferDamage.clear()
             pendingFrames.clear()
+            pendingFeedback.clear()
         }
 
     private fun commit() {
@@ -310,8 +405,54 @@ class Surface(
             cached?.merge(latched) ?: run { cached = latched }
             return
         }
+        val now = System.nanoTime()
+        if (held.isEmpty() && !copyingHeld && waitFor(latched, now) == 0L) return show(latched, now)
+        latched.hold(client)
+        held += latched
+        client.server.commitPacer.check(this)
+    }
+
+    private val held = ArrayDeque<Latched>()
+    private var copyingHeld = false
+    private val gate = CommitGate()
+    private val copies = AtomicInteger()
+
+    private fun waitFor(
+        latched: Latched,
+        now: Long,
+    ) = gate.waitFor(latched.constraints, now, client.server.presentationTimes.lead)
+
+    private fun show(
+        latched: Latched,
+        now: Long,
+    ) {
         apply(latched)
+        gate.applied(latched.constraints, now)
         client.server.toplevelOf(this)?.drew()
+    }
+
+    internal fun applyHeld(now: Long): Long? {
+        while (true) {
+            val next = held.firstOrNull() ?: return null
+            if (copies.get() > 0) return COPY_CHECK_NANOS
+            val wait = waitFor(next, now)
+            if (wait > 0) return wait
+            held.removeFirst()
+            copyingHeld = true
+            show(next, now)
+        }
+    }
+
+    internal fun heldCopied() {
+        copyingHeld = false
+    }
+
+    internal val copied get() = copies.get() == 0
+
+    internal fun shownOnce() {
+        if (!gate.closed) return
+        gate.shown()
+        if (held.isNotEmpty()) client.server.commitPacer.check(this)
     }
 
     fun applyCached() {
@@ -330,9 +471,13 @@ class Surface(
         bufferScale = latched.scale
         if (latched.destinationSet) destination = latched.destination
         if (latched.sourceSet) source = latched.source
+        alpha = latched.alpha
+        if (contentType != latched.contentType) videoRate.reset()
+        contentType = latched.contentType
+        hdrNits = latched.hdrNits
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
-            val buffer = latched.buffer?.takeIf { client.objects[it.id] === it }
+            val buffer = latched.buffer?.takeIf { latched.held || client.objects[it.id] === it }
             if (buffer == null) {
                 closeWsi()
                 bufferWidth = 0
@@ -340,13 +485,18 @@ class Surface(
                 replaceStore(null)
             } else if (wsi?.external == true) {
                 buffer.release()
+                if (latched.held) buffer.doneReading()
             } else {
                 closeWsi()
                 bufferWidth = buffer.width
                 bufferHeight = buffer.height
+                countPicture()
                 upload(buffer, scaleChanged, latched)
+                if (latched.held) buffer.doneReading()
             }
         }
+        if (latched.attach) feedback.contentReplaced()
+        feedback.committed(latched.feedback, wsi?.newest, System.nanoTime())
         frames += latched.frames
         children.forEach {
             it.applyPending()
@@ -361,22 +511,23 @@ class Surface(
     }
 
     private fun upload(
-        buffer: ShmBuffer,
+        buffer: BufferResource,
         full: Boolean,
         latched: Latched,
     ) {
-        val opaque = buffer.format == SHM_XRGB8888 || buffer.format == SHM_XBGR8888
         val current = store
-        val fresh = current == null || current.width != buffer.width || current.height != buffer.height || current.opaque != opaque
-        val target = if (fresh) PixelStore(buffer.width, buffer.height, opaque) else current
+        val fresh = current == null || current.width != buffer.width || current.height != buffer.height || current.opaque != buffer.opaque
+        val target = if (fresh) PixelStore(buffer.width, buffer.height, buffer.opaque) else current
         val rects =
             if (fresh || full) {
                 listOf(intArrayOf(0, 0, buffer.width, buffer.height))
             } else {
                 damageInBuffer(latched.damage, latched.bufferDamage, buffer.width, buffer.height, bufferScale, source, destination)
             }
-        buffer.pool.ref()
-        client.defer {
+        buffer.keepReadable()
+        copies.incrementAndGet()
+        val batch = client.batch
+        batch.add {
             var published = false
             try {
                 target.ensureAllocated()
@@ -393,11 +544,12 @@ class Surface(
                     replaceStore(target)
                     published = true
                 }
-                client.contentChangedAfterBatch(this)
+                batch.changed(this)
             } finally {
                 if (fresh && !published) target.free()
-                buffer.pool.unref()
+                buffer.doneReading()
                 buffer.release()
+                copies.decrementAndGet()
             }
         }
     }
@@ -416,6 +568,21 @@ class Surface(
         frames.clear()
     }
 
+    @Volatile
+    internal var asksForTimes = false
+        private set
+
+    fun addFeedback(feedback: Feedback) {
+        asksForTimes = true
+        pendingFeedback += feedback
+    }
+
+    internal fun takeShownFeedback() = feedback.takeShown(wsi, System.nanoTime())
+
+    internal fun discardFeedback() = feedback.contentReplaced()
+
+    internal val awaitsFeedback get() = !feedback.isEmpty
+
     val wantsFrame get() = frames.isNotEmpty()
 
     override fun onDestroy() {
@@ -424,7 +591,15 @@ class Surface(
         (frames + pendingFrames + (cached?.frames ?: emptyList())).forEach { client.send(Event(1, 1).uint(it)) }
         frames.clear()
         pendingFrames.clear()
+        discardFeedback()
+        (pendingFeedback + (cached?.feedback ?: emptyList())).forEach { it.discarded() }
+        pendingFeedback.clear()
         cached = null
+        held.forEach { latched ->
+            latched.frames.forEach { client.send(Event(1, 1).uint(it)) }
+            latched.drop()
+        }
+        held.clear()
         children.toList().forEach { it.parentDestroyed() }
         replaceStore(null)
         closeWsi()
@@ -549,26 +724,60 @@ class ShmPool(
     }
 }
 
-class ShmBuffer(
+abstract class BufferResource(
     client: Client,
     id: Int,
-    val pool: ShmPool,
-    private val offset: Int,
-    val width: Int,
-    val height: Int,
-    private val stride: Int,
-    val format: Int,
 ) : Resource(client, id, 1) {
     override val iface = "wl_buffer"
+
+    abstract val width: Int
+    abstract val height: Int
+    abstract val opaque: Boolean
+
+    abstract fun copyTo(
+        store: PixelStore,
+        flat: IntArray,
+        count: Int,
+    ): Boolean
+
+    open fun keepReadable() = Unit
+
+    open fun doneReading() = Unit
 
     override fun request(
         opcode: Int,
         args: Args,
     ) {
-        if (opcode == 0) destroy()
+        if (opcode != 0) return
+        destroyed = true
+        destroy()
     }
 
-    fun copyTo(
+    @Volatile
+    private var destroyed = false
+
+    fun release() {
+        if (client.alive && !destroyed) send(event(0))
+    }
+}
+
+class ShmBuffer(
+    client: Client,
+    id: Int,
+    private val pool: ShmPool,
+    private val offset: Int,
+    override val width: Int,
+    override val height: Int,
+    private val stride: Int,
+    private val format: Int,
+) : BufferResource(client, id) {
+    override val opaque get() = format == SHM_XRGB8888 || format == SHM_XBGR8888
+
+    override fun keepReadable() = pool.ref()
+
+    override fun doneReading() = pool.unref()
+
+    override fun copyTo(
         store: PixelStore,
         flat: IntArray,
         count: Int,
@@ -578,10 +787,6 @@ class ShmBuffer(
             if (pool.ptr == 0L || offset + stride.toLong() * height > pool.size) return false
             Native.storeCopy(pool.ptr, offset, stride, format, store.ptr, flat, count) == 0
         }
-
-    fun release() {
-        if (client.alive) send(event(0))
-    }
 
     override fun onDestroy() = pool.unref()
 }
@@ -604,12 +809,18 @@ class SubcompositorResource(
                 val surface = client.get<Surface>(args.obj()) ?: return
                 val parent = client.get<Surface>(args.obj()) ?: return
                 if (surface === parent || surface.isAncestorOf(parent)) return client.postError(id, 0, "subsurface would be its own ancestor")
+                if (surface.role is Subsurface) return client.postError(id, 0, "the surface is a subsurface already")
+                if (parent.depth() + 1 + surface.height() > MAX_NESTING) return client.postError(id, 0, "subsurfaces nested too deep")
                 client.register(Subsurface(client, newId, surface, parent))
             }
         }
     }
 
     private fun Surface.isAncestorOf(other: Surface): Boolean = children.any { it.surface === other || it.surface.isAncestorOf(other) }
+
+    private fun Surface.depth(): Int = generateSequence(this) { (it.role as? Subsurface)?.parent }.take(MAX_NESTING + 2).count() - 1
+
+    private fun Surface.height(): Int = children.maxOfOrNull { it.surface.height() + 1 } ?: 0
 }
 
 class Subsurface(

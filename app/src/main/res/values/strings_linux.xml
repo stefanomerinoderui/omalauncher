@@ -337,17 +337,13 @@
     <string name="packages_x86_more">More apps are available with x86 support.</string>
     <string name="packages_x86_setup">set up</string>
     <string name="linux_window_stretch">stretch</string>
-    <!-- In a Linux window\'s settings: FEX keeps the code it translated, so the app loads faster the next time. -->
     <string name="linux_window_fex_cache">FEX code cache</string>
-    <!-- Name of the notification channel for Linux programs that crash or hang, shown in Android\'s notification settings. -->
     <string name="linux_alert_channel">Crashed and hung programs</string>
-    <!-- %1$s: the Linux app\'s name, here and in the next ones. -->
     <string name="linux_alert_stopped">%1$s stopped unexpectedly</string>
     <string name="linux_alert_not_started">%1$s didn\'t start</string>
     <string name="linux_alert_exit_code">exit code %1$d</string>
     <string name="linux_alert_windows_crash">A Windows program crashed in %1$s</string>
     <string name="linux_alert_hung">%1$s isn\'t responding</string>
-    <!-- Settings › linux: notifications about Linux programs that crash or hang. -->
     <string name="linux_alerts_title">crash alerts</string>
     <string name="linux_alerts_on">on · a notification when a Linux program crashes or stops responding</string>
     <string name="linux_alerts_off">off · no notification when a Linux program crashes</string>
@@ -360,10 +356,8 @@
     <string name="packages_native">There\'s an ARM version. It runs without FEX, so it\'s faster.</string>
     <string name="packages_native_switch">switch</string>
     <string name="linux_fex_outdated">installed, but this omalauncher has newer fixes for it · rebuild takes about an hour</string>
-    <!-- In a Linux window\'s settings (FEX): faster 80-bit x87 floating-point math using 64-bit ARM math. -->
     <string name="linux_window_fast_x87">fast x87 math</string>
     <string name="linux_window_fast_x87_note">faster, can cause drawing errors</string>
-    <!-- In a Linux window\'s settings (FEX): relaxed ARM memory ordering instead of strict x86 TSO. -->
     <string name="linux_window_fast_memory">fast memory order</string>
     <string name="linux_window_fast_memory_note">faster, can break multithreaded apps</string>
     <string name="linux_window_stats_show">show</string>
@@ -371,6 +365,17 @@
     <string name="linux_window_stats_text_size">text size %1$d</string>
     <string name="linux_window_stats_bigger">bigger text</string>
     <string name="linux_window_stats_smaller">smaller text</string>
-    <!-- In a Linux window\'s settings: shows an indicator on screen while a game compiles shaders. -->
     <string name="linux_window_shaders">shader compilation</string>
+    <string name="linux_battery_title">background battery</string>
+    <string name="linux_battery_body">allow unrestricted battery so Linux and agents stay active in the background</string>
+    <string name="linux_battery_open">open</string>
+    <string name="linux_bgra_title">bgra frames</string>
+    <string name="linux_bgra_on">on · games below the screen\'s resolution show without copying · for programs started from now on</string>
+    <string name="linux_bgra_off">off · for programs started from now on</string>
+    <string name="linux_bgra_broken">off · Android on this phone can\'t show them safely</string>
+    <string name="linux_bgra_unknown">off · couldn\'t check that they are safe on this phone</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">on · brighter HDR games and videos, uses more battery · for programs started from now on</string>
+    <string name="linux_hdr_off">off · HDR games and videos show at normal brightness</string>
+    <string name="linux_error_not_verified">can\'t confirm that the download comes from Arch Linux ARM, so it wasn\'t unpacked</string>
 </resources>

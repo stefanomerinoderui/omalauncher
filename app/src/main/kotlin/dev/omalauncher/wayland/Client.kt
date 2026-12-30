@@ -2,6 +2,7 @@ package dev.omalauncher.wayland
 
 import android.os.Process
 import android.util.Log
+import androidx.annotation.WorkerThread
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
@@ -29,12 +30,15 @@ abstract class Resource(
 
     fun event(opcode: Int) = Event(id, opcode)
 
-    fun send(event: Event) = client.send(event)
+    private var idFreed = false
+
+    fun send(event: Event) = if (idFreed) event.releaseFd() else client.send(event)
 
     fun destroy() {
         if (client.unregister(id) != null) {
             client.zombie(this)
             onDestroy()
+            idFreed = true
             // Ids we allocated aren't acknowledged: the client frees them itself.
             if (!isServerId(id)) client.send(Event(1, 1).uint(id)) // wl_display.delete_id
         }
@@ -70,9 +74,22 @@ class Client(
         all(OutputResource::class.java).forEach { it.sendState() }
     }
 
+    @Volatile
+    internal var scalesFractionally = false
+        private set
+
+    internal fun scaleFractionally() {
+        scalesFractionally = true
+        changeUnits(pixels = false)
+    }
+
     fun usePixelUnits() {
-        if (pixelUnits) return
-        pixelUnits = true
+        if (!scalesFractionally) changeUnits(pixels = true)
+    }
+
+    private fun changeUnits(pixels: Boolean) {
+        if (pixelUnits == pixels) return
+        pixelUnits = pixels
         all(OutputResource::class.java).forEach { it.sendState() }
         server.windowManager.clientUnitsChanged(this)
     }
@@ -108,6 +125,11 @@ class Client(
         role?.use(hotspotX, hotspotY) ?: showCursor(CursorShape.Hidden)
     }
 
+    fun setCursorShape(shape: CursorShape.Named) {
+        cursorRole = null
+        showCursor(shape)
+    }
+
     private val fds = ArrayDeque<Int>()
 
     /**
@@ -121,14 +143,32 @@ class Client(
         if (resource.iface in FD_REQUESTS) zombies[resource.id] = resource.iface
     }
 
-    private val batch = DeferredBatch<Surface>(
-        onFailure = { Log.w(TAG, "deferred work", it) },
-        publish = { server.contentChanged(it) },
-    )
+    private fun newBatch() =
+        DeferredBatch<Surface>(
+            onFailure = { Log.w(TAG, "deferred work", it) },
+            publish = { server.contentChanged(it) },
+        )
 
-    fun defer(work: Deferred) = batch.add(work)
+    private val readBatch = newBatch()
+    private val pacedBatch = newBatch()
 
-    fun contentChangedAfterBatch(surface: Surface) = batch.changed(surface)
+    internal var batch = readBatch
+        private set
+
+    @WorkerThread
+    internal fun <T> applyPaced(work: () -> T): T {
+        val result =
+            synchronized(server) {
+                batch = pacedBatch
+                try {
+                    work()
+                } finally {
+                    batch = readBatch
+                }
+            }
+        pacedBatch.run()
+        return result
+    }
 
     /** Clients stall often under proot. */
     private val outbox = LinkedBlockingQueue<Event>()
@@ -264,11 +304,11 @@ class Client(
                             args.reset(pos + 8, pos + size)
                             dispatch(objectId, word and 0xffff, args)
                             pos += size
-                            if (!batch.isEmpty) break
+                            if (!readBatch.isEmpty) break
                         }
                     }
-                    if (batch.isEmpty) break
-                    batch.run()
+                    if (readBatch.isEmpty) break
+                    readBatch.run()
                 }
                 if (len - pos > 0) {
                     buf.limit(len).position(pos)

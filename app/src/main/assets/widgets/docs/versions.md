@@ -2,7 +2,7 @@
 
 Part of the widget docs: README.md, one folder up, comes first, and paths here are from the widgets folder.
 
-`meta { owl: N }` is the language version a file needs; this launcher has 33, and without `meta` it's 1. Declare
+`meta { owl: N }` is the language version a file needs; this launcher has 37, and without `meta` it's 1. Declare
 the highest level of what the file uses: using something from a later level than the file declares is an error,
 and a launcher older than the level says "update the launcher" instead of failing on what it doesn't know. Declaring
 higher than the file needs only shuts out older launchers: a store widget at the lowest level that works reaches the most phones.
@@ -54,4 +54,5 @@ higher than the file needs only shuts out older launchers: a store widget at the
 - **33**: `android.acceleration`, `android.environment`, `android.compass`, `android.steps` and `steps("request")`, and `spin` in `android.motion`
 - **34**: `pixelIcons`, whether the launcher draws its icons in pixels, and `Image { src: "pixel:gear" }`, its pixel icons
 - **35**: a panel's `bar`, how the prompt bar under it looks
-- **36**: `appAction` takes `landscape`, `portrait`, `autorotate`, `fullscreen`, `windowed`, `game` and `normal`, which a Linux app's `actions` offer, and `running` and `opening` on an app of `android.drawer` and `android.strip`; launchers before it list none of the words and say neither is true
+- **36**: `launcher("notifications")` and `launcher("quick-settings")`, which open Android's own and older launchers ignore
+- **37**: `appAction` takes `landscape`, `portrait`, `autorotate`, `fullscreen`, `windowed`, `game` and `normal`, which a Linux app's `actions` offer, and `running` and `opening` on an app of `android.drawer` and `android.strip`; launchers before it list none of the words and say neither is true

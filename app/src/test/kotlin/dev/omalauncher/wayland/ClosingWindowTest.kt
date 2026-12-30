@@ -1,5 +1,6 @@
 package dev.omalauncher.wayland
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,5 +61,17 @@ class ClosingWindowTest {
 
         assertFalse(answered(41))
         assertTrue(other.surface.wantsFrame)
+    }
+
+    @Test
+    fun aDestroyedWindowIsNeverResizedSinceItsIdsMayBelongToOtherObjects() {
+        window.configure(800, 600, active = true)
+        window.destroy()
+        window.xdg.destroy()
+        sent.clear()
+
+        window.configure(600, 800, active = false)
+
+        assertEquals(emptyList<Event>(), sent)
     }
 }
