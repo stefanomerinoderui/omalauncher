@@ -73,14 +73,15 @@ typedef VkResult(VKAPI_PTR *create_xlib_surface_function)(VkInstance, const stru
 typedef VkResult(VKAPI_PTR *create_xcb_surface_function)(VkInstance, const struct xcb_surface_info *, const VkAllocationCallbacks *,
                                                          VkSurfaceKHR *);
 
-#define INSTANCE_FUNCTIONS(F)               \
-    F(DestroyInstance)                      \
-    F(EnumerateDeviceExtensionProperties)   \
-    F(GetPhysicalDeviceProperties)          \
-    F(GetPhysicalDeviceFormatProperties2)   \
-    F(CreateWaylandSurfaceKHR)              \
-    F(DestroySurfaceKHR)                    \
-    F(GetPhysicalDeviceSurfaceFormatsKHR)   \
+#define INSTANCE_FUNCTIONS(F)                  \
+    F(DestroyInstance)                         \
+    F(EnumerateDeviceExtensionProperties)      \
+    F(GetPhysicalDeviceProperties)             \
+    F(GetPhysicalDeviceFormatProperties2)      \
+    F(CreateWaylandSurfaceKHR)                 \
+    F(DestroySurfaceKHR)                       \
+    F(GetPhysicalDeviceSurfaceCapabilities2KHR)\
+    F(GetPhysicalDeviceSurfaceFormatsKHR)      \
     F(GetPhysicalDeviceSurfaceFormats2KHR)
 
 #define DEVICE_FUNCTIONS(F)          \
@@ -117,6 +118,16 @@ struct present_wait2 {
     const void *next;
     uint64_t id;
     uint64_t timeout;
+};
+
+#define PRESENT_TIMING_CAPABILITIES ((VkStructureType) 1000208008)
+#define SWAPCHAIN_PRESENT_TIMING_BIT 0x200u
+
+struct present_timing_capabilities {
+    VkStructureType type;
+    void *next;
+    VkBool32 timing, absolute_time, relative_time;
+    VkFlags stages;
 };
 
 typedef VkResult(VKAPI_PTR *wait_for_present2_function)(VkDevice, VkSwapchainKHR, const struct present_wait2 *);
@@ -394,6 +405,21 @@ static VKAPI_ATTR void VKAPI_CALL destroy_surface(VkInstance instance, VkSurface
     if (slot) slot->handle = VK_NULL_HANDLE;
     pthread_mutex_unlock(&lock);
     instance_of(instance)->DestroySurfaceKHR(instance, surface, allocator);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL surface_capabilities2(VkPhysicalDevice physical, const VkPhysicalDeviceSurfaceInfo2KHR *info,
+                                                            VkSurfaceCapabilities2KHR *capabilities) {
+    struct instance *in = instance_of(physical);
+    VkResult result = in->GetPhysicalDeviceSurfaceCapabilities2KHR(physical, info, capabilities);
+    if (!surface_of(info->surface) || !supported(in, physical)) return result;
+    VkBaseOutStructure *p = capabilities->pNext;
+    while (p && p->sType != PRESENT_TIMING_CAPABILITIES) p = p->pNext;
+    if (p) {
+        struct present_timing_capabilities *offered = (struct present_timing_capabilities *) p;
+        offered->timing = offered->absolute_time = offered->relative_time = VK_FALSE;
+        offered->stages = 0;
+    }
+    return result;
 }
 
 static int send_bytes(int socket_fd, const void *bytes, size_t size, int fd) {
@@ -729,6 +755,7 @@ static const char *refused(struct device *d, const VkSwapchainCreateInfoKHR *inf
         snprintf(reason, sizeof reason, "image format %d", info->imageFormat);
         return reason;
     }
+    if (info->flags & SWAPCHAIN_PRESENT_TIMING_BIT) return "present timing";
     if (d->ours) return NULL;
     struct instance *in = instance_of(d->physical);
     const char *absent = in ? missing(in, d->physical) : NULL;
@@ -1092,6 +1119,7 @@ static PFN_vkVoidFunction hook(const char *name) {
         HOOK(CreateXlibSurfaceKHR, create_xlib_surface)
         HOOK(CreateXcbSurfaceKHR, create_xcb_surface)
         HOOK(DestroySurfaceKHR, destroy_surface)
+        HOOK(GetPhysicalDeviceSurfaceCapabilities2KHR, surface_capabilities2)
         HOOK(GetPhysicalDeviceSurfaceFormatsKHR, surface_formats)
         HOOK(GetPhysicalDeviceSurfaceFormats2KHR, surface_formats2)
         HOOK(CreateSwapchainKHR, create_swapchain)
