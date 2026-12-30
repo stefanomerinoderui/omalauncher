@@ -29,8 +29,11 @@
 #define WSI_FLAG_X11 2u
 #define WSI_SHOWS_TEN_BITS 1u
 #define WSI_SHOWS_HDR10 2u
+#define WSI_SHOWS_SCRGB 4u
 #define QUERY_WAIT_MS 1000
 #define TEN_BITS VK_FORMAT_A2B10G10R10_UNORM_PACK32
+#define HALF_FLOATS VK_FORMAT_R16G16B16A16_SFLOAT
+#define SCRGB VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT
 #define XLIB_SURFACE_INFO ((VkStructureType) 1000004000)
 #define XCB_SURFACE_INFO ((VkStructureType) 1000005000)
 
@@ -251,6 +254,17 @@ static const char *missing(struct instance *in, VkPhysicalDevice physical) {
 
 static int supported(struct instance *in, VkPhysicalDevice physical) { return missing(in, physical) == NULL; }
 
+static int expects_colour_spaces_unasked(const VkApplicationInfo *app) {
+    return app && app->pEngineName && strcmp(app->pEngineName, "vkd3d") == 0;
+}
+
+static int names_colour_spaces(const VkInstanceCreateInfo *info) {
+    for (uint32_t e = 0; e < info->enabledExtensionCount; e++) {
+        if (strcmp(info->ppEnabledExtensionNames[e], VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) == 0) return 1;
+    }
+    return expects_colour_spaces_unasked(info->pApplicationInfo);
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo *info, const VkAllocationCallbacks *allocator,
                                                       VkInstance *instance) {
     VkLayerInstanceCreateInfo *chain = (VkLayerInstanceCreateInfo *) info->pNext;
@@ -274,10 +288,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo
 #undef LOAD
         in->CreateXlibSurfaceKHR = (create_xlib_surface_function) next(*instance, "vkCreateXlibSurfaceKHR");
         in->CreateXcbSurfaceKHR = (create_xcb_surface_function) next(*instance, "vkCreateXcbSurfaceKHR");
-        in->names_colour_spaces = 0;
-        for (uint32_t e = 0; e < info->enabledExtensionCount; e++) {
-            if (strcmp(info->ppEnabledExtensionNames[e], VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) == 0) in->names_colour_spaces = 1;
-        }
+        in->names_colour_spaces = names_colour_spaces(info);
         in->key = key_of(*instance);
         break;
     }
@@ -530,6 +541,7 @@ static VkResult list_formats(struct instance *in, VkPhysicalDevice physical, con
     uint32_t shows = launcher_shows();
     if (shows & WSI_SHOWS_TEN_BITS) add_format(list, TEN_BITS, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);
     if (shows & WSI_SHOWS_HDR10 && in->names_colour_spaces) add_format(list, TEN_BITS, VK_COLOR_SPACE_HDR10_ST2084_EXT);
+    if (shows & WSI_SHOWS_SCRGB && in->names_colour_spaces) add_format(list, HALF_FLOATS, SCRGB);
     return VK_SUCCESS;
 }
 
@@ -749,9 +761,15 @@ static VkResult open_swapchain(struct device *d, VkDevice device, const VkSwapch
     return VK_SUCCESS;
 }
 
+static int takes(const VkSwapchainCreateInfoKHR *info) {
+    if (is_rgba(info->imageFormat) || is_bgra(info->imageFormat)) return 1;
+    if (info->imageFormat == TEN_BITS) return (launcher_shows() & WSI_SHOWS_TEN_BITS) != 0;
+    return info->imageFormat == HALF_FLOATS && info->imageColorSpace == SCRGB && launcher_shows() & WSI_SHOWS_SCRGB;
+}
+
 static const char *refused(struct device *d, const VkSwapchainCreateInfoKHR *info) {
     static __thread char reason[VK_MAX_EXTENSION_NAME_SIZE + 32];
-    if (!is_rgba(info->imageFormat) && !is_bgra(info->imageFormat) && !(info->imageFormat == TEN_BITS && launcher_shows() & WSI_SHOWS_TEN_BITS)) {
+    if (!takes(info)) {
         snprintf(reason, sizeof reason, "image format %d", info->imageFormat);
         return reason;
     }

@@ -81,6 +81,8 @@ object Native {
 
     @JvmStatic external fun tenBitBuffers(): Boolean
 
+    @JvmStatic external fun scrgbBuffers(): Boolean
+
     @JvmStatic external fun wsiAnswer(fd: Int, shows: Int)
 
     @JvmStatic external fun wsiHdrMetadata(swapchain: Long, words: IntArray, first: Int)

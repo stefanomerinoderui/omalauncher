@@ -263,6 +263,9 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
 enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4, WSI_CREATE_V2 = 5, WSI_QUERY = 6, WSI_HDR_METADATA = 7 };
 #define WSI_TELLS_SHOWN 1u
 #define HDR_METADATA_WORDS 6
+#define LEAST_HDR_RATIO 1.02f
+#define LUT_ONE_DIMENSION 1
+#define LUT_KEY_MAX_RGB 1
 enum { HAL_PIXEL_FORMAT_BGRA_8888 = 5 };
 
 typedef struct {
@@ -704,8 +707,8 @@ static int allocate_swapchain_buffers(Swapchain *s, const AHardwareBuffer_Desc *
             resp->linear = 1;
             resp->modifier = 0;
             resp->offsets[0] = 0;
-            resp->pitches[0] = made.stride * 4;
-            alloc_size = (size_t) made.stride * made.height * 4;
+            resp->pitches[0] = made.stride * (uint32_t) bytes_per_pixel(s->layout);
+            alloc_size = (size_t) resp->pitches[0] * made.height;
         }
         int dmabuf = buffer_dmabuf(buffer, alloc_size);
         if (dmabuf < 0) {
@@ -729,24 +732,32 @@ static const uint32_t buffer_formats[] = {
     [LAYOUT_BGRA] = HAL_PIXEL_FORMAT_BGRA_8888,
     [LAYOUT_TEN_BITS] = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM,
     [LAYOUT_HDR10] = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM,
+    [LAYOUT_SCRGB] = AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT,
 };
 
 static PixelLayout layout_of(int vk_format, int hdr10) {
     if (vk_format == VK_FORMAT_B8G8R8A8_UNORM || vk_format == VK_FORMAT_B8G8R8A8_SRGB) return LAYOUT_BGRA;
     if (vk_format == VK_FORMAT_A2B10G10R10_UNORM_PACK32) return hdr10 ? LAYOUT_HDR10 : LAYOUT_TEN_BITS;
+    if (vk_format == VK_FORMAT_R16G16B16A16_SFLOAT) return LAYOUT_SCRGB;
     return LAYOUT_RGBA;
 }
 
-JNIEXPORT jboolean JNICALL FN(tenBitBuffers)(JNIEnv *env, jclass cls) {
+static int shows_scrgb(void);
+
+static jboolean can_allocate(PixelLayout layout) {
     AHardwareBuffer_Desc desc = {
         .width = 64,
         .height = 64,
         .layers = 1,
-        .format = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM,
+        .format = buffer_formats[layout],
         .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
     };
     return AHardwareBuffer_isSupported(&desc) != 0;
 }
+
+JNIEXPORT jboolean JNICALL FN(tenBitBuffers)(JNIEnv *env, jclass cls) { return can_allocate(LAYOUT_TEN_BITS); }
+
+JNIEXPORT jboolean JNICALL FN(scrgbBuffers)(JNIEnv *env, jclass cls) { return shows_scrgb() && can_allocate(LAYOUT_SCRGB); }
 
 JNIEXPORT void JNICALL FN(wsiAnswer)(JNIEnv *env, jclass cls, jint fd, jint shows) {
     wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_QUERY, (uint32_t) shows}, NULL, 0);
@@ -898,6 +909,7 @@ typedef struct {
     int locked;
     int translucent;
     ASurfaceControl *plane;
+    int plane_scrgb;
     Swapchain *shown;
     int shown_index;
     ASurfaceControl *overlay;
@@ -1000,6 +1012,7 @@ static void hide_plane(Window *win) {
     ASurfaceTransaction_delete(t);
     ASurfaceControl_release(win->plane);
     win->plane = NULL;
+    win->plane_scrgb = 0;
 }
 
 static void hide_overlay(Window *win) {
@@ -1229,9 +1242,46 @@ static float low_half(uint32_t word, float steps) { return (float) (word & 0xfff
 
 static float high_half(uint32_t word, float steps) { return (float) (word >> 16) / steps; }
 
-static void set_colours(ASurfaceTransaction *t, ASurfaceControl *plane, Swapchain *s, int hdr_nits) {
-    int hdr = hdr_nits >= 0 || s->layout == LAYOUT_HDR10;
-    ASurfaceTransaction_setBufferDataSpace(t, plane, hdr ? ADATASPACE_BT2020_PQ : ADATASPACE_UNKNOWN);
+typedef struct ScrgbLuts ScrgbLuts;
+
+static struct {
+    void (*set_ratio)(ASurfaceTransaction *, ASurfaceControl *, float, float);
+    void (*set_luts)(ASurfaceTransaction *, ASurfaceControl *, const ScrgbLuts *);
+    ScrgbLuts *darker;
+} scrgb;
+static pthread_once_t scrgb_once = PTHREAD_ONCE_INIT;
+
+static void open_scrgb(void) {
+    void *(*create_entry)(float *, int32_t, int32_t, int32_t) = dlsym(RTLD_DEFAULT, "ADisplayLutsEntry_createEntry");
+    ScrgbLuts *(*create)(void) = dlsym(RTLD_DEFAULT, "ADisplayLuts_create");
+    void (*set_entries)(ScrgbLuts *, void **, int32_t) = dlsym(RTLD_DEFAULT, "ADisplayLuts_setEntries");
+    scrgb.set_ratio = dlsym(RTLD_DEFAULT, "ASurfaceTransaction_setExtendedRangeBrightness");
+    scrgb.set_luts = dlsym(RTLD_DEFAULT, "ASurfaceTransaction_setLuts");
+    if (!create_entry || !create || !set_entries || !scrgb.set_ratio || !scrgb.set_luts) return;
+    float gains[] = {SCRGB_ONE_NITS / SDR_WHITE_NITS, SCRGB_ONE_NITS / SDR_WHITE_NITS};
+    void *entry = create_entry(gains, 2, LUT_ONE_DIMENSION, LUT_KEY_MAX_RGB);
+    scrgb.darker = create();
+    set_entries(scrgb.darker, &entry, 1);
+}
+
+static int shows_scrgb(void) {
+    pthread_once(&scrgb_once, open_scrgb);
+    return scrgb.darker != NULL;
+}
+
+static void set_scrgb(ASurfaceTransaction *t, Window *win, int wanted) {
+    if (wanted == win->plane_scrgb || !shows_scrgb()) return;
+    scrgb.set_luts(t, win->plane, wanted ? scrgb.darker : NULL);
+    scrgb.set_ratio(t, win->plane, wanted ? LEAST_HDR_RATIO : 1.0f, PQ_PEAK_NITS / SDR_WHITE_NITS);
+    win->plane_scrgb = wanted;
+}
+
+static void set_colours(ASurfaceTransaction *t, Window *win, Swapchain *s, int hdr_nits) {
+    ASurfaceControl *plane = win->plane;
+    int linear = s->layout == LAYOUT_SCRGB;
+    int hdr = !linear && (hdr_nits >= 0 || s->layout == LAYOUT_HDR10);
+    ASurfaceTransaction_setBufferDataSpace(t, plane, linear ? ADATASPACE_SCRGB_LINEAR : hdr ? ADATASPACE_BT2020_PQ : ADATASPACE_UNKNOWN);
+    set_scrgb(t, win, linear);
     ASurfaceTransaction_setHdrMetadata_smpte2086(t, plane, NULL);
     ASurfaceTransaction_setHdrMetadata_cta861_3(t, plane, NULL);
     if (!hdr) return;
@@ -1273,7 +1323,7 @@ JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr,
     if (win->shown != s || win->shown_index != index) {
         release_shown(win, t, presented_token);
         ASurfaceTransaction_setBuffer(t, win->plane, s->buffers[index], fence);
-        set_colours(t, win->plane, s, hdr_nits);
+        set_colours(t, win, s, hdr_nits);
         atomic_fetch_add(&s->refs, 1);
         win->shown = s;
         win->shown_index = index;
@@ -1289,7 +1339,9 @@ JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr,
     ARect from = {0, 0, s->width, s->height};
     ARect to = {x, y, x + width, y + height};
     ASurfaceTransaction_setGeometry(t, win->plane, &from, &to, ANATIVEWINDOW_TRANSFORM_IDENTITY);
-    ASurfaceTransaction_setBufferTransparency(t, win->plane, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
+    // Android composes an opaque buffer of half floats with a blend that cuts everything above 1.0.
+    ASurfaceTransaction_setBufferTransparency(
+        t, win->plane, s->layout == LAYOUT_SCRGB ? ASURFACE_TRANSACTION_TRANSPARENCY_TRANSLUCENT : ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
     ASurfaceTransaction_setVisibility(t, win->plane, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
     ASurfaceTransaction_setZOrder(t, win->plane, 1);
     ASurfaceTransaction_setBufferAlpha(t, win->plane, (float) alpha / 255.0f);
@@ -1361,11 +1413,11 @@ JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, 
     uint32_t sx = (uint32_t) (((uint64_t) s->width << 16) / (uint32_t) dw);
     uint32_t sy = (uint32_t) (((uint64_t) s->height << 16) / (uint32_t) dh);
     for (int y = y0; y < y1; y++) {
-        const uint32_t *src = (const uint32_t *) bits + (size_t) (((uint32_t) (y - dy) * sy) >> 16) * desc.stride;
+        const uint8_t *src = (const uint8_t *) bits + (size_t) (((uint32_t) (y - dy) * sy) >> 16) * desc.stride * (size_t) bytes_per_pixel(s->layout);
         uint32_t *dst = (uint32_t *) win->buf.bits + (size_t) y * win->buf.stride;
         for (int x = x0; x < x1; x++) {
-            uint32_t pixel = src[((uint32_t) (x - dx) * sx) >> 16];
-            pixel = to_rgba(pixel, s->layout);
+            uint32_t at = ((uint32_t) (x - dx) * sx) >> 16;
+            uint32_t pixel = s->layout == LAYOUT_SCRGB ? scrgb_to_rgba(((const uint64_t *) src)[at]) : to_rgba(((const uint32_t *) src)[at], s->layout);
             dst[x] = alpha == 255 ? pixel : blended(dst[x], faded(pixel, (uint32_t) alpha), win->translucent);
         }
     }

@@ -267,6 +267,12 @@ hdr is on, which is off by default and only there on an HDR10 screen (`wayland/H
 Android's `BT2020_PQ` dataspace and the program's brightness data, of which Android keeps only the last kind set.
 `wp_color_manager_v1` (`wayland/ColorManagement.kt`) tells Wine and video players about the screen, also only then; it
 is not for x86 programs. HDR is the preferred picture only for windows whose frames are shown directly.
+scRGB (`R16G16B16A16_SFLOAT`) is offered under the same switch, from Android 16 on. In scRGB 1.0 means 80 nits, but
+Android's `SCRGB_LINEAR` shows 1.0 as normal white (203 nits here), so the plane gets a LUT that multiplies by 80/203,
+and an extended brightness range so that Android treats it as HDR. The plane is marked translucent even though the
+window is opaque: Android's blend for opaque half-float buffers cuts everything above 1.0. Copied windows get scRGB
+converted to normal colours (`scrgb_to_rgba` in `cpp/layout.c`). vkd3d-proton looks for HDR formats without enabling
+`VK_EXT_swapchain_colorspace`, so the layer lists them for it anyway; otherwise no Direct3D 12 program finds HDR.
 On Mali, PanVK imports those buffers as system-coherent, unlike Android's own driver, and the GPU can't share one
 buffer both ways: the last thing drawn, such as MangoHud, lost 64-byte pieces, and a `GPU_SHAREABILITY_FAULT` (0x88)
 could end the program with a lost device. Android's driver shares them inside the GPU only (`BASE_MEM_COHERENT_LOCAL`),

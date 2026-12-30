@@ -45,7 +45,37 @@ class LayoutNativeTest {
         assertTrue(levels.zipWithNext().all { (darker, lighter) -> darker <= lighter })
     }
 
-    companion object {
+    private fun scrgb(
+        red: Int,
+        green: Int,
+        blue: Int,
+    ) = "%08x".format(LayoutNative.scrgbToRgba(red.toLong() or (green.toLong() shl 16) or (blue.toLong() shl 32)))
+
+    @Test
+    fun scrgbCountsOneAs80NitsAndIsWhiteFrom203() {
+        assertEquals("ff000000", scrgb(0, 0, 0))
+        assertEquals("ffa8a8a8", scrgb(HALF_ONE, HALF_ONE, HALF_ONE))
+        assertEquals("ffffffff", scrgb(HALF_203_NITS, HALF_203_NITS, HALF_203_NITS))
+        assertEquals("ff0000ff", scrgb(HALF_LARGEST, 0, 0))
+        assertEquals("ffff0000", scrgb(0, 0, HALF_INFINITY))
+    }
+
+    @Test
+    fun scrgbColoursOutsideTheScreensRangeAreCut() {
+        assertEquals("ff000000", scrgb(HALF_MINUS_ONE, HALF_NAN, HALF_SMALLEST))
+        val brighter = (0..HALF_INFINITY).map { LayoutNative.scrgbToRgba(it.toLong()) and 0xff }
+        assertTrue(brighter.zipWithNext().all { (darker, lighter) -> darker <= lighter })
+    }
+
+    private companion object {
+        const val HALF_ONE = 0x3c00
+        const val HALF_203_NITS = 0x4114
+        const val HALF_LARGEST = 0x7bff
+        const val HALF_INFINITY = 0x7c00
+        const val HALF_NAN = 0x7e00
+        const val HALF_SMALLEST = 0x0001
+        const val HALF_MINUS_ONE = 0xbc00
+
         @BeforeClass
         @JvmStatic
         fun build() = HostNative.load("layout.c", extra = listOf("src/test/cpp/layout_jni.c"))
@@ -58,4 +88,7 @@ internal object LayoutNative {
         pixel: Int,
         layout: Int,
     ): Int
+
+    @JvmStatic
+    external fun scrgbToRgba(pixel: Long): Int
 }
