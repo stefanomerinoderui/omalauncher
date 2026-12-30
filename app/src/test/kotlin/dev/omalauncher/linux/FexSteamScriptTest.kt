@@ -95,7 +95,7 @@ class FexSteamScriptTest {
         assertEquals("zink", gpu.env["GALLIUM_DRIVER"])
         assertFalse("WAYLAND_DISPLAY" in gpu.env)
         assertFalse("MESA_LOADER_DRIVER_OVERRIDE" in gpu.env)
-        assertFalse("Steam's windows stay closed with OpenGL and Vulkan both drawing them directly", "LIBGL_KOPPER_DRI2" in gpu.env)
+        assertEquals("true", gpu.env["LIBGL_KOPPER_DRI2"])
         assertTrue("\"Vulkan\":1" in File(gpu.env.getValue("FEX_THUNKCONFIG")).readText())
 
         assertEquals(File(rootfs, "usr/lib/steam").toPath(), Files.readSymbolicLink(File(system, "usr/lib/steam").toPath()))
