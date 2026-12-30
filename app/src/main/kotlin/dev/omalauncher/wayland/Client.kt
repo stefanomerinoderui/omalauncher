@@ -30,12 +30,15 @@ abstract class Resource(
 
     fun event(opcode: Int) = Event(id, opcode)
 
-    fun send(event: Event) = client.send(event)
+    private var idFreed = false
+
+    fun send(event: Event) = if (idFreed) event.releaseFd() else client.send(event)
 
     fun destroy() {
         if (client.unregister(id) != null) {
             client.zombie(this)
             onDestroy()
+            idFreed = true
             // Ids we allocated aren't acknowledged: the client frees them itself.
             if (!isServerId(id)) client.send(Event(1, 1).uint(id)) // wl_display.delete_id
         }
