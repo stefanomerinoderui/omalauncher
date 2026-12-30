@@ -187,8 +187,13 @@ class WaylandServer(
     }
 
     fun rendererLeft(window: XdgToplevel) {
-        wsi.rendererLeft(window)
+        wsi.stoppedShowing(window)
         answerWhileClosing(window)
+    }
+
+    fun stoppedShowing(window: XdgToplevel) {
+        discardFeedback(window)
+        wsi.stoppedShowing(window)
     }
 
     @Synchronized

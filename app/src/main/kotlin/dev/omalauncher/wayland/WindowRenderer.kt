@@ -295,7 +295,7 @@ class WindowRenderer(
             native = 0L
             target = null
         }
-        server.discardFeedback(window)
+        server.stoppedShowing(window)
     }
 
     fun release() {

@@ -189,10 +189,25 @@ internal fun advanceHidden(
     server: WaylandServer,
     surface: Surface,
 ): Boolean {
-    if (server.toplevelOf(surface)?.renderer != null) return false
+    if (server.toplevelOf(surface)?.showing == true) return false
     val content = surface.wsi ?: return false
     content.advance()?.tellShown()
     return content.waiting
+}
+
+internal class HiddenFrames<W>(
+    private val later: (() -> Unit) -> Unit,
+    private val advance: (W) -> Boolean,
+) {
+    private val scheduled = HashSet<W>()
+
+    fun schedule(window: W) {
+        if (!synchronized(scheduled) { scheduled.add(window) }) return
+        later {
+            synchronized(scheduled) { scheduled.remove(window) }
+            if (advance(window)) schedule(window)
+        }
+    }
 }
 
 internal class X11Frames(
@@ -248,6 +263,8 @@ class WsiServer(
     private val hidden by lazy { Handler(HandlerThread("wsi-hidden").apply { start() }.looper) }
     private val presenting = HashMap<Surface, Int>()
     private val x11Frames = HashMap<X11Frames, Int>()
+    private val hiddenSurfaces = HiddenFrames<Surface>(::whenHiddenFrameIsDue) { synchronized(server) { advanceHidden(server, it) } }
+    private val hiddenX11 = HiddenFrames<X11Frames>(::whenHiddenFrameIsDue, ::advanceUnlessShown)
 
     fun start() {
         server.x11SurfaceAppeared = ::x11SurfaceAppeared
@@ -365,12 +382,12 @@ class WsiServer(
         frame: WsiFrame,
     ) {
         val surface = synchronized(server) { frames.present(frame) }
-        if (surface != null) presented(surface) else advanceUntilShown(frames)
+        if (surface != null) presented(surface) else hiddenX11.schedule(frames)
     }
 
     private fun presented(surface: Surface) {
         val renderer = synchronized(server) { server.toplevelOf(surface)?.also { it.drew() }?.renderer }
-        if (renderer != null) renderer.requestFrame() else advanceWhileHidden(surface)
+        if (renderer?.showing == true) renderer.requestFrame() else hiddenSurfaces.schedule(surface)
     }
 
     private fun x11SurfaceAppeared(windowId: Int) {
@@ -379,21 +396,16 @@ class WsiServer(
         }
     }
 
-    private fun advanceUntilShown(frames: X11Frames) {
-        hidden.postDelayed({
-            val waiting =
-                synchronized(server) {
-                    if (frames.surface == null) frames.advance()
-                    frames.waiting
-                }
-            if (waiting) advanceUntilShown(frames)
-        }, HIDDEN_FRAME_MS)
+    private fun advanceUnlessShown(frames: X11Frames): Boolean =
+        synchronized(server) {
+            if (frames.surface == null) frames.advance()
+            frames.waiting
+        }
+
+    private fun whenHiddenFrameIsDue(action: () -> Unit) {
+        hidden.postDelayed(action, HIDDEN_FRAME_MS)
     }
 
-    fun rendererLeft(window: XdgToplevel) =
-        synchronized(server) { presenting.keys.filter { server.toplevelOf(it) === window } }.forEach(::advanceWhileHidden)
-
-    private fun advanceWhileHidden(surface: Surface) {
-        hidden.postDelayed({ if (synchronized(server) { advanceHidden(server, surface) }) advanceWhileHidden(surface) }, HIDDEN_FRAME_MS)
-    }
+    fun stoppedShowing(window: XdgToplevel) =
+        synchronized(server) { presenting.keys.filter { server.toplevelOf(it) === window } }.forEach(hiddenSurfaces::schedule)
 }

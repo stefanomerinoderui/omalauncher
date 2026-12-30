@@ -265,6 +265,8 @@ class XdgToplevel(
             if (value == null) client.server.rendererLeft(this) else closing = false
         }
 
+    val showing get() = renderer?.showing == true
+
     @Volatile
     var closing = false
         private set

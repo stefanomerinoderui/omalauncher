@@ -30,4 +30,34 @@ class WsiHiddenTest {
     fun aSurfaceWithoutFramesNeedsNothing() {
         assertFalse(advanceHidden(server, surface))
     }
+
+    @Test
+    fun hiddenFramesKeepOnePaceHoweverManyArePresented() {
+        val due = ArrayDeque<() -> Unit>()
+        var waiting = 3
+        val hidden = HiddenFrames<String>({ due.addLast(it) }) { --waiting > 0 }
+
+        repeat(5) { hidden.schedule("window") }
+        assertEquals(1, due.size)
+
+        while (due.isNotEmpty()) {
+            due.removeFirst()()
+            assertTrue(due.size <= 1)
+        }
+        assertEquals(0, waiting)
+    }
+
+    @Test
+    fun aFramePresentedAfterTheQueueRanDryIsStillTaken() {
+        val due = ArrayDeque<() -> Unit>()
+        var taken = 0
+        val hidden = HiddenFrames<String>({ due.addLast(it) }) { taken++; false }
+
+        repeat(2) {
+            hidden.schedule("window")
+            due.removeFirst()()
+        }
+
+        assertEquals(2, taken)
+    }
 }
