@@ -240,8 +240,9 @@ under `/usr/local`, and both ICD manifests live under
 fails deletes its temp files on the way out. Turning one on also installs
 Mesa and the Vulkan loader with pacman. OpenGL is zink. On both Adreno and Mali the guest
 uses a patched Mesa 26.2.8 (`scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patch`,
-`0002-zink-acquire-swapchain-resolve-before-use.patch` for zink acquiring a swapchain image it hasn't, and
-`0003-egl-default-to-zink.patch`):
+`0002-zink-acquire-swapchain-resolve-before-use.patch` for zink acquiring a swapchain image it hasn't,
+`0003-egl-default-to-zink.patch`, and `0004-zink-read-finished-queries-without-a-stall.patch` for programs that
+time their drawing):
 the compositor only offers `wl_shm`, stock Mesa clears zink after the Wayland
 DRM path fails, and the shm buffer stays black while frames still count.
 The patched EGL takes zink by itself and keeps it, so kopper presents through

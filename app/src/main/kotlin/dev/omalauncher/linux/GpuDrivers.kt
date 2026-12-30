@@ -117,7 +117,7 @@ internal object GpuDrivers {
     }
 
     /**
-     * Patched Mesa 26.2.8 (scripts/mesa/0001 to 0003).
+     * Patched Mesa 26.2.8 (scripts/mesa/0001 to 0004).
      * The tar is staged into the guest from the APK before [installScript] runs.
      * Not on the default linker path, so software mode keeps Arch's Mesa.
      */
@@ -128,7 +128,7 @@ internal object GpuDrivers {
     const val WSI_LAYER_DATA = "/usr/local/omalauncher-mesa/share"
     const val WSI_LAYER_JSON = "$WSI_LAYER_DATA/vulkan/implicit_layer.d/omalauncher_wsi.json"
     const val LEGACY_WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
-    const val MESA_ZINK_TAR_SHA256 = "76a1306705b7d53deee65cabe257fde776c7681d096d1945195e9663f8aad63d"
+    const val MESA_ZINK_TAR_SHA256 = "27082a267cbf04f596e8893109f04192efcb65f9c256cecf9060ce9c659588b9"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
     const val MESA_ZINK_LIB_SHA256 = "20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"
     /**

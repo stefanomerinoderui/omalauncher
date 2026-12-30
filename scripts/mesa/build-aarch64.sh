@@ -15,6 +15,7 @@ ROOT="$CACHE/root"
 PATCH="$(cd "$(dirname "$0")" && pwd)/0001-egl-wayland-keep-zink-on-shm.patch"
 PATCH_ZINK="$(cd "$(dirname "$0")" && pwd)/0002-zink-acquire-swapchain-resolve-before-use.patch"
 PATCH_EGL="$(cd "$(dirname "$0")" && pwd)/0003-egl-default-to-zink.patch"
+PATCH_QUERY="$(cd "$(dirname "$0")" && pwd)/0004-zink-read-finished-queries-without-a-stall.patch"
 
 MESA_URL="https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-26.2.8/mesa-mesa-26.2.8.tar.gz"
 MESA_SHA256="46ad893050f265945214ecc92d996c8ee2c48e1c5f197d25ca8c1209721eb528"
@@ -62,6 +63,9 @@ if ! grep -q 'must be acquired before the batch uses' \
 fi
 if ! grep -q 'Options.Zink = !env' "$MESA_SRC/src/egl/main/eglapi.c"; then
   patch -p1 -d "$MESA_SRC" < "$PATCH_EGL"
+fi
+if ! grep -q 'would copy the$' "$MESA_SRC/src/gallium/drivers/zink/zink_query.c"; then
+  patch -p1 -d "$MESA_SRC" < "$PATCH_QUERY"
 fi
 
 if [ ! -x "$ROOT/bin/bash" ]; then
