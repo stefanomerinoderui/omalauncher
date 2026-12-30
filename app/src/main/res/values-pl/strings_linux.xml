@@ -379,5 +379,8 @@
     <string name="linux_bgra_off">wył. · dla programów uruchamianych od teraz</string>
     <string name="linux_bgra_broken">wył. · Android na tym telefonie nie może ich bezpiecznie pokazać</string>
     <string name="linux_bgra_unknown">wył. · nie udało się sprawdzić, czy są bezpieczne na tym telefonie</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">wł. · jaśniejsze gry i filmy HDR, większe zużycie baterii · dla programów uruchamianych od teraz</string>
+    <string name="linux_hdr_off">wył. · gry i filmy HDR mają zwykłą jasność</string>
     <string name="linux_error_not_verified">nie można potwierdzić, że pobrany plik pochodzi od Arch Linux ARM, więc nie został rozpakowany</string>
 </resources>

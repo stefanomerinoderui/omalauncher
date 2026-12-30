@@ -323,5 +323,8 @@
     <string name="linux_bgra_off">вимк · для програм, запущених відтепер</string>
     <string name="linux_bgra_broken">вимк · Android на цьому телефоні не може безпечно їх показувати</string>
     <string name="linux_bgra_unknown">вимк · не вдалося перевірити, чи безпечні вони на цьому телефоні</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">увімк · яскравіші ігри та відео HDR, більше споживання батареї · для програм, запущених відтепер</string>
+    <string name="linux_hdr_off">вимк · ігри та відео HDR показуються зі звичайною яскравістю</string>
     <string name="linux_error_not_verified">не вдається підтвердити, що завантажений файл надійшов від Arch Linux ARM, тому його не розпаковано</string>
 </resources>

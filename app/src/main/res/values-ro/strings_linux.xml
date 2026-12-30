@@ -303,5 +303,8 @@
     <string name="linux_bgra_off">dezactivate · pentru programele pornite de acum înainte</string>
     <string name="linux_bgra_broken">dezactivate · Android de pe acest telefon nu le poate afișa în siguranță</string>
     <string name="linux_bgra_unknown">dezactivate · nu s-a putut verifica dacă sunt sigure pe acest telefon</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">activat · jocuri și videoclipuri HDR mai luminoase, consumă mai multă baterie · pentru programele pornite de acum înainte</string>
+    <string name="linux_hdr_off">dezactivat · jocurile și videoclipurile HDR apar cu luminozitate normală</string>
     <string name="linux_error_not_verified">nu se poate confirma că descărcarea vine de la Arch Linux ARM, așa că nu a fost dezarhivată</string>
 </resources>

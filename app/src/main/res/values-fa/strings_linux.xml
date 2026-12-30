@@ -369,5 +369,8 @@
     <string name="linux_bgra_off">خاموش · برای برنامه‌هایی که از این پس اجرا می‌شوند</string>
     <string name="linux_bgra_broken">خاموش · Android این گوشی نمی‌تواند آن‌ها را امن نمایش دهد</string>
     <string name="linux_bgra_unknown">خاموش · بررسی امن بودن آن‌ها روی این گوشی ممکن نشد</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">روشن · بازی‌ها و ویدیوهای HDR روشن‌تر، با مصرف بیشتر باتری · برای برنامه‌هایی که از این پس اجرا می‌شوند</string>
+    <string name="linux_hdr_off">خاموش · بازی‌ها و ویدیوهای HDR با روشنایی معمولی نمایش داده می‌شوند</string>
     <string name="linux_error_not_verified">نمی‌توان تأیید کرد که فایل بارگیری‌شده از ⁨Arch Linux ARM⁩ آمده است، برای همین استخراج نشد</string>
 </resources>

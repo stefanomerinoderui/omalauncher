@@ -308,5 +308,8 @@
     <string name="linux_bgra_off">オフ · これから起動するプログラムに適用</string>
     <string name="linux_bgra_broken">オフ · このスマホの Android では安全に表示できません</string>
     <string name="linux_bgra_unknown">オフ · このスマホで安全か確認できませんでした</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">オン · HDRのゲームや動画をより明るく表示、電池の消費は増加 · これから起動するプログラムに適用</string>
+    <string name="linux_hdr_off">オフ · HDRのゲームや動画を通常の明るさで表示</string>
     <string name="linux_error_not_verified">ダウンロードしたファイルが Arch Linux ARM のものと確認できないため、展開しませんでした</string>
 </resources>

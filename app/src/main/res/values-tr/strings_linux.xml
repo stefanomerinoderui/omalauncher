@@ -313,5 +313,8 @@
     <string name="linux_bgra_off">kapalı · bundan sonra başlatılan programlar için</string>
     <string name="linux_bgra_broken">kapalı · bu telefondaki Android bunları güvenle gösteremiyor</string>
     <string name="linux_bgra_unknown">kapalı · bu telefonda güvenli olup olmadıkları denetlenemedi</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">açık · daha parlak HDR oyunlar ve videolar, daha çok pil harcar · bundan sonra başlatılan programlar için</string>
+    <string name="linux_hdr_off">kapalı · HDR oyunlar ve videolar normal parlaklıkta görünür</string>
     <string name="linux_error_not_verified">indirilen dosyanın Arch Linux ARM’dan geldiği doğrulanamıyor, bu yüzden ayıklanmadı</string>
 </resources>

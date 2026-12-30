@@ -13,7 +13,7 @@
 18 app/src/main/cpp/pty.c
 15 app/src/main/cpp/scene3d.c
 48 app/src/main/cpp/vt.c
-21 app/src/main/cpp/wlbridge.c
+20 app/src/main/cpp/wlbridge.c
 3 app/src/main/kotlin/dev/omalauncher/EditorActivity.kt
 5 app/src/main/kotlin/dev/omalauncher/InstantActivity.kt
 1 app/src/main/kotlin/dev/omalauncher/LinuxService.kt

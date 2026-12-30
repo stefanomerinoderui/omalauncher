@@ -297,5 +297,8 @@
     <string name="linux_bgra_off">av · for programmer som startes fra nå av</string>
     <string name="linux_bgra_broken">av · Android på denne telefonen kan ikke vise dem trygt</string>
     <string name="linux_bgra_unknown">av · kunne ikke sjekke om de er trygge på denne telefonen</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">på · lysere HDR-spill og -videoer, bruker mer batteri · for programmer som startes fra nå av</string>
+    <string name="linux_hdr_off">av · HDR-spill og -videoer vises med normal lysstyrke</string>
     <string name="linux_error_not_verified">kan ikke bekrefte at nedlastingen kommer fra Arch Linux ARM, så den ble ikke pakket ut</string>
 </resources>

@@ -119,6 +119,7 @@ class Surface(
     private var pendingSourceSet = false
     private var pendingAlpha = OPAQUE_ALPHA
     private var pendingContentType = CONTENT_NONE
+    private var pendingHdrNits: Int? = null
     private var pendingSetsBarrier = false
     private var pendingWaitsForBarrier = false
     private var pendingTarget: Long? = null
@@ -137,6 +138,10 @@ class Surface(
 
     @Volatile
     var contentType = CONTENT_NONE
+        private set
+
+    @Volatile
+    var hdrNits: Int? = null
         private set
 
     internal val videoRate = VideoRate()
@@ -168,7 +173,9 @@ class Surface(
     }
 
     fun presented(frame: WsiFrame) {
+        val first = wsi == null
         val content = wsi ?: WsiContent().also { wsi = it }
+        if (first) tellPreferredPicture(this)
         if (store != null) replaceStore(null)
         bufferWidth = frame.swapchain.width
         bufferHeight = frame.swapchain.height
@@ -187,8 +194,10 @@ class Surface(
     }
 
     private fun closeWsi() {
-        wsi?.close()
+        val content = wsi ?: return
+        content.close()
         wsi = null
+        tellPreferredPicture(this)
     }
 
     var bufferScale = 1
@@ -226,6 +235,10 @@ class Surface(
 
     fun setContentType(type: Int) {
         pendingContentType = type
+    }
+
+    fun setHdr(brightestNits: Int?) {
+        pendingHdrNits = brightestNits
     }
 
     fun setBarrier() {
@@ -297,6 +310,7 @@ class Surface(
         var sourceSet: Boolean,
         var alpha: Int,
         var contentType: Int,
+        var hdrNits: Int?,
         var input: List<IntArray>?,
         var inputSet: Boolean,
         val damage: MutableList<IntArray>,
@@ -331,6 +345,7 @@ class Surface(
             scale = newer.scale
             alpha = newer.alpha
             contentType = newer.contentType
+            hdrNits = newer.hdrNits
             if (newer.destinationSet) {
                 destination = newer.destination
                 destinationSet = true
@@ -361,6 +376,7 @@ class Surface(
             pendingSourceSet,
             pendingAlpha,
             pendingContentType,
+            pendingHdrNits,
             pendingInput,
             pendingInputSet,
             pendingDamage.toMutableList(),
@@ -458,6 +474,7 @@ class Surface(
         alpha = latched.alpha
         if (contentType != latched.contentType) videoRate.reset()
         contentType = latched.contentType
+        hdrNits = latched.hdrNits
         if (latched.inputSet) inputRegion = latched.input
         if (latched.attach) {
             val buffer = latched.buffer?.takeIf { latched.held || client.objects[it.id] === it }

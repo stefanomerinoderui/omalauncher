@@ -364,5 +364,8 @@
     <string name="linux_bgra_off">사용 안함 · 지금부터 시작하는 프로그램에 적용</string>
     <string name="linux_bgra_broken">사용 안함 · 이 휴대폰의 Android에서는 안전하게 표시할 수 없습니다</string>
     <string name="linux_bgra_unknown">사용 안함 · 이 휴대폰에서 안전한지 확인하지 못했습니다</string>
+    <string name="linux_hdr_title">HDR</string>
+    <string name="linux_hdr_on">사용 · HDR 게임과 동영상을 더 밝게 표시, 배터리를 더 많이 사용 · 지금부터 시작하는 프로그램에 적용</string>
+    <string name="linux_hdr_off">사용 안함 · HDR 게임과 동영상을 보통 밝기로 표시</string>
     <string name="linux_error_not_verified">다운로드한 파일이 Arch Linux ARM에서 온 것인지 확인할 수 없어 압축을 풀지 않았습니다</string>
 </resources>

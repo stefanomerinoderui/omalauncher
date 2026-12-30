@@ -71,7 +71,7 @@ object BackupContents {
                             "proot_cpu_pinning" to BackupPart.Settings,
                             "program_alerts" to BackupPart.Settings,
                         ),
-                    leftOut = setOf("setup_done", "linux_stopped", "home_role_asked", "gpu_wanted", "gpu_checked_build", "gpu_needs_retry_env", "gpu_device", "bgra_frames", "bgra_frames_checked_build", "strip_height_px", "strip_width_px"),
+                    leftOut = setOf("setup_done", "linux_stopped", "home_role_asked", "gpu_wanted", "gpu_checked_build", "gpu_needs_retry_env", "gpu_device", "bgra_frames", "bgra_frames_checked_build", "hdr_frames", "strip_height_px", "strip_width_px"),
                     types =
                         mapOf(
                             "home_layout_written" to String::class,

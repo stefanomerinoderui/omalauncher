@@ -12,6 +12,10 @@ private const val TAG = "wsi"
 private const val CREATE = 1
 private const val PRESENT = 2
 private const val CREATE_V2 = 5
+private const val QUERY = 6
+private const val HDR_METADATA = 7
+private const val SHOWS_TEN_BITS = 1
+private const val SHOWS_HDR10 = 2
 private const val FLAG_MAILBOX = 1
 private const val FLAG_X11 = 2
 private const val WORD_OP = 1
@@ -23,9 +27,12 @@ private const val WORD_E = 6
 private const val WORD_F = 7
 private const val WORD_FENCE = 8
 private const val WORD_MODIFIERS = 9
+private const val WORD_COLOR_SPACE = 10
+private const val WORDS = 11
 private const val MAX_MODIFIERS = 16
 private const val VK_FORMAT_B8G8R8A8_UNORM = 44
 private const val VK_FORMAT_B8G8R8A8_SRGB = 50
+private const val VK_COLOR_SPACE_HDR10_ST2084_EXT = 1000104008
 private const val SURFACE_WAIT_MS = 1000
 private const val PICTURE_IN_USE_SECONDS = 0.05
 private const val FEWEST_IMAGES = 3
@@ -48,6 +55,16 @@ internal fun imagesFor(refreshMilliHertz: Int): Int {
     val shownDuringUse = ceil(PICTURE_IN_USE_SECONDS * refreshMilliHertz / 1000).toInt()
     return (shownDuringUse + 1).coerceIn(FEWEST_IMAGES, MOST_IMAGES)
 }
+
+internal fun shownFormats(
+    tenBits: Boolean,
+    hdr: Boolean,
+): Int =
+    when {
+        !tenBits -> 0
+        hdr -> SHOWS_TEN_BITS or SHOWS_HDR10
+        else -> SHOWS_TEN_BITS
+    }
 
 internal fun isBgra(vkFormat: Int): Boolean = vkFormat == VK_FORMAT_B8G8R8A8_UNORM || vkFormat == VK_FORMAT_B8G8R8A8_SRGB
 
@@ -220,6 +237,7 @@ class WsiServer(
     private val server: WaylandServer,
     private val socketPath: String,
     private val bgraFrames: () -> Boolean,
+    private val hdrFrames: () -> Boolean,
 ) {
     private val hidden by lazy { Handler(HandlerThread("wsi-hidden").apply { start() }.looper) }
     private val presenting = HashMap<Surface, Int>()
@@ -243,10 +261,14 @@ class WsiServer(
 
     private fun serve(fd: Int) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
-        val words = IntArray(10)
+        val words = IntArray(WORDS)
         val modifiers = LongArray(MAX_MODIFIERS)
         if (!Native.wsiReceive(fd, words, modifiers)) return Native.close(fd)
         val op = words[WORD_OP]
+        if (op == QUERY) {
+            Native.wsiAnswer(fd, shownFormats(Native.tenBitBuffers(), hdrFrames()))
+            return Native.close(fd)
+        }
         if (op != CREATE && op != CREATE_V2) return Native.close(fd)
         val v2 = op == CREATE_V2
         if (v2 && isBgra(words[WORD_F]) && !bgraFrames()) return Native.close(fd)
@@ -258,9 +280,10 @@ class WsiServer(
         val width = words[WORD_B]
         val height = words[WORD_C]
         val images = minOf(words[WORD_D], imagesFor(server.output.refreshMilliHertz))
-        val ptr = Native.wsiCreate(fd, width, height, images, v2, words[WORD_F], modifiers, words[WORD_MODIFIERS])
+        val hdr10 = v2 && words[WORD_COLOR_SPACE] == VK_COLOR_SPACE_HDR10_ST2084_EXT
+        val ptr = Native.wsiCreate(fd, width, height, images, v2, words[WORD_F], hdr10, modifiers, words[WORD_MODIFIERS])
         if (ptr == 0L) return Native.close(fd)
-        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}, $images images")
+        Log.i(TAG, "${width}x$height for ${if (x11) "x11 0x${Integer.toHexString(id)}" else "process ${Native.peerPid(fd)}"}, ${if (mailbox) "newest frame" else "every frame"}, $images images${if (hdr10) ", hdr" else ""}")
         val swapchain = WsiSwapchain(ptr, width, height, mailbox = mailbox)
         val frames = if (surface == null) X11Frames({ server.xwayland?.surfaceOf(topLevel) }, ::moved) else null
         synchronized(server) {
@@ -273,6 +296,7 @@ class WsiServer(
         }
         try {
             while (Native.wsiReceive(fd, words, modifiers)) {
+                if (words[WORD_OP] == HDR_METADATA) Native.wsiHdrMetadata(ptr, words, WORD_A)
                 if (words[WORD_OP] != PRESENT) continue
                 val frame = WsiFrame(swapchain, words[WORD_A], words[WORD_FENCE], awaitedId(words))
                 if (frames != null) presentX11(frames, frame) else if (surface != null) present(surface, frame)

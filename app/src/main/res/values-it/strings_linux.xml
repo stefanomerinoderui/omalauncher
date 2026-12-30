@@ -300,6 +300,9 @@
     <string name="linux_bgra_off">disattivati · per i programmi avviati da ora in poi</string>
     <string name="linux_bgra_broken">disattivati · Android su questo telefono non può mostrarli in sicurezza</string>
     <string name="linux_bgra_unknown">disattivati · impossibile verificare che siano sicuri su questo telefono</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">attivo · giochi e video HDR più luminosi, consuma più batteria · per i programmi avviati da ora in poi</string>
+    <string name="linux_hdr_off">disattivato · i giochi e i video HDR si vedono con luminosità normale</string>
 
     <string name="settings_system_updating">aggiornamento del sistema: %1$s…</string>
     <string name="settings_system_update_failed">un aggiornamento del sistema non è stato completato</string>

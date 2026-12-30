@@ -62,7 +62,7 @@ each is fixed in its own repository.
   Its font files come from the guest's `fc-match`, kept in cacheDir's `terminal-fonts` (`FontFilesCache`)
   until the guest's fontconfig dates change
 - `wayland/`: the Wayland server in Kotlin (wl_compositor, wl_shm,
-  wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter, wp_fractional_scale_manager_v1 (not for Wine, SDL and x86 programs), wp_cursor_shape_manager_v1, wp_single_pixel_buffer_manager_v1, wp_alpha_modifier_v1, wp_content_type_manager_v1, wp_presentation, wp_fifo_manager_v1, wp_commit_timing_manager_v1, zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
+  wl_subcompositor, wl_seat, wl_output, wl_data_device_manager, xdg_wm_base, xdg-decoration, wp_viewporter, wp_fractional_scale_manager_v1 (not for Wine, SDL and x86 programs), wp_color_manager_v1 (only with hdr on, not for x86 programs), wp_cursor_shape_manager_v1, wp_single_pixel_buffer_manager_v1, wp_alpha_modifier_v1, wp_content_type_manager_v1, wp_presentation, wp_fifo_manager_v1, wp_commit_timing_manager_v1, zwp_idle_inhibit_manager_v1 (keeps the screen on while a window has an inhibitor),
   xwayland_shell_v1, KDE server decoration, and
   text-input-v3 for where a client's text cursor is) and
   `WindowRenderer`, which draws one window into its activity's SurfaceView
@@ -261,6 +261,12 @@ software mode disables it. `OMALAUNCHER_VK_WSI_DISABLE=1` turns it off for one a
 Where it can't be used the driver presents without the launcher's pacing, and the program's stderr says why
 (`without the launcher's vsync`); `adb logcat -s wsi` lists the swapchains that use it. A program that waits for a
 present (`VK_KHR_present_wait`) hears from the launcher when that frame was drawn.
+The layer asks the launcher which formats it shows before it offers them, so an old launcher or an old layer keeps
+working. Frames with 10 bits a colour (`A2B10G10R10`) are always offered. HDR10 is offered only while settings › linux ›
+hdr is on, which is off by default and only there on an HDR10 screen (`wayland/HdrFrames.kt`): the plane then gets
+Android's `BT2020_PQ` dataspace and the program's brightness data, of which Android keeps only the last kind set.
+`wp_color_manager_v1` (`wayland/ColorManagement.kt`) tells Wine and video players about the screen, also only then; it
+is not for x86 programs. HDR is the preferred picture only for windows whose frames are shown directly.
 On Mali, PanVK imports those buffers as system-coherent, unlike Android's own driver, and the GPU can't share one
 buffer both ways: the last thing drawn, such as MangoHud, lost 64-byte pieces, and a `GPU_SHAREABILITY_FAULT` (0x88)
 could end the program with a lost device. Android's driver shares them inside the GPU only (`BASE_MEM_COHERENT_LOCAL`),

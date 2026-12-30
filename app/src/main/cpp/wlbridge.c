@@ -1,7 +1,9 @@
 #define VK_USE_PLATFORM_ANDROID_KHR
 #define VK_NO_PROTOTYPES
 #include <jni.h>
+#include <android/data_space.h>
 #include <android/hardware_buffer.h>
+#include <android/hdr_metadata.h>
 #include <android/surface_control.h>
 #include <poll.h>
 #include <pthread.h>
@@ -26,6 +28,7 @@
 #include <vulkan/vulkan.h>
 
 #include "blit.h"
+#include "layout.h"
 
 #define TAG "wlbridge"
 #define MAX_FDS 28
@@ -192,11 +195,6 @@ JNIEXPORT void JNICALL FN(storeFill)(JNIEnv *env, jclass cls, jlong ptr, jint ab
 
 enum { SHM_ARGB8888 = 0, SHM_XRGB8888 = 1, SHM_ABGR8888 = 0x34324241, SHM_XBGR8888 = 0x34324258 };
 
-// wl_shm ARGB8888 / XRGB8888 is 0xAARRGGBB, bytes B,G,R,A in memory; the store wants bytes R,G,B,A (0xAABBGGRR).
-static inline uint32_t swizzled(uint32_t p) {
-    return (p & 0xff00ff00u) | ((p & 0xffu) << 16) | ((p >> 16) & 0xffu);
-}
-
 static inline uint32_t copy_row(uint32_t *restrict d, const uint32_t *restrict s, int n, int format) {
     uint32_t all = 0xff000000u;
     switch (format) {
@@ -262,8 +260,9 @@ JNIEXPORT jint JNICALL FN(storeCopy)(JNIEnv *env, jclass cls, jlong shm, jint of
 #define WSI_IMAGES 8
 #define WSI_MAX_MODIFIERS 16
 #define WSI_MAX_PLANES 4
-enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4, WSI_CREATE_V2 = 5 };
+enum { WSI_CREATE = 1, WSI_PRESENT = 2, WSI_RELEASE = 3, WSI_SHOWN = 4, WSI_CREATE_V2 = 5, WSI_QUERY = 6, WSI_HDR_METADATA = 7 };
 #define WSI_TELLS_SHOWN 1u
+#define HDR_METADATA_WORDS 6
 enum { HAL_PIXEL_FORMAT_BGRA_8888 = 5 };
 
 typedef struct {
@@ -271,7 +270,7 @@ typedef struct {
 } WsiMessage;
 
 typedef struct {
-    uint32_t magic, op, target_id, width, height, count, flags, vk_format, modifier_count, reserved;
+    uint32_t magic, op, target_id, width, height, count, flags, vk_format, modifier_count, colour_space;
     uint64_t modifiers[WSI_MAX_MODIFIERS];
 } WsiCreateReq;
 
@@ -286,7 +285,10 @@ typedef struct {
     atomic_int refs;
     int socket;
     int count, width, height;
-    int linear, bgra;
+    int linear;
+    PixelLayout layout;
+    atomic_int has_metadata;
+    _Atomic uint32_t metadata[HDR_METADATA_WORDS];
     uint64_t modifier;
     AHardwareBuffer *buffers[WSI_IMAGES];
 } Swapchain;
@@ -625,6 +627,8 @@ JNIEXPORT jint JNICALL FN(peerPid)(JNIEnv *env, jclass cls, jint fd) {
     return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) == 0 ? peer.pid : -1;
 }
 
+#define WSI_WORDS 11
+
 JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jintArray jout, jlongArray jmodifiers) {
     union {
         WsiMessage m;
@@ -641,17 +645,16 @@ JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jint
     struct cmsghdr *c = n > 0 ? CMSG_FIRSTHDR(&header) : NULL;
     if (c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) memcpy(&fence, CMSG_DATA(c), sizeof fence);
     if (n == sizeof pkt.m && pkt.m.magic == WSI_MAGIC) {
-        jint out[10];
+        jint out[WSI_WORDS] = {0};
         memcpy(out, &pkt.m, sizeof pkt.m);
         out[8] = fence;
-        out[9] = 0;
-        (*env)->SetIntArrayRegion(env, jout, 0, 10, out);
+        (*env)->SetIntArrayRegion(env, jout, 0, WSI_WORDS, out);
         return JNI_TRUE;
     }
     if (n == sizeof pkt.req && pkt.req.magic == WSI_MAGIC && pkt.req.op == WSI_CREATE_V2) {
         int mc = min_i((int) pkt.req.modifier_count, WSI_MAX_MODIFIERS);
         if (mc < 0) mc = 0;
-        jint out[10] = {
+        jint out[WSI_WORDS] = {
             (jint) pkt.req.magic,
             (jint) pkt.req.op,
             (jint) pkt.req.target_id,
@@ -662,8 +665,9 @@ JNIEXPORT jboolean JNICALL FN(wsiReceive)(JNIEnv *env, jclass cls, jint fd, jint
             (jint) pkt.req.vk_format,
             fence,
             mc,
+            (jint) pkt.req.colour_space,
         };
-        (*env)->SetIntArrayRegion(env, jout, 0, 10, out);
+        (*env)->SetIntArrayRegion(env, jout, 0, WSI_WORDS, out);
         if (mc > 0 && jmodifiers) (*env)->SetLongArrayRegion(env, jmodifiers, 0, mc, (const jlong *) pkt.req.modifiers);
         return JNI_TRUE;
     }
@@ -720,16 +724,52 @@ static int allocate_swapchain_buffers(Swapchain *s, const AHardwareBuffer_Desc *
     return 0;
 }
 
+static const uint32_t buffer_formats[] = {
+    [LAYOUT_RGBA] = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+    [LAYOUT_BGRA] = HAL_PIXEL_FORMAT_BGRA_8888,
+    [LAYOUT_TEN_BITS] = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM,
+    [LAYOUT_HDR10] = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM,
+};
+
+static PixelLayout layout_of(int vk_format, int hdr10) {
+    if (vk_format == VK_FORMAT_B8G8R8A8_UNORM || vk_format == VK_FORMAT_B8G8R8A8_SRGB) return LAYOUT_BGRA;
+    if (vk_format == VK_FORMAT_A2B10G10R10_UNORM_PACK32) return hdr10 ? LAYOUT_HDR10 : LAYOUT_TEN_BITS;
+    return LAYOUT_RGBA;
+}
+
+JNIEXPORT jboolean JNICALL FN(tenBitBuffers)(JNIEnv *env, jclass cls) {
+    AHardwareBuffer_Desc desc = {
+        .width = 64,
+        .height = 64,
+        .layers = 1,
+        .format = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM,
+        .usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY,
+    };
+    return AHardwareBuffer_isSupported(&desc) != 0;
+}
+
+JNIEXPORT void JNICALL FN(wsiAnswer)(JNIEnv *env, jclass cls, jint fd, jint shows) {
+    wsi_send(fd, (WsiMessage) {WSI_MAGIC, WSI_QUERY, (uint32_t) shows}, NULL, 0);
+}
+
+JNIEXPORT void JNICALL FN(wsiHdrMetadata)(JNIEnv *env, jclass cls, jlong swapchain, jintArray jwords, jint first) {
+    Swapchain *s = (Swapchain *) (intptr_t) swapchain;
+    jint words[HDR_METADATA_WORDS];
+    (*env)->GetIntArrayRegion(env, jwords, first, HDR_METADATA_WORDS, words);
+    for (int i = 0; i < HDR_METADATA_WORDS; i++) atomic_store(&s->metadata[i], (uint32_t) words[i]);
+    atomic_store(&s->has_metadata, 1);
+}
+
 JNIEXPORT jlong JNICALL FN(wsiCreate)(JNIEnv *env, jclass cls, jint fd, jint width, jint height, jint count, jboolean v2,
-                                      jint vk_format, jlongArray jmodifiers, jint mod_count) {
+                                      jint vk_format, jboolean hdr10, jlongArray jmodifiers, jint mod_count) {
     Swapchain *s = calloc(1, sizeof *s);
     if (!s) return 0;
     atomic_init(&s->refs, 1);
     s->socket = fd;
     s->width = width;
     s->height = height;
-    s->bgra = v2 && (vk_format == VK_FORMAT_B8G8R8A8_UNORM || vk_format == VK_FORMAT_B8G8R8A8_SRGB);
-    const uint32_t buffer_format = s->bgra ? HAL_PIXEL_FORMAT_BGRA_8888 : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+    s->layout = v2 ? layout_of(vk_format, hdr10) : LAYOUT_RGBA;
+    const uint32_t buffer_format = buffer_formats[s->layout];
     int fds[WSI_IMAGES];
     int wanted = min_i(count, WSI_IMAGES);
     uint64_t mods[WSI_MAX_MODIFIERS] = {0};
@@ -1185,8 +1225,42 @@ JNIEXPORT void JNICALL FN(windowHideOverlay)(JNIEnv *env, jclass cls, jlong ptr)
     hide_overlay((Window *) (intptr_t) ptr);
 }
 
+static float low_half(uint32_t word, float steps) { return (float) (word & 0xffffu) / steps; }
+
+static float high_half(uint32_t word, float steps) { return (float) (word >> 16) / steps; }
+
+static void set_colours(ASurfaceTransaction *t, ASurfaceControl *plane, Swapchain *s, int hdr_nits) {
+    int hdr = hdr_nits >= 0 || s->layout == LAYOUT_HDR10;
+    ASurfaceTransaction_setBufferDataSpace(t, plane, hdr ? ADATASPACE_BT2020_PQ : ADATASPACE_UNKNOWN);
+    ASurfaceTransaction_setHdrMetadata_smpte2086(t, plane, NULL);
+    ASurfaceTransaction_setHdrMetadata_cta861_3(t, plane, NULL);
+    if (!hdr) return;
+    if (!atomic_load(&s->has_metadata)) {
+        struct AHdrMetadata_cta861_3 content = {.maxContentLightLevel = (float) hdr_nits, .maxFrameAverageLightLevel = 0};
+        if (hdr_nits > 0) ASurfaceTransaction_setHdrMetadata_cta861_3(t, plane, &content);
+        return;
+    }
+    uint32_t m[HDR_METADATA_WORDS];
+    for (int i = 0; i < HDR_METADATA_WORDS; i++) m[i] = atomic_load(&s->metadata[i]);
+    if (m[5] & 0xffffu) {
+        struct AHdrMetadata_cta861_3 content = {.maxContentLightLevel = low_half(m[5], 1), .maxFrameAverageLightLevel = high_half(m[5], 1)};
+        ASurfaceTransaction_setHdrMetadata_cta861_3(t, plane, &content);
+        return;
+    }
+    struct AHdrMetadata_smpte2086 screen = {
+        .displayPrimaryRed = {low_half(m[0], 50000), high_half(m[0], 50000)},
+        .displayPrimaryGreen = {low_half(m[1], 50000), high_half(m[1], 50000)},
+        .displayPrimaryBlue = {low_half(m[2], 50000), high_half(m[2], 50000)},
+        .whitePoint = {low_half(m[3], 50000), high_half(m[3], 50000)},
+        .maxLuminance = low_half(m[4], 1),
+        .minLuminance = high_half(m[4], 10000),
+    };
+    ASurfaceTransaction_setHdrMetadata_smpte2086(t, plane, &screen);
+}
+
 JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr, jlong swapchain, jint index, jint fence, jint x,
-                                             jint y, jint width, jint height, jint alpha, jboolean queued, jlong presented_token) {
+                                             jint y, jint width, jint height, jint alpha, jboolean queued, jlong presented_token,
+                                             jint hdr_nits) {
     Window *win = (Window *) (intptr_t) ptr;
     Swapchain *s = (Swapchain *) (intptr_t) swapchain;
     if (!win->plane) win->plane = ASurfaceControl_createFromWindow(win->window, "vulkan");
@@ -1199,6 +1273,7 @@ JNIEXPORT jboolean JNICALL FN(windowPresent)(JNIEnv *env, jclass cls, jlong ptr,
     if (win->shown != s || win->shown_index != index) {
         release_shown(win, t, presented_token);
         ASurfaceTransaction_setBuffer(t, win->plane, s->buffers[index], fence);
+        set_colours(t, win->plane, s, hdr_nits);
         atomic_fetch_add(&s->refs, 1);
         win->shown = s;
         win->shown_index = index;
@@ -1290,7 +1365,7 @@ JNIEXPORT void JNICALL FN(windowBlitBuffer)(JNIEnv *env, jclass cls, jlong ptr, 
         uint32_t *dst = (uint32_t *) win->buf.bits + (size_t) y * win->buf.stride;
         for (int x = x0; x < x1; x++) {
             uint32_t pixel = src[((uint32_t) (x - dx) * sx) >> 16];
-            pixel = (s->bgra ? swizzled(pixel) : pixel) | 0xff000000u;
+            pixel = to_rgba(pixel, s->layout);
             dst[x] = alpha == 255 ? pixel : blended(dst[x], faded(pixel, (uint32_t) alpha), win->translucent);
         }
     }

@@ -275,6 +275,9 @@
     <string name="linux_bgra_off">ปิด · มีผลกับโปรแกรมที่เริ่มตั้งแต่นี้ไป</string>
     <string name="linux_bgra_broken">ปิด · Android บนโทรศัพท์นี้แสดงได้ไม่ปลอดภัย</string>
     <string name="linux_bgra_unknown">ปิด · ตรวจสอบไม่ได้ว่าปลอดภัยบนโทรศัพท์นี้หรือไม่</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">เปิด · เกมและวิดีโอ HDR สว่างขึ้น ใช้แบตเตอรี่มากขึ้น · มีผลกับโปรแกรมที่เริ่มตั้งแต่นี้ไป</string>
+    <string name="linux_hdr_off">ปิด · เกมและวิดีโอ HDR แสดงด้วยความสว่างปกติ</string>
 
     <string name="settings_system_updating">กำลังอัปเดตระบบ: %1$s…</string>
     <string name="settings_system_update_failed">การอัปเดตระบบไม่เสร็จสมบูรณ์</string>

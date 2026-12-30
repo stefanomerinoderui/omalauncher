@@ -44,6 +44,7 @@ class WaylandServer(
     private val socketPath: String,
     val windowManager: WindowManagerHooks,
     bgraFrames: () -> Boolean = { true },
+    internal val hdrPeakNits: () -> Int? = { null },
 ) {
     val globals =
         listOf(
@@ -71,6 +72,7 @@ class WaylandServer(
             Global("wp_fifo_manager_v1", 1, ::FifoManagerResource),
             Global("wp_commit_timing_manager_v1", 1, ::CommitTimingManagerResource),
             Global("wp_presentation", 2, ::PresentationResource) { takesEveryEvent(it) },
+            Global("wp_color_manager_v1", 1, ::ColorManagerResource) { hdrPeakNits() != null && takesEveryEvent(it) },
         )
 
     @Volatile
@@ -81,6 +83,10 @@ class WaylandServer(
 
     @Volatile
     var sizesItselfInPixels: (Client) -> Boolean = { false }
+
+    private var imageIdentities = 0
+
+    internal fun nextImageIdentity(first: Int) = first + imageIdentities++
 
     val constraints = mutableStateListOf<PointerConstraint>()
 
@@ -123,7 +129,7 @@ class WaylandServer(
 
     fun nextSerial() = serial.getAndIncrement()
 
-    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi", bgraFrames)
+    private val wsi = WsiServer(this, "${socketPath.substringBeforeLast('/')}/omalauncher-wsi", bgraFrames) { hdrPeakNits() != null }
 
     fun start() {
         listenFd = Native.listen(socketPath)

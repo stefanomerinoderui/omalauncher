@@ -324,5 +324,8 @@
     <string name="linux_bgra_off">выкл · для программ, запущенных после выключения</string>
     <string name="linux_bgra_broken">выкл · Android на этом телефоне не может безопасно их показывать</string>
     <string name="linux_bgra_unknown">выкл · не удалось проверить, безопасны ли они на этом телефоне</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">вкл · игры и видео HDR ярче, но батарея садится быстрее · для программ, запущенных после включения</string>
+    <string name="linux_hdr_off">выкл · игры и видео HDR показываются с обычной яркостью</string>
     <string name="linux_error_not_verified">не удаётся подтвердить, что загруженный файл получен от Arch Linux ARM, поэтому он не распакован</string>
 </resources>

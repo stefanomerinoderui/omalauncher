@@ -72,6 +72,7 @@ import dev.omalauncher.ui.passesKeys
 import dev.omalauncher.ui.takesPassedKeys
 import dev.omalauncher.wayland.BgraCheck
 import dev.omalauncher.wayland.BgraFrames
+import dev.omalauncher.wayland.HdrFrames
 import dev.omalauncher.wayland.checkBgra
 
 @Composable
@@ -174,6 +175,10 @@ private fun Installed(runtime: Runtime) {
     CpuPinningRow(runtime)
     Spacer(Modifier.height(8.dp))
     BgraFramesRow(runtime.bgraFrames)
+    if (runtime.hdrFrames.supported) {
+        Spacer(Modifier.height(8.dp))
+        HdrFramesRow(runtime.hdrFrames)
+    }
     Spacer(Modifier.height(8.dp))
     AlertsRow(runtime.programAlerts)
     Spacer(Modifier.height(16.dp))
@@ -339,6 +344,9 @@ private fun BgraFramesRow(frames: BgraFrames) {
         if (on) scope.launch { frames.turnOn { checkBgra(root) } } else frames.turnOff()
     }
 }
+
+@Composable
+private fun HdrFramesRow(frames: HdrFrames) = SwitchRow(R.string.linux_hdr_title, R.string.linux_hdr_on, R.string.linux_hdr_off, frames.on, frames::change)
 
 @Composable
 private fun AlertsRow(alerts: ProgramAlerts) =

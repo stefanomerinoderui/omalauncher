@@ -99,6 +99,7 @@ import dev.omalauncher.linux.GuestImages
 import dev.omalauncher.wayland.OutputInfo
 import dev.omalauncher.wayland.Size
 import dev.omalauncher.wayland.BgraFrames
+import dev.omalauncher.wayland.HdrFrames
 import dev.omalauncher.wayland.WaylandServer
 import dev.omalauncher.wayland.XdgToplevel
 import dev.omalauncher.wayland.fastestRefreshRate
@@ -165,7 +166,8 @@ class Runtime(
     val gamepad = GamepadBridge(proot.padStreams, proot.padRumble)
     val wm = WindowManager()
     val bgraFrames = BgraFrames(context)
-    val server = WaylandServer(proot.waylandSocket.path, wm, bgraFrames::on).also { wm.server = it }
+    val hdrFrames = HdrFrames(context)
+    val server = WaylandServer(proot.waylandSocket.path, wm, bgraFrames::on, hdrFrames::peakNits).also { wm.server = it }
     private val guestImages = GuestImages(context, File(proot.tmpDir, "clipboard"), proot::guestPath)
     val keyboard = KeyboardBridge(WaylandKeys(wm), guestImages)
     val terminals = TerminalTiles(this)

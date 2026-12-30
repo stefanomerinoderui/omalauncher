@@ -70,6 +70,7 @@ object Native {
         count: Int,
         v2: Boolean,
         vkFormat: Int,
+        hdr10: Boolean,
         modifiers: LongArray,
         modifierCount: Int,
     ): Long
@@ -77,6 +78,12 @@ object Native {
     @JvmStatic external fun wsiRelease(swapchain: Long, index: Int, fence: Int)
 
     @JvmStatic external fun wsiShown(swapchain: Long, id: Long)
+
+    @JvmStatic external fun tenBitBuffers(): Boolean
+
+    @JvmStatic external fun wsiAnswer(fd: Int, shows: Int)
+
+    @JvmStatic external fun wsiHdrMetadata(swapchain: Long, words: IntArray, first: Int)
 
     @JvmStatic external fun wsiFree(swapchain: Long)
 
@@ -92,6 +99,7 @@ object Native {
         alpha: Int,
         queued: Boolean,
         presentedToken: Long,
+        hdrNits: Int,
     ): Boolean
 
     @WorkerThread

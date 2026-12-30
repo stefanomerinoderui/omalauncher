@@ -308,5 +308,8 @@
     <string name="linux_bgra_off">vypnuto · pro nově spuštěné programy</string>
     <string name="linux_bgra_broken">vypnuto · Android na tomto telefonu je neumí bezpečně zobrazit</string>
     <string name="linux_bgra_unknown">vypnuto · nešlo ověřit, že jsou na tomto telefonu bezpečné</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">zapnuto · jasnější HDR hry a videa, vyšší spotřeba baterie · pro nově spuštěné programy</string>
+    <string name="linux_hdr_off">vypnuto · HDR hry a videa mají běžný jas</string>
     <string name="linux_error_not_verified">nelze ověřit, že stažený soubor pochází od Arch Linux ARM, proto se nerozbalil</string>
 </resources>

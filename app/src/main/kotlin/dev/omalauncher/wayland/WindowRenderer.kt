@@ -410,6 +410,7 @@ class WindowRenderer(
                 layer.alpha,
                 queued = !image.swapchain.mailbox,
                 token,
+                layer.surface.hdrNits ?: NOT_HDR,
             )
         if (measured != null) {
             server.presentationTimes.add(measured, feedback)
@@ -706,5 +707,6 @@ class WindowRenderer(
         /** Linux apps draw in software under proot: following a 120 Hz screen took twice the CPU and battery. */
         const val LINUX_APP_FPS = 60
         const val SCALE_SETTLES_MS = 150L
+        const val NOT_HDR = -1
     }
 }

@@ -298,5 +298,8 @@
     <string name="linux_bgra_off">uit · voor programma\'s die vanaf nu starten</string>
     <string name="linux_bgra_broken">uit · Android op deze telefoon kan ze niet veilig tonen</string>
     <string name="linux_bgra_unknown">uit · kon niet nagaan of ze veilig zijn op deze telefoon</string>
+    <string name="linux_hdr_title">hdr</string>
+    <string name="linux_hdr_on">aan · helderdere HDR-games en -video\'s, gebruikt meer batterij · voor programma\'s die vanaf nu starten</string>
+    <string name="linux_hdr_off">uit · HDR-games en -video\'s verschijnen met normale helderheid</string>
     <string name="linux_error_not_verified">kan niet bevestigen dat de download van Arch Linux ARM komt, dus die is niet uitgepakt</string>
 </resources>
