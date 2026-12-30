@@ -332,6 +332,10 @@ avoids it, so the scripts set it, for the native processes only: games started b
 it. ANGLE instead of zink hits the same fault. If a page freezes, look for those words in
 `adb logcat` and compare with `FEXWEBKIT_GL=llvmpipe`.
 
+PanVK also loses the GPU when GTK 4 clears parts of a window with `vkCmdClearAttachments`: fault 0x69 a few seconds
+after `gtk4-widget-factory` starts, then a black or frozen window, with GTK's Vulkan and OpenGL renderers and with
+PanVK 27.0.0 too. `GSK_GPU_DISABLE=clear`, set on Mali only, makes GTK clear with a shader instead.
+
 `linux/Gpu.kt` only switches guest apps to the GPU (`Proot.graphicsEnv`)
 after a check passes (vulkaninfo finds PanVK or Turnip, eglinfo gets zink),
 and checks again after every system update; if that fails, the ICD manifest

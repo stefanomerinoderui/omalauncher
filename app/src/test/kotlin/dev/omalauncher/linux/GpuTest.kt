@@ -44,6 +44,12 @@ class GpuTest {
         }
     }
 
+    @Test fun gtkClearsWithAShaderOnMaliOnly() {
+        assertTrue("GSK_GPU_DISABLE=clear" in GpuDrivers.of(GpuKind.MALI).env)
+        assertTrue(GpuDrivers.of(GpuKind.TURNIP).env.none { it.startsWith("GSK_") })
+        assertTrue(SOFTWARE_ENV.none { it.startsWith("GSK_") })
+    }
+
     @Test fun theSwapchainLayerIsOnForAGpuAndOffInSoftware() {
         assertTrue("OMALAUNCHER_VK_WSI=1" in GpuDrivers.of(GpuKind.MALI).env)
         assertTrue("OMALAUNCHER_VK_WSI_DISABLE=1" in SOFTWARE_ENV)

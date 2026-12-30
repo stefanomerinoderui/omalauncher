@@ -47,6 +47,7 @@ internal data class GpuDriver(
         "__EGL_VENDOR_LIBRARY_FILENAMES=/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
         "LIBGL_KOPPER_DRI2=true",
     ),
+    val gtkEnv: List<String> = emptyList(),
     val retryEnv: List<String> = emptyList(),
 ) {
     val env: List<String> =
@@ -58,7 +59,7 @@ internal data class GpuDriver(
             "MESA_SHADER_CACHE_MAX_SIZE=2G",
             "OMALAUNCHER_VK_WSI=1",
             "XDG_DATA_DIRS=/usr/local/share:/usr/share:${GpuDrivers.WSI_LAYER_DATA}",
-        ) + openGlEnv
+        ) + openGlEnv + gtkEnv
 
     val librarySha256: String
         get() = when (val payload = payload) {
@@ -149,6 +150,7 @@ internal object GpuDrivers {
         driverPath = "/usr/local/lib64/libvulkan_panfrost.so",
         icdPath = "/usr/local/share/vulkan/icd.d/panfrost_icd.aarch64.json",
         apiVersion = "1.4.363",
+        gtkEnv = listOf("GSK_GPU_DISABLE=clear"),
         retryEnv = listOf("PANVK_KBASE_TILER_IR=0"),
     )
 
