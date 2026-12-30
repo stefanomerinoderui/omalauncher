@@ -22,6 +22,19 @@ class LinuxIconTest {
         assertEquals(installed, resolveLinuxIcon(folder.root, "steam_icon_541640"))
     }
 
+    @Test fun aSmallIconIsUsedWhenThereIsNoOther() {
+        val small = icon("root/.local/share/icons/hicolor/32x32/apps/steam_icon_548430.png")
+
+        assertEquals(small, resolveLinuxIcon(folder.root, "steam_icon_548430"))
+    }
+
+    @Test fun aSharperIconWinsOverASmallOne() {
+        icon("usr/share/icons/hicolor/32x32/apps/mpv.png")
+        val sharp = icon("root/.local/share/icons/hicolor/scalable/apps/mpv.svg")
+
+        assertEquals(sharp, resolveLinuxIcon(folder.root, "mpv"))
+    }
+
     @Test fun anUnknownNameHasNoIcon() {
         assertNull(resolveLinuxIcon(folder.root, "applications-games"))
     }

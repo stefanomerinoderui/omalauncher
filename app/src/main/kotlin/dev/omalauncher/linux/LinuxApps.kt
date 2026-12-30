@@ -121,6 +121,8 @@ internal fun parseDesktopEntry(
 
 private val ICON_SIZES = listOf("256x256", "192x192", "128x128", "96x96", "72x72", "64x64", "48x48")
 
+private const val SMALL_ICON_SIZE = "32x32"
+
 fun resolveLinuxIcon(
     rootfs: File,
     icon: String,
@@ -132,7 +134,9 @@ fun resolveLinuxIcon(
             ICON_SIZES.map { "root/.local/share/icons/hicolor/$it/apps/$icon.png" } +
             "usr/share/icons/hicolor/scalable/apps/$icon.svg" +
             "usr/share/pixmaps/$icon.svg" +
-            "root/.local/share/icons/hicolor/scalable/apps/$icon.svg"
+            "root/.local/share/icons/hicolor/scalable/apps/$icon.svg" +
+            "usr/share/icons/hicolor/$SMALL_ICON_SIZE/apps/$icon.png" +
+            "root/.local/share/icons/hicolor/$SMALL_ICON_SIZE/apps/$icon.png"
     return candidates.map { File(rootfs, it) }.firstOrNull { it.isFile }
 }
 
