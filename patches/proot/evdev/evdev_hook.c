@@ -18,7 +18,6 @@
 #include "tracee/tracee.h"
 
 #define EVDEV_PLACEHOLDER "/dev/input/event0"
-#define EVIOC_TYPE 'E'
 #define EVIOC_MAX_SIZE 16384
 
 static bool is_event_path(const char *path) {
