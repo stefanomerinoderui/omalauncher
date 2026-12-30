@@ -137,7 +137,7 @@ class FexSteamScriptTest {
     @Test fun containerStandInLinksMissingRuntimeLibrariesAndAddsWebhelperFlags() {
         installSteamInRootfs()
         File(system, "usr/local/share/omalauncher").mkdirs()
-        File(system, "usr/local/share/omalauncher/fex-version").writeText("abc\n0006-robust-list-tracerpid-relink-thunks.patch\n")
+        File(system, "usr/local/share/omalauncher/fex-version").writeText("abc\n0006-robust-list-relink-thunks.patch\n")
         run()
 
         val runtime = File(home, ".local/share/Steam/steamrt64/pv-runtime/steam-runtime-steamrt/steamrt3c_platform_1/files/lib/x86_64-linux-gnu").apply { mkdirs() }

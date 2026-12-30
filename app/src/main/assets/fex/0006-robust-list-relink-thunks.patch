@@ -1,8 +1,6 @@
-Three fixes for Steam and for programs that reopen Vulkan, under Android and proot:
+Two fixes for Steam and for programs that reopen Vulkan, under Android and proot:
 - get_robust_list is not allowed by Android's seccomp filter. Keep the 64-bit list head and answer from
   it, as the 32-bit call already does.
-- proot traces every process, so TracerPid in /proc/self/status is never 0 and Steam takes its asserts
-  for breakpoints. Report 0.
 - A guest library that was unloaded and loaded again links the same host function to a new guest
   address. The first link stayed and pointed into unmapped memory. Replace it and drop its code.
 
@@ -103,86 +101,6 @@ index 7e1d307..c3b1070 100644
  
    /**
     * @brief Adds additional per-instruction granularity TSO enable/disable information for the given range.
-diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp
-index 9eb0706..cb59a4a 100644
---- a/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp
-+++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/EmulatedFiles/EmulatedFiles.cpp
-@@ -16,6 +16,7 @@ $end_info$
- #include <FEXCore/Config/Config.h>
- #include <FEXCore/Core/Context.h>
- #include <FEXCore/Core/CPUID.h>
-+#include <FEXCore/Utils/FileLoading.h>
- #include <FEXCore/Utils/LogManager.h>
- #include <FEXCore/fextl/fmt.h>
- #include <FEXCore/fextl/string.h>
-@@ -24,6 +25,7 @@ $end_info$
- 
- #include <git_version.h>
- 
-+#include <algorithm>
- #include <cstring>
- #include <fcntl.h>
- #include <filesystem>
-@@ -601,17 +603,53 @@ EmulatedFDManager::EmulatedFDManager(FEXCore::Context::Context* ctx)
- 
- EmulatedFDManager::~EmulatedFDManager() {}
- 
-+static bool AllDigits(std::string_view Text) {
-+  return !Text.empty() && std::all_of(Text.begin(), Text.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
-+}
-+
-+static bool IsProcStatus(std::string_view Path) {
-+  if (!Path.starts_with("/proc/") || !Path.ends_with("/status")) {
-+    return false;
-+  }
-+  std::string_view Middle = Path.substr(6, Path.size() - 13);
-+  if (Middle == "self" || Middle == "thread-self" || AllDigits(Middle)) {
-+    return true;
-+  }
-+  const auto Task = Middle.find("/task/");
-+  return Task != Middle.npos && (Middle.substr(0, Task) == "self" || AllDigits(Middle.substr(0, Task))) &&
-+         AllDigits(Middle.substr(Task + 6));
-+}
-+
-+// proot traces every process, so TracerPid is never 0 there. Steam takes that for a debugger.
-+static int32_t UntracedStatus(const char* pathname, int32_t flags) {
-+  fextl::string Status;
-+  if (!FEXCore::FileLoading::LoadFile(Status, pathname)) {
-+    return -1;
-+  }
-+  constexpr std::string_view Tracer = "TracerPid:\t";
-+  if (const auto Begin = Status.find(Tracer); Begin != Status.npos) {
-+    const auto Value = Begin + Tracer.size();
-+    Status.replace(Value, Status.find('\n', Value) - Value, "0");
-+  }
-+  int FD = GenTmpFD(pathname, flags);
-+  write(FD, Status.data(), Status.size());
-+  lseek(FD, 0, SEEK_SET);
-+  SealTmpFD(FD);
-+  return FD;
-+}
-+
- int32_t EmulatedFDManager::Open(const char* pathname, int flags, uint32_t mode) {
-   if (!pathname) {
-     return -1;
-   }
- 
-   const auto Creator = FDReadCreators.find(pathname);
--
--  if (Creator == FDReadCreators.end()) {
--    return -1;
-+  if (Creator != FDReadCreators.end()) {
-+    return Creator->second(CTX, AT_FDCWD, pathname, flags, mode);
-   }
--
--  return Creator->second(CTX, AT_FDCWD, pathname, flags, mode);
-+  if (IsProcStatus(pathname)) {
-+    return UntracedStatus(pathname, flags);
-+  }
-+  return -1;
- }
- 
- int32_t EmulatedFDManager::ProcAuxv(FEXCore::Context::Context* ctx, int32_t fd, const char* pathname, int32_t flags, mode_t mode) {
 diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
 index 68db273..ef79156 100644
 --- a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls/Passthrough.cpp
