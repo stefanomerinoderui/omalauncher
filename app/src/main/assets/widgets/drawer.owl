@@ -246,7 +246,7 @@ panel "app drawer" {
     ca {
       personal: "personal"; work: "treball"; apps: "aplicacions"; linux: "linux"; shortcuts: "dreceres"; android: "android"
       workApps: "aplicacions de treball"; workPaused: "aplicacions de treball en pausa"; linuxApps: "aplicacions de linux"; appStore: "botiga"
-      pin: "afegeix a l'inici"; info: "informació de l'aplicació"; uninstall: "desinstal·la"; remove: "treu"; edit: "edita"; voice: "edita per veu"; share: "comparteix"
+      pin: "afegeix a l'inici"; info: "informació de l'aplicació"; uninstall: "desinstal·la"; remove: "treu"; edit: "edita"; voice: "edita per veu"; share: "comparteix"; landscape: "bloca en horitzontal"; portrait: "bloca en vertical"; autorotate: "gira amb el telèfon"; fullscreen: "pantalla completa"; windowed: "en finestra"
       settings: "configuració"; turnOn: "activa"; pause: "posa en pausa"; installing: "instal·lant…"; installLinux: "instal·la linux"
       open: "obre"; ask: "pregunta"; askInstallLinux: "pregunta a un agent · instal·la linux"; askInstallAgent: "pregunta a un agent · instal·la'n un"
       askAgent: (bin, text) => "pregunta a ${bin}: ${text}"
@@ -254,7 +254,7 @@ panel "app drawer" {
     hr {
       personal: "osobno"; work: "posao"; apps: "aplikacije"; linux: "linux"; shortcuts: "prečaci"; android: "android"
       workApps: "poslovne aplikacije"; workPaused: "poslovne aplikacije su pauzirane"; linuxApps: "linux aplikacije"; appStore: "trgovina"
-      pin: "dodaj na početni"; info: "o aplikaciji"; uninstall: "deinstaliraj"; remove: "ukloni"; edit: "uredi"; voice: "uredi glasom"; share: "podijeli"
+      pin: "dodaj na početni"; info: "o aplikaciji"; uninstall: "deinstaliraj"; remove: "ukloni"; edit: "uredi"; voice: "uredi glasom"; share: "podijeli"; landscape: "zaključaj vodoravno"; portrait: "zaključaj okomito"; autorotate: "zakreći s telefonom"; fullscreen: "cijeli zaslon"; windowed: "u prozoru"
       settings: "postavke"; turnOn: "uključi"; pause: "pauziraj"; installing: "instaliranje…"; installLinux: "instaliraj linux"
       open: "otvori"; ask: "pitaj"; askInstallLinux: "pitaj agenta · instaliraj linux"; askInstallAgent: "pitaj agenta · instaliraj ga"
       askAgent: (bin, text) => "pitaj ${bin}: ${text}"
@@ -262,7 +262,7 @@ panel "app drawer" {
     bg {
       personal: "лични"; work: "служебни"; apps: "приложения"; linux: "linux"; shortcuts: "преки пътища"; android: "android"
       workApps: "служебни приложения"; workPaused: "служебните приложения са на пауза"; linuxApps: "приложения на linux"; appStore: "магазин"
-      pin: "към началния екран"; info: "за приложението"; uninstall: "деинсталиране"; remove: "премахване"; edit: "редактиране"; voice: "редактиране с глас"; share: "споделяне"
+      pin: "към началния екран"; info: "за приложението"; uninstall: "деинсталиране"; remove: "премахване"; edit: "редактиране"; voice: "редактиране с глас"; share: "споделяне"; landscape: "заключване хоризонтално"; portrait: "заключване вертикално"; autorotate: "завъртане с телефона"; fullscreen: "цял екран"; windowed: "в прозорец"
       settings: "настройки"; turnOn: "включване"; pause: "пауза"; installing: "инсталиране…"; installLinux: "инсталиране на linux"
       open: "отваряне"; ask: "питане"; askInstallLinux: "въпрос към агент · инсталиране на linux"; askInstallAgent: "въпрос към агент · инсталиране на агент"
       askAgent: (bin, text) => "въпрос към ${bin}: ${text}"
@@ -270,7 +270,7 @@ panel "app drawer" {
     sl {
       personal: "osebno"; work: "služba"; apps: "aplikacije"; linux: "linux"; shortcuts: "bližnjice"; android: "android"
       workApps: "delovne aplikacije"; workPaused: "delovne aplikacije so začasno ustavljene"; linuxApps: "aplikacije za linux"; appStore: "trgovina"
-      pin: "dodaj na začetni zaslon"; info: "podatki o aplikaciji"; uninstall: "odmesti"; remove: "odstrani"; edit: "uredi"; voice: "uredi z glasom"; share: "deli"
+      pin: "dodaj na začetni zaslon"; info: "podatki o aplikaciji"; uninstall: "odmesti"; remove: "odstrani"; edit: "uredi"; voice: "uredi z glasom"; share: "deli"; landscape: "zakleni ležeče"; portrait: "zakleni pokončno"; autorotate: "sukaj s telefonom"; fullscreen: "celozaslonsko"; windowed: "v oknu"
       settings: "nastavitve"; turnOn: "vklopi"; pause: "začasno ustavi"; installing: "nameščanje…"; installLinux: "namesti linux"
       open: "odpri"; ask: "vprašaj"; askInstallLinux: "vprašaj agenta · namesti linux"; askInstallAgent: "vprašaj agenta · namesti ga"
       askAgent: (bin, text) => "vprašaj ${bin}: ${text}"

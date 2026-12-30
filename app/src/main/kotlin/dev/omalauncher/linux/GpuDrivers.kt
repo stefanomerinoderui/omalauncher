@@ -128,9 +128,9 @@ internal object GpuDrivers {
     const val WSI_LAYER_DATA = "/usr/local/omalauncher-mesa/share"
     const val WSI_LAYER_JSON = "$WSI_LAYER_DATA/vulkan/implicit_layer.d/omalauncher_wsi.json"
     const val LEGACY_WSI_LAYER_JSON = "/usr/local/share/vulkan/implicit_layer.d/omalauncher_wsi.json"
-    const val MESA_ZINK_TAR_SHA256 = "27082a267cbf04f596e8893109f04192efcb65f9c256cecf9060ce9c659588b9"
+    const val MESA_ZINK_TAR_SHA256 = "f24e2ef0d35bc3873e6f24ce4f7c58d1cfed577aa305208e19a3bb7a629628c5"
     /** libEGL_mesa.so after extract. sha256sum follows the symlink. */
-    const val MESA_ZINK_LIB_SHA256 = "20881b622ee73321c9bbe2094a3d0f09e8d9bdf60c6a0a2a7e48f6714585ad30"
+    const val MESA_ZINK_LIB_SHA256 = "4bb44847decbb07753f8de27e90f324b7af81df2247719fb58b061ae4fcf47ed"
     /**
      * The archive's sha256, written after a good extract. Zink lives in
      * libgallium, so a rebuilt bundle can keep the same libEGL; this changes anyway.

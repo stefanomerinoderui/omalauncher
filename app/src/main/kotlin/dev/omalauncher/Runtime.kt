@@ -881,10 +881,7 @@ class Runtime(
             context.getSystemService(ActivityManager::class.java).appTasks.firstOrNull {
                 runCatching { it.taskInfo?.baseIntent?.data?.lastPathSegment }.getOrNull() == handle
             }
-        if (task == null) {
-            wm.openAppWindow(handle)
-            return true
-        }
+        if (task == null) return wm.reopen(window)
         return runCatching { task.moveToFront() }.isSuccess
     }
 

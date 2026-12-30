@@ -96,10 +96,21 @@ class WindowManager : WindowManagerHooks {
         main.post {
             if (!choosingSize.remove(toplevel)) return@post
             val handle = handleOf(toplevel) ?: return@post
-            val size = synchronized(server) { toplevel.xdg.effectiveGeometry }
-            val unit = if (toplevel.client.pixelUnits) 1 else scale
-            openAppWindow(handle, Size(size.width * unit, size.height * unit))
+            openAppWindow(handle, shownSize(toplevel))
         }
+    }
+
+    private fun shownSize(window: XdgToplevel): Size {
+        val size = synchronized(server) { window.xdg.effectiveGeometry }
+        val unit = if (window.client.pixelUnits) 1 else scale
+        return Size(size.width * unit, size.height * unit)
+    }
+
+    @MainThread
+    fun reopen(window: XdgToplevel): Boolean {
+        val handle = handleOf(window) ?: return false
+        openAppWindow(handle, if (window.fullscreen || !floats(window)) null else shownSize(window))
+        return true
     }
 
     override fun toplevelDestroyed(toplevel: XdgToplevel) {
