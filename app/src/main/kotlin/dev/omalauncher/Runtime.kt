@@ -139,6 +139,7 @@ import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.Fex
 import dev.omalauncher.linux.isFexProcess
+import dev.omalauncher.linux.sizesItselfInPixels
 import dev.omalauncher.linux.autostartCommands
 import dev.omalauncher.linux.FloatingWindows
 import dev.omalauncher.linux.GamepadBridge
@@ -592,6 +593,7 @@ class Runtime(
         scope.launch { gpu.recheck() }
         server.offersPointerCapture = { !fex.installed || proot.hostFile(Fex.THUNK_STAMP).exists() }
         server.takesEveryEvent = { client -> !fex.installed || !isFexProcess(client.pid) }
+        server.sizesItselfInPixels = { client -> sizesItselfInPixels(client.pid) }
         scope.launch { snapshotFlow { gpu.active }.collect { updateOutput() } }
     }
 

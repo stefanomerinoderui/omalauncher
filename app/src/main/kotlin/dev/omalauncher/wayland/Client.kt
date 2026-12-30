@@ -71,9 +71,22 @@ class Client(
         all(OutputResource::class.java).forEach { it.sendState() }
     }
 
+    @Volatile
+    internal var scalesFractionally = false
+        private set
+
+    internal fun scaleFractionally() {
+        scalesFractionally = true
+        changeUnits(pixels = false)
+    }
+
     fun usePixelUnits() {
-        if (pixelUnits) return
-        pixelUnits = true
+        if (!scalesFractionally) changeUnits(pixels = true)
+    }
+
+    private fun changeUnits(pixels: Boolean) {
+        if (pixelUnits == pixels) return
+        pixelUnits = pixels
         all(OutputResource::class.java).forEach { it.sendState() }
         server.windowManager.clientUnitsChanged(this)
     }

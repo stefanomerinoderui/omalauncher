@@ -56,6 +56,7 @@ class WaylandServer(
             Global("xdg_wm_base", 6, ::XdgWmBase),
             Global("zxdg_decoration_manager_v1", 1, ::DecorationManager),
             Global("wp_viewporter", 1, ::ViewporterResource),
+            Global("wp_fractional_scale_manager_v1", 1, ::FractionalScaleManagerResource) { takesEveryEvent(it) && !sizesItselfInPixels(it) },
             Global("wp_single_pixel_buffer_manager_v1", 1, ::SinglePixelBufferManagerResource),
             Global("wp_alpha_modifier_v1", 1, ::AlphaModifierResource),
             Global("wp_content_type_manager_v1", 1, ::ContentTypeManagerResource),
@@ -77,6 +78,9 @@ class WaylandServer(
 
     @Volatile
     var takesEveryEvent: (Client) -> Boolean = { true }
+
+    @Volatile
+    var sizesItselfInPixels: (Client) -> Boolean = { false }
 
     val constraints = mutableStateListOf<PointerConstraint>()
 
@@ -179,6 +183,18 @@ class WaylandServer(
     fun rendererLeft(window: XdgToplevel) {
         wsi.rendererLeft(window)
         answerWhileClosing(window)
+    }
+
+    @Synchronized
+    internal fun preferScale(
+        window: XdgToplevel,
+        scale: Int,
+    ) {
+        window.preferredScale = scale
+        window.client
+            .all(FractionalScaleResource::class.java)
+            .filter { toplevelOf(it.surface) === window }
+            .forEach { it.prefer(scale) }
     }
 
     @Synchronized

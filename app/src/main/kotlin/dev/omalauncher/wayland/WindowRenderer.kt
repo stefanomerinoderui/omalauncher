@@ -616,7 +616,7 @@ class WindowRenderer(
     private fun buildScene(): List<Layer> {
         val g = window.xdg.effectiveGeometry
         val output = if (window.client.pixelUnits) 1 else server.output.scale
-        val scale = output * fitScale(g.width * output, g.height * output, width, visibleBottom())
+        val scale = drawnScale(output * fitScale(g.width * output, g.height * output, width, visibleBottom()))
         val layers = ArrayList<Layer>()
         contentOffset = centeredOffset(g.width * scale, g.height * scale, width, visibleBottom())
         addTree(layers, window.surface, contentOffset.first - g.x * scale, contentOffset.second - g.y * scale, scale, inPopup = false)
@@ -628,6 +628,20 @@ class WindowRenderer(
         }
         return layers
     }
+
+    private fun drawnScale(fitting: Float): Float {
+        if (!window.client.scalesFractionally) return fitting
+        val fraction = fractionalScale(fitting)
+        if (fraction != offeredScale) {
+            offeredScale = fraction
+            handler.removeCallbacks(offerScale)
+            handler.postDelayed(offerScale, SCALE_SETTLES_MS)
+        }
+        return scaleOf(fraction)
+    }
+
+    private var offeredScale = 0
+    private val offerScale = Runnable { server.preferScale(window, offeredScale) }
 
     private fun addTree(
         layers: MutableList<Layer>,
@@ -691,5 +705,6 @@ class WindowRenderer(
     private companion object {
         /** Linux apps draw in software under proot: following a 120 Hz screen took twice the CPU and battery. */
         const val LINUX_APP_FPS = 60
+        const val SCALE_SETTLES_MS = 150L
     }
 }

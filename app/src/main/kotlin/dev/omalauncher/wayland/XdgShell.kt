@@ -237,6 +237,8 @@ class XdgToplevel(
         awaitingPong = false
     }
 
+    internal var preferredScale: Int? = null
+
     var title by mutableStateOf("")
         private set
     var appId by mutableStateOf("")
