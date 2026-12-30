@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Omalauncher <noreply@invalid>
+Date: Wed, 30 Dec 2026 17:30:00 -0300
+Subject: [PATCH] Windows: Don't use the process heap to read the path of a
+ mapped image
+
+NotifyMapViewOfSection reads it with ThreadCreationMutex held. A thread
+whose allocation grows the process heap holds the heap's lock and waits
+for that mutex in NotifyMemoryAlloc, so loading a DLL at that moment
+stopped both: Deep Rock Galactic hung in 7 of 20 starts.
+---
+ Source/Windows/Common/Module.h | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/Source/Windows/Common/Module.h b/Source/Windows/Common/Module.h
+index 2076e1f..2475283 100644
+--- a/Source/Windows/Common/Module.h
++++ b/Source/Windows/Common/Module.h
+@@ -32,10 +32,14 @@ inline fextl::string GetSectionFilePath(uint64_t Address) {
+     return {};
+   }
+ 
+-  STRING PathA;
+-  RtlUnicodeStringToAnsiString(&PathA, &Buffer.Info.SectionFileName, TRUE);
+-  fextl::string Path(PathA.Buffer);
+-  RtlFreeAnsiString(&PathA);
++  // This runs with ThreadCreationMutex held, so it can't allocate from the process heap: a thread growing that heap holds its lock
++  // while NotifyMemoryAlloc waits for the mutex.
++  const auto& PathW = Buffer.Info.SectionFileName;
++  constexpr size_t MaxBytesPerUTF16Unit = 3;
++  fextl::string Path(PathW.Length / sizeof(WCHAR) * MaxBytesPerUTF16Unit, '\0');
++  DWORD PathSize {};
++  RtlUnicodeToMultiByteN(Path.data(), Path.size(), &PathSize, PathW.Buffer, PathW.Length);
++  Path.resize(PathSize);
+ 
+   return Path;
+ }
+-- 
+2.98.0
+
