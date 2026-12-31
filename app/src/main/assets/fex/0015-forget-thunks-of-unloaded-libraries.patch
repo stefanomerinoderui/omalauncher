@@ -1,0 +1,105 @@
+Forget the thunk trampolines of an unloaded host library when the guest maps its addresses
+
+The Vulkan thunks link the address of each host function to a guest function. When the host driver
+is unloaded, the links stay. If the guest then maps a library at the same place, a call to its code
+at a linked address runs the trampoline, which jumps to x86 code as if it were ARM code. Steam died
+this way at start: its tray library landed where a Vulkan driver had been.
+
+Drop the links in every range the guest maps. Also note the page of a trampoline's compiled block, so
+that invalidating the range removes it; before, such a block stayed for good.
+
+diff --git a/FEXCore/Source/Interface/Context/Context.h b/FEXCore/Source/Interface/Context/Context.h
+index 35fa53f..b816647 100644
+--- a/FEXCore/Source/Interface/Context/Context.h
++++ b/FEXCore/Source/Interface/Context/Context.h
+@@ -17,6 +17,7 @@
+ #include <FEXCore/fextl/memory.h>
+ #include <FEXCore/fextl/set.h>
+ #include <FEXCore/fextl/string.h>
++#include <FEXCore/fextl/map.h>
+ #include <FEXCore/fextl/unordered_map.h>
+ #include <FEXCore/fextl/vector.h>
+ 
+@@ -239,6 +240,7 @@ public:
+   AddCustomIREntrypoint(uintptr_t Entrypoint, CustomIREntrypointHandler Handler, void* Creator = nullptr, void* Data = nullptr);
+ 
+   void AddThunkTrampolineIRHandler(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) override;
++  void RemoveThunkTrampolineIRHandlers(uint64_t Start, uint64_t Length) override;
+ 
+   void AddForceTSOInformation(const IntervalList<uint64_t>& ValidRanges, fextl::set<uint64_t>&& Instructions) override;
+ 
+@@ -501,7 +503,7 @@ private:
+     void* Creator;
+     void* Data;
+   };
+-  fextl::unordered_map<uint64_t, CustomIRHandlerEntry> CustomIRHandlers;
++  fextl::map<uint64_t, CustomIRHandlerEntry> CustomIRHandlers;
+   void ReplaceCustomIREntrypoint(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, CustomIRHandlerEntry Entry);
+   IntervalList<uint64_t> ForceTSOValidRanges; // The ranges for which ForceTSOInstructions has populated data
+   fextl::set<uint64_t> ForceTSOInstructions;
+diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
+index f5ae901..c6f2e34 100644
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -996,6 +996,11 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
+         SyscallHandler->MarkGuestExecutableRange(Thread, CodePage, FEXCore::Utils::FEX_PAGE_SIZE);
+       }
+     }
++  } else {
++    // Custom IR has no guest code to protect, but its block must go when the range is invalidated.
++    const std::array<uint64_t, 1> EntryPoints {GuestRIP};
++    CodePages.push_back(GuestRIP & FEXCore::Utils::FEX_PAGE_MASK);
++    Thread->LookupCache->AddBlockExecutableRange(Thread, EntryPoints, CodePages.front(), FEXCore::Utils::FEX_PAGE_SIZE);
+   }
+ 
+   // Disk Cache
+@@ -1150,6 +1155,19 @@ void ContextImpl::AddThunkTrampolineIRHandler(FEXCore::Core::InternalThreadState
+   }
+ }
+ 
++void ContextImpl::RemoveThunkTrampolineIRHandlers(uint64_t Start, uint64_t Length) {
++  if (!HasCustomIRHandlers.load(std::memory_order_relaxed)) {
++    return;
++  }
++
++  std::unique_lock lk(CustomIRMutex);
++  const auto End = CustomIRHandlers.lower_bound(Start + Length);
++  for (auto it = CustomIRHandlers.lower_bound(Start); it != End;) {
++    it = it->second.Creator == ThunkHandler ? CustomIRHandlers.erase(it) : std::next(it);
++  }
++  HasCustomIRHandlers = !CustomIRHandlers.empty();
++}
++
+ void ContextImpl::AddForceTSOInformation(const IntervalList<uint64_t>& ValidRanges, fextl::set<uint64_t>&& Instructions) {
+   LogMan::Throw::AFmt(CodeInvalidationMutex.try_lock() == false, "CodeInvalidationMutex needs to be unique_locked here");
+   ForceTSOValidRanges.Insert(ValidRanges);
+diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
+index c3b1070..114a654 100644
+--- a/FEXCore/include/FEXCore/Core/Context.h
++++ b/FEXCore/include/FEXCore/Core/Context.h
+@@ -176,6 +176,13 @@ public:
+   FEX_DEFAULT_VISIBILITY virtual void
+   AddThunkTrampolineIRHandler(FEXCore::Core::InternalThreadState* Thread, uintptr_t Entrypoint, uintptr_t GuestThunkEntrypoint) = 0;
+ 
++  /**
++   * @brief Forgets the thunk trampolines in a range that the guest has just mapped.
++   *
++   * The host library whose functions were linked there has been unloaded. Compiled code for the range must be invalidated afterwards.
++   */
++  FEX_DEFAULT_VISIBILITY virtual void RemoveThunkTrampolineIRHandlers(uint64_t Start, uint64_t Length) = 0;
++
+   /**
+    * @brief Adds additional per-instruction granularity TSO enable/disable information for the given range.
+    *
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
+index a40b94e..f813c69 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
+@@ -342,6 +342,7 @@ void* SyscallHandler::GuestMmap(bool Is64Bit, FEXCore::Core::InternalThreadState
+       }
+     }
+ 
++    CTX->RemoveThunkTrampolineIRHandlers(Result, Size);
+     LateMetadata = TrackMmap(Thread, Result, length, prot, flags, fd, offset, CachedSection);
+     PendingResourceDeletion = VMATracking.HasPendingResourceDeletions();
+   }
