@@ -55,7 +55,10 @@ struct fastpath_state {
 #define SYS_munmap 215
 #define SYS_mmap 222
 #define SYS_mprotect 226
+#include "fastpath_helpers.h"
+
 #define SYS_statx 291
+#define SYS_openat2 437
 #define SYS_faccessat2 439
 
 #define AT_FDCWD (-100)
@@ -621,6 +624,12 @@ static long libc_result(long r) {
 // They are looked up when the library is loaded: dlsym is not for signal handlers, close is.
 extern void *dlsym(void *handle, const char *name) __attribute__((weak));
 static int (*libc_openat)(int, const char *, int, u32);
+static int (*libc_open_2)(const char *, int);
+static int (*libc_openat_2)(int, const char *, int);
+static void *(*libc_fopen)(const char *, const char *);
+static void *(*libc_fdopen)(int, const char *);
+static void *(*libc_opendir)(const char *);
+static void *(*libc_fdopendir)(int);
 static int (*libc_close)(int);
 static int (*libc_faccessat)(int, const char *, int, int);
 static long (*libc_readlink_chk)(const char *, char *, u64, u64);
@@ -657,11 +666,19 @@ static void scrub_preload(void) {
     *to = (char *)0;
 }
 
-__attribute__((constructor)) static void find_libc_functions(void) {
+static void find_libc_functions(void) {
     void *const next = (void *)-1L;  // RTLD_NEXT
     if (!dlsym) return;
-    scrub_preload();
     libc_openat = dlsym(next, "openat64");
+    libc_open_2 = dlsym(next, "__open64_2");
+    if (!libc_open_2) libc_open_2 = dlsym(next, "__open_2");
+    libc_openat_2 = dlsym(next, "__openat64_2");
+    if (!libc_openat_2) libc_openat_2 = dlsym(next, "__openat_2");
+    libc_fopen = dlsym(next, "fopen64");
+    if (!libc_fopen) libc_fopen = dlsym(next, "fopen");
+    libc_fdopen = dlsym(next, "fdopen");
+    libc_opendir = dlsym(next, "opendir");
+    libc_fdopendir = dlsym(next, "fdopendir");
     libc_close = dlsym(next, "close");
     libc_faccessat = dlsym(next, "faccessat");
     libc_readlink_chk = dlsym(next, "__readlink_chk");
@@ -669,6 +686,11 @@ __attribute__((constructor)) static void find_libc_functions(void) {
     libc_realpath = dlsym(next, "realpath");
     libc_realpath_chk = dlsym(next, "__realpath_chk");
     libc_getcwd = dlsym(next, "getcwd");
+}
+__attribute__((constructor)) static void prepare_library(void) {
+    if (!dlsym) return;
+    scrub_preload();
+    find_libc_functions();
 }
 
 // stat shows the guest's ids in place of proot's own (src/extension/fake_id0).
@@ -818,12 +840,154 @@ static long readlink_at(int dirfd, const char *path, char *out, u64 size) {
     return libc_result(r);
 }
 
-static int open_at(int dirfd, const char *path, int flags, u32 mode) {
+static int resolve_in_root(int dirfd, const char *path, int follow, struct found *f, long *result) {
+    if (!path || !path[0] || dirfd < 0) return SLOW;
+    int index;
+    const struct snapshot *s = ready(&index);
+    if (!s || (s->flags & FASTPATH_HOST_OVERLAP)) return SLOW;
+    f->s = s;
+    f->links = f->base_link = f->dir_suffix = 0;
+    const u32 paths = shared->paths;
+    struct kstat *const st = &f->st;
+    char *const host = f->host, *const link = f->link;
+    const u32 link_size = sizeof f->link;
+
+    char fd_name[40];
+    proc_fd(fd_name, dirfd);
+    long base_len = fast(SYS_readlinkat, AT_FDCWD, (long)fd_name, (long)host, ROOT_MAX + GUEST_MAX);
+    if (base_len < (long)s->root_length || base_len >= (long)(ROOT_MAX + GUEST_MAX)) return SLOW;
+    host[base_len] = 0;
+    if (!same(host, s->root, s->root_length)) return SLOW;
+    const u32 root_guest_len = (u32)base_len - s->root_length;
+    if (root_guest_len > GUEST_MAX || (root_guest_len && host[s->root_length] != '/')) return SLOW;
+    const char deleted[] = " (deleted)";
+    if (root_guest_len >= sizeof deleted - 1 && same(host + base_len - (sizeof deleted - 1), deleted, sizeof deleted - 1)) return SLOW;
+
+    char *guest = host + s->root_length;
+    if (binding_of(s, guest, root_guest_len) != OUTSIDE) return SLOW;
+    const u64 base_hash = hash_more(HASH_START, guest, root_guest_len);
+    u32 n = root_guest_len;
+    u64 hash = base_hash;
+
+    char todo[GUEST_MAX + 1];
+    u32 end = 0, at = 0, original = 0, links = 0;
+    for (u32 i = 0; path[i]; i++) {
+        if (end == GUEST_MAX) return SLOW;
+        todo[end++] = path[i];
+    }
+    int want_dir = 0;
+    while (end && todo[end - 1] == '/') end--, want_dir = 1;
+
+    for (;;) {
+        while (at < end && todo[at] == '/') at++;
+        if (at == end) break;
+        const u32 start = at;
+        while (at < end && todo[at] != '/') at++;
+        const u32 len = at - start;
+        u32 rest = at;
+        while (rest < end && todo[rest] == '/') rest++;
+        const int last = rest == end, callers = start >= original;
+
+        if (len == 1 && todo[start] == '.') {
+            if (last && callers) want_dir = 1;
+            continue;
+        }
+        if (len == 2 && todo[start] == '.' && todo[start + 1] == '.') {
+            if (n > root_guest_len) {
+                if (lstat_host(host, st) || (st->st_mode & S_IFMT) != S_IFDIR) return SLOW;
+                while (n > root_guest_len && guest[--n] != '/') {}
+                guest[n] = 0;
+                hash = hash_more(HASH_START, guest, n);
+            }
+            if (last && callers) want_dir = 1;
+            continue;
+        }
+        if (len > NAME_LIMIT || n + 1 + len > GUEST_MAX || reserved_name(todo + start, len)) return SLOW;
+
+        const u32 parent = n;
+        const u64 parent_hash = hash;
+        guest[n++] = '/';
+        for (u32 i = 0; i < len; i++) guest[n++] = todo[start + i];
+        guest[n] = 0;
+        hash = hash_more(parent_hash, guest + parent, n - parent);
+        const u64 key = key_of(hash, paths, index);
+        if (!last && known_dir(key)) continue;
+
+        long r = lstat_host(host, st);
+        if (r == -ENOENT) {
+            *result = r;
+            return ANSWERED;
+        }
+        if (r) return SLOW;
+
+        if ((st->st_mode & S_IFMT) == S_IFLNK) {
+            long t = fast(SYS_readlinkat, AT_FDCWD, (long)host, (long)link, link_size - 1);
+            if (t <= 0 || t >= (long)link_size - 1) return SLOW;
+            link[t] = 0;
+            u32 name = t;
+            while (name && link[name - 1] != '/') name--;
+            if (reserved_name(link + name, t - name)) return SLOW;
+            if (last && callers && !want_dir && !follow) {
+                f->link_length = t;
+                return FOUND;
+            }
+            if (++links > LINK_LIMIT) return SLOW;
+            f->links = links;
+
+            if (link[0] == '/') {
+                if ((u32)t >= s->root_length && same(link, s->root, s->root_length) &&
+                    (link[s->root_length] == '/' || !link[s->root_length]))
+                    return SLOW;
+                n = root_guest_len;
+                hash = base_hash;
+            } else {
+                n = parent;
+                hash = parent_hash;
+            }
+            guest[n] = 0;
+
+            const u32 left = end - rest, moved = left ? t + 1 : t;
+            if (moved + left > GUEST_MAX) return SLOW;
+            if (moved > rest)
+                for (u32 i = left; i--;) todo[moved + i] = todo[rest + i];
+            else
+                for (u32 i = 0; i < left; i++) todo[moved + i] = todo[rest + i];
+            for (u32 i = 0; i < (u32)t; i++) todo[i] = link[i];
+            if (left) todo[t] = '/';
+            original = moved + (original > rest ? original - rest : 0);
+            end = moved + left;
+            at = 0;
+            continue;
+        }
+
+        if (last) {
+            if ((!callers || (st->st_mode & S_IFMT) == S_IFDIR) && !owner_has_access(st)) return SLOW;
+            if (want_dir && (st->st_mode & S_IFMT) != S_IFDIR) {
+                *result = -ENOTDIR;
+                return ANSWERED;
+            }
+            return FOUND;
+        }
+        if ((st->st_mode & S_IFMT) != S_IFDIR) {
+            *result = -ENOTDIR;
+            return ANSWERED;
+        }
+        if (shared->paths == paths) remember_dir(key);
+    }
+
+    u32 name = s->root_length + n;
+    while (name && host[name - 1] != '/') name--;
+    if (reserved_name(host + name, s->root_length + n - name)) return SLOW;
+    if (lstat_host(host, st) || (st->st_mode & S_IFMT) != S_IFDIR || !owner_has_access(st)) return SLOW;
+    return FOUND;
+}
+
+static int open_at_impl(int dirfd, const char *path, int flags, u32 mode, int use_libc) {
     struct found f;
     long r;
     // Only what reads: nothing is made, emptied or written. And only files and directories, which
     // open at once (see libc_function()).
-    int how = (flags & O_ACCMODE) || (flags & ~(O_CLOEXEC | O_NOCTTY | O_NONBLOCK | O_DIRECTORY | O_NOFOLLOW | O_LARGEFILE | O_PATH))
+    int how = !fp_is_read_open_flags((unsigned long)(unsigned int)flags)
                   ? SLOW
                   : resolve(dirfd, path, !(flags & O_NOFOLLOW), &f, &r);
     if (how == FOUND) {
@@ -837,10 +1001,52 @@ static int open_at(int dirfd, const char *path, int flags, u32 mode) {
     if (how != SLOW) COUNT(0);
     else {
         COUNT(1);
-        if (libc_openat) return libc_openat(dirfd, path, flags, mode);
+        if (use_libc && libc_openat) return libc_openat(dirfd, path, flags, mode);
         r = slow(SYS_openat, dirfd, (long)path, flags, mode, 0, 0);
     }
     return libc_result(r);
+}
+
+static int open_at(int dirfd, const char *path, int flags, u32 mode) {
+    return open_at_impl(dirfd, path, flags, mode, 1);
+}
+
+static long openat2_at(int dirfd, const char *path, const struct fp_open_how *how, u64 size) {
+    const int kind = fp_openat2_kind(how, size);
+    if (kind == 1) return open_at_impl(dirfd, path, (int)how->flags, 0, 0);
+    if (kind == 2) {
+        struct found f;
+        long r;
+        int res = resolve_in_root(dirfd, path, !(how->flags & O_NOFOLLOW), &f, &r);
+        if (res == FOUND) {
+            res = SLOW;
+            const u32 type = f.st.st_mode & S_IFMT;
+            if ((type == S_IFREG || type == S_IFDIR) && plain(&f)) {
+                r = fast(SYS_openat, AT_FDCWD, (long)f.host, (int)how->flags, 0);
+                if (r >= 0) res = FOUND;
+            }
+        }
+        if (res != SLOW) {
+            COUNT(0);
+            return libc_result(r);
+        }
+    }
+    COUNT(1);
+    return libc_result(slow(SYS_openat2, dirfd, (long)path, (long)how, (long)size, 0, 0));
+}
+
+static int close_impl(int fd, int use_libc) {
+    int index;
+    const struct snapshot *s = fd >= 0 ? ready(&index) : 0;
+    struct kstat st;
+    if (s && s->root_dev && !fast(SYS_fstat, fd, (long)&st, 0, 0) && st.st_dev == s->root_dev &&
+        ((st.st_mode & S_IFMT) == S_IFREG || (st.st_mode & S_IFMT) == S_IFDIR)) {
+        COUNT(0);
+        return libc_result(fast(SYS_close, fd, 0, 0, 0));
+    }
+    COUNT(1);
+    if (use_libc && libc_close) return libc_close(fd);
+    return libc_result(slow(SYS_close, fd, 0, 0, 0, 0, 0));
 }
 
 #define EXPORT __attribute__((visibility("default")))
@@ -885,22 +1091,75 @@ EXPORT int open(const char *path, int flags, u32 mode) { return open_at(AT_FDCWD
 EXPORT int open64(const char *path, int flags, u32 mode) { return open_at(AT_FDCWD, path, flags, mode); }
 EXPORT int openat(int dirfd, const char *path, int flags, u32 mode) { return open_at(dirfd, path, flags, mode); }
 EXPORT int openat64(int dirfd, const char *path, int flags, u32 mode) { return open_at(dirfd, path, flags, mode); }
+EXPORT int __open_2(const char *path, int flags) {
+    if (fp_is_read_open_flags((unsigned long)(unsigned int)flags)) return open_at(AT_FDCWD, path, flags, 0);
+    return libc_open_2 ? libc_open_2(path, flags) : open_at(AT_FDCWD, path, flags, 0);
+}
+EXPORT int __open64_2(const char *path, int flags) { return __open_2(path, flags); }
+EXPORT int __openat_2(int dirfd, const char *path, int flags) {
+    if (fp_is_read_open_flags((unsigned long)(unsigned int)flags)) return open_at(dirfd, path, flags, 0);
+    return libc_openat_2 ? libc_openat_2(dirfd, path, flags) : open_at(dirfd, path, flags, 0);
+}
+EXPORT int __openat64_2(int dirfd, const char *path, int flags) { return __openat_2(dirfd, path, flags); }
+
+static void *fopen_impl(const char *path, const char *mode) {
+    if (!libc_fopen) find_libc_functions();
+    int cloexec = 0;
+    if (libc_fdopen && fp_read_fopen_cloexec(mode, &cloexec)) {
+        struct found f;
+        long r;
+        int how = resolve(AT_FDCWD, path, 1, &f, &r);
+        if (how == ANSWERED) {
+            COUNT(0);
+            libc_result(r);
+            return 0;
+        }
+        if (how == FOUND && (f.st.st_mode & S_IFMT) == S_IFREG && plain(&f)) {
+            long fd = fast(SYS_openat, AT_FDCWD, (long)f.host, cloexec ? O_CLOEXEC : 0, 0);
+            if (fd >= 0) {
+                COUNT(0);
+                void *stream = libc_fdopen((int)fd, mode);
+                if (stream) return stream;
+                fast(SYS_close, fd, 0, 0, 0);
+                return 0;
+            }
+        }
+    }
+    COUNT(1);
+    return libc_fopen ? libc_fopen(path, mode) : 0;
+}
+EXPORT void *fopen(const char *path, const char *mode) { return fopen_impl(path, mode); }
+EXPORT void *fopen64(const char *path, const char *mode) { return fopen_impl(path, mode); }
+
+EXPORT void *opendir(const char *path) {
+    if (!libc_opendir) find_libc_functions();
+    if (libc_fdopendir) {
+        struct found f;
+        long r;
+        int how = resolve(AT_FDCWD, path, 1, &f, &r);
+        if (how == ANSWERED) {
+            COUNT(0);
+            libc_result(r);
+            return 0;
+        }
+        if (how == FOUND && (f.st.st_mode & S_IFMT) == S_IFDIR && plain(&f)) {
+            long fd = fast(SYS_openat, AT_FDCWD, (long)f.host, O_DIRECTORY | O_CLOEXEC | O_NONBLOCK, 0);
+            if (fd >= 0) {
+                COUNT(0);
+                void *dir = libc_fdopendir((int)fd);
+                if (dir) return dir;
+                fast(SYS_close, fd, 0, 0, 0);
+                return 0;
+            }
+        }
+    }
+    COUNT(1);
+    return libc_opendir ? libc_opendir(path) : 0;
+}
 
 // proot wants to see a close for what it keeps track of by descriptor: pipes, sockets and files
 // of /proc. A file or directory of the rootfs' filesystem is none of those.
-EXPORT int close(int fd) {
-    int index;
-    const struct snapshot *s = fd >= 0 ? ready(&index) : 0;
-    struct kstat st;
-    if (s && s->root_dev && !fast(SYS_fstat, fd, (long)&st, 0, 0) && st.st_dev == s->root_dev &&
-        ((st.st_mode & S_IFMT) == S_IFREG || (st.st_mode & S_IFMT) == S_IFDIR)) {
-        COUNT(0);
-        return libc_result(fast(SYS_close, fd, 0, 0, 0));
-    }
-    COUNT(1);
-    if (libc_close) return libc_close(fd);
-    return libc_result(slow(SYS_close, fd, 0, 0, 0, 0, 0));
-}
+EXPORT int close(int fd) { return close_impl(fd, 1); }
 
 // getxattr, listxattr and their forms for a symlink itself: proot only translates the path. It
 // opens up a file whose owner lacks access first.
@@ -1023,6 +1282,46 @@ EXPORT char *__realpath_chk(const char *path, char *resolved, u64 space) {
 
 // libuv, and so node, calls statx by number. Anything else passes through. In assembly, as libc
 // has it: a clone made this way comes back on another stack.
+long syscall_openat(long nr, int dirfd, const char *path, int flags, u32 mode) __attribute__((visibility("hidden")));
+long syscall_openat(long nr, int dirfd, const char *path, int flags, u32 mode) {
+    (void)nr;
+    return open_at_impl(dirfd, path, flags, mode, 0);
+}
+long syscall_openat2(long nr, int dirfd, const char *path, const struct fp_open_how *how, u64 size) __attribute__((visibility("hidden")));
+long syscall_openat2(long nr, int dirfd, const char *path, const struct fp_open_how *how, u64 size) {
+    (void)nr;
+    return openat2_at(dirfd, path, how, size);
+}
+long syscall_close(long nr, int fd) __attribute__((visibility("hidden")));
+long syscall_close(long nr, int fd) {
+    (void)nr;
+    return close_impl(fd, 0);
+}
+long syscall_newfstatat(long nr, int dirfd, const char *path, struct kstat *out, int flags) __attribute__((visibility("hidden")));
+long syscall_newfstatat(long nr, int dirfd, const char *path, struct kstat *out, int flags) {
+    (void)nr;
+    return stat_at(dirfd, path, out, flags);
+}
+long syscall_fstat(long nr, int fd, struct kstat *out) __attribute__((visibility("hidden")));
+long syscall_fstat(long nr, int fd, struct kstat *out) {
+    (void)nr;
+    return fstat_fd(fd, out);
+}
+long syscall_faccessat(long nr, int dirfd, const char *path, int mode) __attribute__((visibility("hidden")));
+long syscall_faccessat(long nr, int dirfd, const char *path, int mode) {
+    (void)nr;
+    return access_at(dirfd, path, mode, 0);
+}
+long syscall_faccessat2(long nr, int dirfd, const char *path, int mode, int flags) __attribute__((visibility("hidden")));
+long syscall_faccessat2(long nr, int dirfd, const char *path, int mode, int flags) {
+    (void)nr;
+    return access_at(dirfd, path, mode, flags);
+}
+long syscall_readlinkat(long nr, int dirfd, const char *path, char *out, u64 size) __attribute__((visibility("hidden")));
+long syscall_readlinkat(long nr, int dirfd, const char *path, char *out, u64 size) {
+    (void)nr;
+    return readlink_at(dirfd, path, out, size);
+}
 long syscall_statx(long nr, int dirfd, const char *path, int flags, u32 mask, void *out) __attribute__((visibility("hidden")));
 long syscall_statx(long nr, int dirfd, const char *path, int flags, u32 mask, void *out) {
     (void)nr;
@@ -1033,7 +1332,15 @@ long syscall_failed(long r) { return libc_result(r); }
 __asm__(
     ".text\n"
     ".global syscall\n.type syscall,%function\n"
-    "syscall: cmp x0, #291; b.eq syscall_statx\n"
+    "syscall: cmp x0, #56;  b.eq syscall_openat\n"
+    "         cmp x0, #57;  b.eq syscall_close\n"
+    "         cmp x0, #79;  b.eq syscall_newfstatat\n"
+    "         cmp x0, #80;  b.eq syscall_fstat\n"
+    "         cmp x0, #48;  b.eq syscall_faccessat\n"
+    "         cmp x0, #78;  b.eq syscall_readlinkat\n"
+    "         cmp x0, #291; b.eq syscall_statx\n"
+    "         cmp x0, #437; b.eq syscall_openat2\n"
+    "         cmp x0, #439; b.eq syscall_faccessat2\n"
     "         mov x8, x0; mov x0, x1; mov x1, x2; mov x2, x3; mov x3, x4; mov x4, x5; mov x5, x6\n"
     "         svc 0\n"
     "         cmn x0, #4095; b.cs syscall_failed\n"

@@ -184,6 +184,60 @@ class FexWebKitScriptTest {
         assertEquals("/mine.json", run("app", env = mapOf("FEX_THUNKCONFIG" to "/mine.json")).env["FEX_THUNKCONFIG"])
     }
 
+    @Test fun setsRelaxedTsoDefaultsAndPreservesOverrides() {
+        installWebKit(rootfs, "2.54.5-1", "x86")
+        installWebKit(system, "2.54.5-1", "arm")
+        val defaults = run("app")
+        assertEquals("0", defaults.env["FEX_VECTORTSOENABLED"])
+        assertEquals("0", defaults.env["FEX_MEMCPYSETTSOENABLED"])
+        assertEquals("1", defaults.env["FEX_HALFBARRIERTSOENABLED"])
+
+        val overridden =
+            run(
+                "app",
+                env =
+                    mapOf(
+                        "FEX_VECTORTSOENABLED" to "1",
+                        "FEX_MEMCPYSETTSOENABLED" to "1",
+                        "FEX_HALFBARRIERTSOENABLED" to "0",
+                    ),
+            )
+        assertEquals("1", overridden.env["FEX_VECTORTSOENABLED"])
+        assertEquals("1", overridden.env["FEX_MEMCPYSETTSOENABLED"])
+        assertEquals("0", overridden.env["FEX_HALFBARRIERTSOENABLED"])
+    }
+
+    @Test fun skipsRewritingUnchangedHooksAndRestoresFastLaneForNativeHelpers() {
+        installWebKit(rootfs, "2.54.5-1", "x86")
+        installWebKit(system, "2.54.5-1", "arm")
+        for (name in HELPERS) executable(File(system, "usr/lib/webkit2gtk-4.1/$name"), "#!/bin/sh\necho \"LD_PRELOAD=\${LD_PRELOAD:-}\"\n")
+        val fakeFastPath = File(dir, "libfastpath.so").apply { writeText("so") }
+
+        assertEquals(0, run("app").code)
+        val hookFile = helper("WebKitWebProcess")
+        assertTrue(hookFile.setLastModified(1_000_000_000_000L))
+        val mtimeBefore = hookFile.lastModified()
+        assertEquals(0, run("app").code)
+        assertEquals(mtimeBefore, hookFile.lastModified())
+
+        fun runHelper(vararg extraEnv: Pair<String, String>) =
+            ProcessBuilder(hookFile.path)
+                .apply {
+                    environment()["WEBKIT_NATIVE_GL"] = "llvmpipe"
+                    environment()["FEXWEBKIT_FASTPATH"] = fakeFastPath.path
+                    environment().remove("LD_PRELOAD")
+                    environment().remove("PROOT_FASTPATH")
+                    for ((k, v) in extraEnv) environment()[k] = v
+                }.start()
+                .inputStream
+                .bufferedReader()
+                .readText()
+
+        assertEquals("LD_PRELOAD=${fakeFastPath.path}\n", runHelper())
+        assertEquals("LD_PRELOAD=\n", runHelper("PROOT_FASTPATH" to "off"))
+        assertEquals("LD_PRELOAD=${fakeFastPath.path}:/other.so\n", runHelper("LD_PRELOAD" to "/other.so"))
+    }
+
     @Test fun saysWhatIsMissing() {
         assertEquals(2, run().code)
         val r = run("app")

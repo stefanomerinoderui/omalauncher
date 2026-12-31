@@ -43,6 +43,13 @@ case "\${WEBKIT_NATIVE_GL:-}" in
     exec "\$0.x86" "\$@"
     ;;
 esac
+fast_lane="\${FEXWEBKIT_FASTPATH:-/usr/local/lib/libfastpath.so}"
+if [ "\${PROOT_FASTPATH:-}" != off ] && [ -r "\$fast_lane" ]; then
+  case ":\${LD_PRELOAD:-}:" in
+    *":\$fast_lane:"*) ;;
+    *) export LD_PRELOAD="\$fast_lane\${LD_PRELOAD:+:\$LD_PRELOAD}" ;;
+  esac
+fi
 exec "$NATIVE/\${0##*/}" "\$@"
 HOOK
 }
@@ -62,8 +69,12 @@ use_native() {
       install -m 755 "$SYSTEM/usr/lib/$PACKAGE/$helper" "$NATIVE/$helper"
     is_hook "$target" || cp -p "$target" "$target.x86"
     hook > "$target.new"
-    chmod 755 "$target.new"
-    mv -f "$target.new" "$target"
+    if cmp -s "$target.new" "$target" && [ -x "$target" ]; then
+      rm -f "$target.new"
+    else
+      chmod 755 "$target.new"
+      mv -f "$target.new" "$target"
+    fi
   done
 }
 
@@ -87,8 +98,12 @@ unset __EGL_VENDOR_LIBRARY_FILENAMES MESA_LOADER_DRIVER_OVERRIDE LIBGL_DRIVERS_P
 export GALLIUM_DRIVER=llvmpipe
 if [ -z "${FEX_THUNKCONFIG:-}" ]; then
   export FEX_THUNKCONFIG="$FEX_HOME/webkit-thunks.json"
-  echo '{"ThunksDB":{"Vulkan":1,"WaylandClient":0}}' > "$FEX_THUNKCONFIG"
+  want='{"ThunksDB":{"Vulkan":1,"WaylandClient":0}}'
+  [ "$(cat "$FEX_THUNKCONFIG" 2>/dev/null || true)" = "$want" ] || printf '%s\n' "$want" > "$FEX_THUNKCONFIG"
 fi
+export FEX_VECTORTSOENABLED="${FEX_VECTORTSOENABLED:-0}"
+export FEX_MEMCPYSETTSOENABLED="${FEX_MEMCPYSETTSOENABLED:-0}"
+export FEX_HALFBARRIERTSOENABLED="${FEX_HALFBARRIERTSOENABLED:-1}"
 
 case "$1" in
   */*) program=$1 ;;

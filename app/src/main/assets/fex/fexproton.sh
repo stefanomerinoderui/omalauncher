@@ -97,7 +97,11 @@ ensure_peshare() {
   fi
   if [ -f "$lib64" ] && [ -f "$lib32" ]; then
     mkdir -p "$PESHARE_DIR_BASE/copies"
-    find "$PESHARE_DIR_BASE/copies" -maxdepth 1 -type f -mtime +30 -delete 2>/dev/null || true
+    prune_stamp="$PESHARE_DIR_BASE/.pruned"
+    if [ ! -f "$prune_stamp" ] || [ -n "$(find "$prune_stamp" -mtime +0 2>/dev/null || true)" ]; then
+      touch "$prune_stamp" 2>/dev/null || true
+      (find "$PESHARE_DIR_BASE/copies" -maxdepth 1 -type f -mtime +30 -delete 2>/dev/null || true) </dev/null >/dev/null 2>&1 &
+    fi
     export PESHARE_DIR="$PESHARE_DIR_BASE/copies"
     export LD_PRELOAD="$PESHARE_DIR_BASE/\$LIB/libpeshare.so${LD_PRELOAD:+:$LD_PRELOAD}"
   fi
@@ -227,48 +231,131 @@ WRAP
   chmod 755 "$dir/proton"
 }
 
+proc_scan() {
+  WINE_HELPERS="$WINE_HELPERS" GAME_LAUNCHERS="$GAME_LAUNCHERS" python3 -I - "$PROC" "$$" "$@" <<'PY'
+import os, re, sys
+
+proc, self_pid, mode = sys.argv[1:4]
+extra = sys.argv[4:]
+helpers = set(os.environ["WINE_HELPERS"].split())
+launchers = set(os.environ["GAME_LAUNCHERS"].split())
+skip_verbs = {"run", "runinprefix", "waitforexitandrun", "prewarm", "_proton-hook"}
+skip_pids = {self_pid, str(os.getpid())}
+
+def read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+def pids():
+    try:
+        entries = os.listdir(proc)
+    except OSError:
+        return []
+    return [name for name in entries if name.isdigit()]
+
+def cmd_parts(pid):
+    raw = read_bytes(os.path.join(proc, pid, "cmdline"))
+    if not raw:
+        return []
+    return [p.decode("utf-8", "surrogateescape") for p in raw.split(b"\0") if p]
+
+def prefix_of(pid):
+    raw = read_bytes(os.path.join(proc, pid, "environ"))
+    for entry in raw.split(b"\0"):
+        if entry.startswith(b"STEAM_COMPAT_DATA_PATH="):
+            return entry[23:].decode("utf-8", "surrogateescape")
+    return ""
+
+def windows_program(parts):
+    prog = ""
+    for part in parts:
+        if part in skip_verbs:
+            return ""
+        if not prog and part.lower().endswith(".exe"):
+            prog = re.sub(r".*[/\\]", "", part.lower())
+    return prog
+
+def prefixes_with_games():
+    found = set()
+    for pid in pids():
+        prog = windows_program(cmd_parts(pid))
+        if prog and prog not in helpers:
+            pfx = prefix_of(pid)
+            if pfx:
+                found.add(pfx)
+    return found
+
+if mode == "explorer":
+    target = extra[0]
+    for pid in pids():
+        joined = " ".join(cmd_parts(pid))
+        if ("system32" in joined and "explorer.exe" in joined) or ("explorer.exe" in joined and "/desktop" in joined):
+            if prefix_of(pid) == target:
+                print(pid)
+                sys.exit(0)
+    sys.exit(1)
+
+elif mode == "has_game":
+    sys.exit(0 if extra[0] in prefixes_with_games() else 1)
+
+elif mode == "epic_pids":
+    for pid in pids():
+        if pid in skip_pids:
+            continue
+        joined = " ".join(cmd_parts(pid))
+        if not joined or "proot" in joined or "EpicGamesLauncher.exe" in joined:
+            continue
+        if "epic-games-launcher" in joined or "EpicGamesLauncher" in joined or "native/webkit/WebKit" in joined:
+            print(pid)
+
+elif mode == "stale_proton":
+    filt = extra[0]
+    active = prefixes_with_games()
+    for pid in pids():
+        if pid in skip_pids:
+            continue
+        joined = " ".join(cmd_parts(pid))
+        if not joined or "proot" in joined:
+            continue
+        if "proton" in joined and "waitforexitandrun" in joined:
+            waits_for = prefix_of(pid)
+            if filt and waits_for != filt:
+                continue
+            if waits_for not in active:
+                print(pid)
+
+elif mode == "match":
+    pat = re.compile(extra[0])
+    for pid in pids():
+        if pid in skip_pids:
+            continue
+        joined = " ".join(cmd_parts(pid))
+        if not joined or "fexproton" in joined:
+            continue
+        if pat.search(joined):
+            sys.exit(0)
+    sys.exit(1)
+
+elif mode == "game_window":
+    target = extra[0]
+    ignored = helpers | launchers
+    for pid in extra[1:]:
+        prog = windows_program(cmd_parts(pid))
+        if prog and prog not in ignored and prefix_of(pid) == target:
+            sys.exit(0)
+    sys.exit(1)
+PY
+}
+
 explorer_pid() {
-  target_prefix=$1
-  for f in "$PROC"/[0-9]*/cmdline; do
-    [ -r "$f" ] || continue
-    case "$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)" in
-      *system32*explorer.exe*|*explorer.exe*/desktop*)
-        envfile="${f%cmdline}environ"
-        if { tr '\0' '\n' < "$envfile"; } 2>/dev/null | grep -qx "STEAM_COMPAT_DATA_PATH=$target_prefix"; then
-          p=${f#"$PROC"/}
-          echo "${p%/cmdline}"
-          return 0
-        fi
-        ;;
-    esac
-  done
-  return 1
-}
-
-prefix_of() {
-  { tr '\0' '\n' < "$PROC/$1/environ"; } 2>/dev/null | sed -n 's/^STEAM_COMPAT_DATA_PATH=//p' | head -n 1
-}
-
-windows_program() {
-  { tr '\0' '\n' < "$PROC/$1/cmdline"; } 2>/dev/null | awk '
-    /^(run|runinprefix|waitforexitandrun|prewarm|_proton-hook)$/ { exit }
-    !program && tolower($0) ~ /\.exe$/ { program = tolower($0); sub(/.*[\/\\]/, "", program) }
-    { last = NR }
-    END { if (program && last == NR) print program }
-  '
+  proc_scan explorer "$1"
 }
 
 prefix_has_game() {
-  for f in "$PROC"/[0-9]*/cmdline; do
-    game_pid=${f#"$PROC"/}
-    game_pid=${game_pid%/cmdline}
-    program=$(windows_program "$game_pid")
-    case " $WINE_HELPERS " in
-      *" ${program:-cmd.exe} "*) ;;
-      *) [ "$(prefix_of "$game_pid")" != "$1" ] || return 0 ;;
-    esac
-  done
-  return 1
+  proc_scan has_game "$1"
 }
 
 cpu_ticks() {
@@ -371,22 +458,7 @@ ensure_desktop() {
 }
 
 list_epic_pids() {
-  for f in "$PROC"/[0-9]*/cmdline; do
-    [ -r "$f" ] || continue
-    pid=${f#"$PROC"/}
-    pid=${pid%/cmdline}
-    [ "$pid" = "$$" ] && continue
-    cmd=$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)
-    case "$cmd" in
-      *proot*) continue ;;
-      *epic-games-launcher*|*EpicGamesLauncher*|*native/webkit/WebKit*)
-        case "$cmd" in
-          *EpicGamesLauncher.exe*) continue ;;
-          *) echo "$pid" ;;
-        esac
-        ;;
-    esac
-  done
+  proc_scan epic_pids
 }
 
 close_epic() {
@@ -405,14 +477,10 @@ close_epic() {
 }
 
 game_window_open() {
-  for pid in $(omalauncher windows 2>/dev/null | grep -o '"pid": *[0-9]*' | tr -dc '0-9\n'); do
-    program=$(windows_program "$pid")
-    case " $WINE_HELPERS $GAME_LAUNCHERS " in
-      *" ${program:-cmd.exe} "*) ;;
-      *) [ "$(prefix_of "$pid")" != "$1" ] || return 0 ;;
-    esac
-  done
-  return 1
+  win_pids=$(omalauncher windows 2>/dev/null | grep -o '"pid": *[0-9]*' | tr -dc '0-9\n')
+  [ -n "$win_pids" ] || return 1
+  # shellcheck disable=SC2086
+  proc_scan game_window "$1" $win_pids
 }
 
 close_epic_wanted() {
@@ -633,38 +701,11 @@ clean_stale_locks() {
 }
 
 stale_proton_pids() {
-  filter_prefix=$1
-  for f in "$PROC"/[0-9]*/cmdline; do
-    [ -r "$f" ] || continue
-    pid=${f#"$PROC"/}
-    pid=${pid%/cmdline}
-    [ "$pid" = "$$" ] && continue
-    cmd=$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)
-    case "$cmd" in
-      *proot*) continue ;;
-      *proton*waitforexitandrun*)
-        waits_for=$(prefix_of "$pid")
-        [ -z "$filter_prefix" ] || [ "$waits_for" = "$filter_prefix" ] || continue
-        prefix_has_game "$waits_for" || echo "$pid"
-        ;;
-    esac
-  done
+  proc_scan stale_proton "$1"
 }
 
 has_matching_process() {
-  pat=$1
-  for f in "$PROC"/[0-9]*/cmdline; do
-    [ -r "$f" ] || continue
-    pid=${f#"$PROC"/}
-    pid=${pid%/cmdline}
-    [ "$pid" = "$$" ] && continue
-    cmd=$({ tr '\0' ' ' < "$f"; } 2>/dev/null || true)
-    case "$cmd" in
-      *fexproton*) continue ;;
-    esac
-    printf '%s\n' "$cmd" | grep -Eq "$pat" && return 0
-  done
-  return 1
+  proc_scan match "$1"
 }
 
 cmd_clean() {

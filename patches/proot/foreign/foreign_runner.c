@@ -7,6 +7,7 @@
 
 #include "execve/aoxp.h"
 #include "execve/ldso.h"
+#include "path/binding.h"
 #include "path/path.h"
 #include "syscall/foreign_elf.h"
 #include "syscall/foreign_runner.h"
@@ -14,15 +15,27 @@
 
 #define FAST_LANE "/usr/local/lib/libfastpath.so"
 
-static bool is_foreign(const char *host_path)
+static ssize_t read_elf_header(const char *host_path, unsigned char header[FOREIGN_ELF_HEADER_SIZE])
 {
-	unsigned char header[FOREIGN_ELF_HEADER_SIZE];
 	int fd = open(host_path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
-		return false;
-	ssize_t n = read(fd, header, sizeof header);
+		return -1;
+	ssize_t n = read(fd, header, FOREIGN_ELF_HEADER_SIZE);
 	close(fd);
-	return n > 0 && foreign_elf(header, (size_t) n);
+	return n;
+}
+
+static bool in_rootfs(const Tracee *tracee, const char *host_path)
+{
+	const char *root = get_root(tracee);
+	size_t length;
+
+	if (root == NULL || root[0] != '/')
+		return false;
+	length = strlen(root);
+	if (length == 1)
+		return true;
+	return strncmp(host_path, root, length) == 0 && (host_path[length] == '/' || host_path[length] == '\0');
 }
 
 static bool is_runner(Tracee *tracee, const char *runner, const char *host_path)
@@ -50,12 +63,15 @@ static int append_variable(ArrayOfXPointers *envp, const char *variable)
 	return status < 0 ? status : write_xpointee_as_string(envp, end, variable);
 }
 
-static int preload_fast_lane(Tracee *tracee, bool drop_others)
+static int preload_fast_lane(Tracee *tracee, bool drop_others, bool scrub)
 {
 	ArrayOfXPointers *envp;
 	const bool available = fast_lane_available(tracee);
 	int status;
 	int index;
+
+	if (!scrub && !available)
+		return 0;
 
 	status = fetch_array_of_xpointers(tracee, &envp, SYSARG_3, 0);
 	if (status < 0)
@@ -78,6 +94,8 @@ static int preload_fast_lane(Tracee *tracee, bool drop_others)
 		status = read_xpointee_as_string(envp, (size_t) index, &preload);
 		if (status < 0)
 			return status;
+		if (!scrub && strcmp(preload, "LD_PRELOAD=" FAST_LANE) == 0)
+			return 0;
 		if (!drop_others && !preload_replaceable(preload, FAST_LANE)) {
 			if (!available || strstr(preload, FAST_LANE) != NULL)
 				return 0;
@@ -91,7 +109,7 @@ static int preload_fast_lane(Tracee *tracee, bool drop_others)
 				? write_xpointee_as_string(envp, (size_t) index, "LD_PRELOAD=" FAST_LANE)
 				: resize_array_of_xpointers(envp, (size_t) index + 1, -1);
 	}
-	if (status >= 0 && available)
+	if (status >= 0 && available && scrub)
 		status = append_variable(envp, "PROOT_SCRUB_PRELOAD=1");
 	if (status < 0)
 		return status;
@@ -102,13 +120,21 @@ static int preload_fast_lane(Tracee *tracee, bool drop_others)
 int foreign_runner_expand(Tracee *tracee, char host_path[PATH_MAX], char user_path[PATH_MAX])
 {
 	const char *runner = getenv("PROOT_FOREIGN_RUNNER");
+	unsigned char header[FOREIGN_ELF_HEADER_SIZE];
+	ssize_t header_length;
 	ArrayOfXPointers *argv;
 	int status;
 
 	if (runner == NULL || runner[0] != '/' || strlen(runner) >= PATH_MAX)
 		return 0;
-	if (!is_foreign(host_path))
-		return is_runner(tracee, runner, host_path) ? preload_fast_lane(tracee, false) : 0;
+	header_length = read_elf_header(host_path, header);
+	if (header_length <= 0 || !foreign_elf(header, (size_t) header_length)) {
+		if (is_runner(tracee, runner, host_path))
+			return preload_fast_lane(tracee, false, true);
+		if (header_length > 0 && native_aarch64_elf(header, (size_t) header_length) && in_rootfs(tracee, host_path))
+			return preload_fast_lane(tracee, false, false);
+		return 0;
+	}
 
 	status = fetch_array_of_xpointers(tracee, &argv, SYSARG_2, 0);
 	if (status < 0)
@@ -126,7 +152,7 @@ int foreign_runner_expand(Tracee *tracee, char host_path[PATH_MAX], char user_pa
 	if (status < 0)
 		return status;
 
-	status = preload_fast_lane(tracee, true);
+	status = preload_fast_lane(tracee, true, true);
 	if (status < 0)
 		return status;
 

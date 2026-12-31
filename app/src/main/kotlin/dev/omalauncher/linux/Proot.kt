@@ -63,6 +63,9 @@ class Proot(
 
     private val fastLaneSource = File(nativeDir, "libfastpath.so")
     private val fastLane = File(rootfs, FAST_LANE.removePrefix("/"))
+    private val fastPathState = File(filesDir, "arch.fastpath")
+
+    @Volatile private var f2fsBugWorkaround: Boolean? = null
 
     /**
      * Where proot keeps the files behind hard links, which Android denies apps: each link is a symlink into here
@@ -135,6 +138,8 @@ class Proot(
     /** Call once, before any guest runs. */
     fun prepare() {
         discardTmp()
+        fastPathState.delete()
+        f2fsBugWorkaround = probeF2fsBug(tmpDir)
         LauncherData.deleteTree(runtimeDir)
         runtimeDir.mkdirs()
         padStreams.prepare()
@@ -295,6 +300,7 @@ class Proot(
                 put("LD_LIBRARY_PATH", nativeDir.path)
                 // The real path: proot compares it with the ones it resolved, and /data/user/0 is a symlink.
                 if (rootfs.isDirectory && (linkStore.isDirectory || linkStore.mkdirs())) put("PROOT_L2S_DIR", linkStore.canonicalPath)
+                f2fsBugWorkaround?.let { put("PROOT_F2FS_WORKAROUND", if (it) "1" else "0") }
                 if (cpuPinning) {
                     homeCpus.next()?.let { put("PROOT_HOME_CPU", it.toString()) }
                 } else {
@@ -323,5 +329,21 @@ class Proot(
         private const val FAST_LANE = "/usr/local/lib/libfastpath.so"
 
         private const val GUEST_CJK_FONT = "/usr/share/fonts/android/NotoSansCJK-Regular.ttc"
+
+        internal fun probeF2fsBug(directory: File): Boolean? {
+            val probe = File(directory, "proot-f2fs-probe-${System.nanoTime()}")
+            if (!probe.mkdirs()) return null
+            return try {
+                val first = File(probe, "file1")
+                if (!first.createNewFile()) return null
+                if (File(probe, "file2").exists()) return true
+                val missing = runCatching { File(probe, "file3").inputStream().close() }.exceptionOrNull()
+                missing !is java.io.FileNotFoundException
+            } catch (_: Throwable) {
+                null
+            } finally {
+                LauncherData.deleteTree(probe)
+            }
+        }
     }
 }

@@ -337,6 +337,22 @@ class FexProtonScriptTest {
         }
     }
 
+    @Test fun theScansOwnProcessIsNoRunningGame() {
+        val prefix = File(home, "pre").apply { mkdirs() }
+        val env = mapOf("STEAM_COMPAT_DATA_PATH" to prefix.path)
+        val stale = start("proton", "waitforexitandrun", "/games/Game.exe", env = env)
+        val python = File(bin, "python3")
+        python.writeText("#!/bin/bash\nln -sfn /proc/$$ '${proc.path}/'$$\nexec /usr/bin/python3 \"$@\"\n")
+        python.setExecutable(true)
+        try {
+            val (code, out) = run("clean", env = env)
+            assertEquals(out, 0, code)
+            assertTrue("a launch without a game", stale.waitFor(5, TimeUnit.SECONDS))
+        } finally {
+            stale.destroyForcibly()
+        }
+    }
+
     @Test fun cleanEndsOnlyLaunchesWhosePrefixHasNoGame() {
         val gta = mapOf("STEAM_COMPAT_DATA_PATH" to "/prefixes/gta")
         val rocket = mapOf("STEAM_COMPAT_DATA_PATH" to "/prefixes/rocket")

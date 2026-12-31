@@ -170,4 +170,33 @@ class FexSteamScriptTest {
         assertTrue(File(home, ".fex-emu/steam-runtime-direct/lib/libgtk-x11-2.0.so.0").exists())
         assertFalse(File(home, ".fex-emu/steam-runtime-direct/lib/libGL.so.1").exists())
     }
+
+    @Test fun setsRelaxedTsoDefaultsAndSkipsRewritingUnchangedShims() {
+        installSteamInRootfs()
+        val defaults = run()
+        assertEquals(defaults.out, 0, defaults.code)
+        assertEquals("0", defaults.env["FEX_VECTORTSOENABLED"])
+        assertEquals("0", defaults.env["FEX_MEMCPYSETTSOENABLED"])
+        assertEquals("1", defaults.env["FEX_HALFBARRIERTSOENABLED"])
+
+        val container = File(home, ".fex-emu/steam-runtime-direct/srt-client-container")
+        val idShim = File(home, ".fex-emu/shim/id")
+        val thunks = File(defaults.env.getValue("FEX_THUNKCONFIG"))
+        for (file in listOf(container, idShim, thunks)) assertTrue(file.setLastModified(1_000_000_000_000L))
+
+        val overridden =
+            run(
+                env =
+                    mapOf(
+                        "FEX_VECTORTSOENABLED" to "1",
+                        "FEX_MEMCPYSETTSOENABLED" to "1",
+                        "FEX_HALFBARRIERTSOENABLED" to "0",
+                    ),
+            )
+        assertEquals(overridden.out, 0, overridden.code)
+        assertEquals("1", overridden.env["FEX_VECTORTSOENABLED"])
+        assertEquals("1", overridden.env["FEX_MEMCPYSETTSOENABLED"])
+        assertEquals("0", overridden.env["FEX_HALFBARRIERTSOENABLED"])
+        for (file in listOf(container, idShim, thunks)) assertEquals(1_000_000_000_000L, file.lastModified())
+    }
 }

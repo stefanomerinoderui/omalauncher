@@ -1,0 +1,114 @@
+Raise proot's scheduling priority and cap simultaneous tracees pinned to home_cpu
+
+proot runs a single event loop for every thread and child of a launched program.
+At normal nice 0, guest JIT, shader compilation and parser threads preempt the
+tracer and stall every thread waiting on an intercepted syscall. Raise the
+tracer's priority on start (default nice -10, configurable via PROOT_NICE,
+PROOT_NICE=off disables; silently ignored if the environment denies it).
+
+During multi-threaded startup, patch 0002 pinned every thread with consecutive
+short runs onto home_cpu (and cloned children inherited that pin), collapsing
+parallel startup work onto one core. Cap pinned tracees at PROOT_MAX_PINNED
+(default 2; 0 disables the cap) and immediately release excess tracees that
+inherited home_set from a pinned parent.
+
+--- a/src/tracee/affinity.c
++++ b/src/tracee/affinity.c
+@@ -39,6 +39,7 @@
+ #include <fcntl.h>     /* open, */
+ #include <unistd.h>    /* read, close, */
+ #include <time.h>      /* clock_gettime, */
++#include <sys/resource.h> /* setpriority, PRIO_PROCESS, */
+ #include <errno.h>     /* errno, */
+ 
+ #include "tracee/affinity.h"
+@@ -60,9 +61,12 @@
+ #define SHORT_RUNS_TO_PIN 2
+ /* Consecutive long runs before a pinned tracee is released.  */
+ #define LONG_RUNS_TO_UNPIN 2
++#define DEFAULT_TRACER_NICE -10
++#define DEFAULT_MAX_PINNED 2
+ 
+ static int home_cpu = -1;
+ static cpu_set_t home_set;
++static int max_pinned = DEFAULT_MAX_PINNED;
+ /* Every CPU of the device, not the CPUs available when proot started:
+  * the kernel limits it to what the tracee's cpuset allows at that moment,
+  * and Android changes that as the app moves between the foreground and
+@@ -143,12 +147,30 @@
+ 	return picked;
+ }
+ 
++static void raise_tracer_priority(void)
++{
++	const char *env = getenv("PROOT_NICE");
++	int nice_value = DEFAULT_TRACER_NICE;
++
++	if (env != NULL) {
++		if (strcmp(env, "off") == 0)
++			return;
++		nice_value = atoi(env);
++	}
++	(void) setpriority(PRIO_PROCESS, 0, nice_value);
++}
++
+ void affinity_init(void)
+ {
+ 	const char *env = getenv("PROOT_HOME_CPU");
++	const char *cap = getenv("PROOT_MAX_PINNED");
+ 	long cpus;
+ 	int cpu;
+ 
++	raise_tracer_priority();
++	if (cap != NULL)
++		max_pinned = atoi(cap);
++
+ 	if (env != NULL && strcmp(env, "off") == 0)
+ 		return;
+ 
+@@ -200,6 +222,20 @@
+ 	VERBOSE(tracee, 3, "pid %d: %s", tracee->pid, pinned ? "pinned" : "unpinned");
+ }
+ 
++static void count_pinned_tracee(Tracee *tracee, void *data)
++{
++	if (tracee->affinity.pinned && !tracee->terminated)
++		(*(int *) data)++;
++}
++
++static int pinned_tracee_count(void)
++{
++	int count = 0;
++
++	foreach_tracee(count_pinned_tracee, &count);
++	return count;
++}
++
+ /* A tracee marked pinned that isn't (any more) is pinned again after
+  * its next short runs.  */
+ static void verify_pin(Tracee *tracee, void *data UNUSED)
+@@ -255,6 +291,9 @@
+ 			&& CPU_EQUAL(&set, &home_set);
+ 		if (tracee->parent != NULL && tracee->parent->affinity.guest)
+ 			tracee->affinity.guest = true;
++		if (!tracee->affinity.guest && tracee->affinity.pinned
++		    && max_pinned > 0 && pinned_tracee_count() > max_pinned)
++			set_pinned(tracee, false);
+ 		return;
+ 	}
+ 	if (tracee->affinity.resumed_ns == 0 || tracee->affinity.guest)
+@@ -271,8 +310,12 @@
+ 
+ 	tracee->affinity.long_runs = 0;
+ 	if (!tracee->affinity.pinned && !home_lost
+-	    && ++tracee->affinity.short_runs >= SHORT_RUNS_TO_PIN)
+-		set_pinned(tracee, true);
++	    && ++tracee->affinity.short_runs >= SHORT_RUNS_TO_PIN) {
++		if (max_pinned <= 0 || pinned_tracee_count() < max_pinned)
++			set_pinned(tracee, true);
++		else
++			tracee->affinity.short_runs = SHORT_RUNS_TO_PIN;
++	}
+ }
+ 
+ void affinity_on_restart(Tracee *tracee)

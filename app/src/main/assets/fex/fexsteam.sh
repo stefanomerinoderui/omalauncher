@@ -21,9 +21,22 @@ APPLICATIONS="$HOME/.local/share/applications"
 rootfs=$(sed -n 's/.*"RootFS"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$FEX_HOME/Config.json" 2>/dev/null | head -n 1)
 ROOTFS="$FEX_HOME/RootFS/${rootfs:-Arch}"
 
+write_if_changed() {
+  dest=$1
+  mode=$2
+  tmp="$dest.new.$$"
+  cat > "$tmp"
+  if cmp -s "$tmp" "$dest" 2>/dev/null; then
+    rm -f "$tmp"
+  else
+    chmod "$mode" "$tmp"
+    mv -f "$tmp" "$dest"
+  fi
+}
+
 write_container() {
   mkdir -p "$DIRECT"
-  cat > "$DIRECT/srt-client-container" <<'CONTAINER'
+  write_if_changed "$DIRECT/srt-client-container" 755 <<'CONTAINER'
 #!/bin/bash
 here=$(cd "$(dirname "$0")" && pwd)
 fex_home=$(cd "$here/.." && pwd)
@@ -56,10 +69,9 @@ if [ "${GALLIUM_DRIVER:-}" = zink ] && ! grep -q '^0006-' "${FEXSTEAM_SYSTEM:-}/
 fi
 exec "$@"
 CONTAINER
-  chmod 755 "$DIRECT/srt-client-container"
-  ln -sfn srt-client-container "$DIRECT/_v2-entry-point"
+  [ "$(readlink "$DIRECT/_v2-entry-point" 2>/dev/null || true)" = "srt-client-container" ] || ln -sfn srt-client-container "$DIRECT/_v2-entry-point"
 
-  cat > "$DIRECT/webhelper-args.sh" <<'ARGS'
+  write_if_changed "$DIRECT/webhelper-args.sh" 644 <<'ARGS'
 case $0 in
   *steamwebhelper.sh)
     unset BASH_ENV
@@ -76,19 +88,19 @@ ARGS
 
 write_id_shim() {
   mkdir -p "$SHIM"
-  cat > "$SHIM/id" <<'SHIM'
+  write_if_changed "$SHIM/id" 755 <<'SHIM'
 #!/bin/sh
 case "$*:$#" in
   -u:1|-ru:1|-ur:1) echo 1000; exit 0 ;;
 esac
 exec /usr/bin/id "$@"
 SHIM
-  chmod 755 "$SHIM/id"
 }
 
 link_steam_lib() {
   [ -d "$ROOTFS/usr/lib/steam" ] || return 0
   target="$SYSTEM/usr/lib/steam"
+  [ "$(readlink "$target" 2>/dev/null || true)" = "$ROOTFS/usr/lib/steam" ] && return 0
   if [ ! -e "$target" ] || [ -L "$target" ]; then
     mkdir -p "$(dirname "$target")"
     ln -sfn "$ROOTFS/usr/lib/steam" "$target"
@@ -180,7 +192,7 @@ case "${gpu:-$(default_gpu)}" in
     unset VK_ICD_FILENAMES VK_DRIVER_FILES
     if [ -z "${FEX_THUNKCONFIG:-}" ]; then
       export FEX_THUNKCONFIG="$FEX_HOME/steam-cpu-thunks.json"
-      echo '{"ThunksDB":{"Vulkan":0,"WaylandClient":0}}' > "$FEX_THUNKCONFIG"
+      printf '%s\n' '{"ThunksDB":{"Vulkan":0,"WaylandClient":0}}' | write_if_changed "$FEX_THUNKCONFIG" 644
     fi
     export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=2
     set -- -cef-disable-gpu "$@"
@@ -188,11 +200,15 @@ case "${gpu:-$(default_gpu)}" in
   *)
     if [ -z "${FEX_THUNKCONFIG:-}" ]; then
       export FEX_THUNKCONFIG="$FEX_HOME/webkit-thunks.json"
-      echo '{"ThunksDB":{"Vulkan":1,"WaylandClient":0}}' > "$FEX_THUNKCONFIG"
+      printf '%s\n' '{"ThunksDB":{"Vulkan":1,"WaylandClient":0}}' | write_if_changed "$FEX_THUNKCONFIG" 644
     fi
     export GALLIUM_DRIVER=zink
     set -- -cef-force-gpu -cef-use-vulkan "$@"
     ;;
 esac
+
+export FEX_VECTORTSOENABLED="${FEX_VECTORTSOENABLED:-0}"
+export FEX_MEMCPYSETTSOENABLED="${FEX_MEMCPYSETTSOENABLED:-0}"
+export FEX_HALFBARRIERTSOENABLED="${FEX_HALFBARRIERTSOENABLED:-1}"
 
 exec FEX /bin/sh /usr/bin/steam -no-cef-sandbox -cef-disable-hang-timeouts "$@"

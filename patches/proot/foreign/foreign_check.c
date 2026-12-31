@@ -19,14 +19,19 @@ int main(void)
 
 	header(h, 62);
 	assert(foreign_elf(h, sizeof h));
+	assert(!native_aarch64_elf(h, sizeof h));
 	header(h, 3);
 	assert(foreign_elf(h, sizeof h));
+	assert(!native_aarch64_elf(h, sizeof h));
 	header(h, 183);
 	assert(!foreign_elf(h, sizeof h));
+	assert(native_aarch64_elf(h, sizeof h));
 	header(h, 62);
 	assert(!foreign_elf(h, sizeof h - 1));
+	assert(!native_aarch64_elf(h, sizeof h - 1));
 	memcpy(h, "#!/b", 4);
 	assert(!foreign_elf(h, sizeof h));
+	assert(!native_aarch64_elf(h, sizeof h));
 
 	assert(preload_replaceable("LD_PRELOAD=", "/lane.so"));
 	assert(preload_replaceable("LD_PRELOAD=: ", "/lane.so"));

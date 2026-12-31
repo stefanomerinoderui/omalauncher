@@ -1,0 +1,230 @@
+Avoid /proc/self/fd lookups on regular file opens and mmaps under proot
+
+Under proot, /proc is a bind mount so every readlink("/proc/self/fd/<fd>") or
+open("/proc/self/fd/<fd>") bypasses the fast lane and traps into proot.
+
+- FileManager::ReplaceEmuFd() only replaces files under /proc/ and /sys/. Skip
+  get_fdpath() for files opened inside the x86 RootFS and for absolute paths
+  outside /proc/, /sys/ and /dev/fd/.
+- SyscallHandler::TrackMmap() called get_fdpath() for every file-backed mmap,
+  even non-executable data mappings and secondary segments. Call it only when
+  a new executable file mapping is first recorded (or if the rare base-address
+  warning fires).
+- ReadELFHeaders() for DiskCache only needs BuildID, not relocations; skip
+  PopulateRelocations() when NeedRelocations is false and open by filename
+  before falling back to /proc/self/fd/<fd>.
+
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.cpp
+index 8ad8e1d..3763301 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.cpp
+@@ -621,10 +621,20 @@ static bool ShouldSkipOpenInEmu(int flags) {
+   return (flags & write_flags) != 0;
+ }
+ 
+-bool FileManager::ReplaceEmuFd(int fd, int flags, uint32_t mode) {
++static bool MaybeEmulatedPath(const char* pathname) {
++  if (!pathname) {
++    return false;
++  }
++  if (pathname[0] != '/') {
++    return true;
++  }
++  return strncmp(pathname, "/proc/", 6) == 0 || strncmp(pathname, "/sys/", 5) == 0 || strncmp(pathname, "/dev/fd/", 8) == 0;
++}
++
++bool FileManager::ReplaceEmuFd(int fd, const char* pathname, bool FromRootFS, int flags, uint32_t mode) {
+   char Tmp[PATH_MAX + 1];
+ 
+-  if (fd < 0) {
++  if (fd < 0 || FromRootFS || !MaybeEmulatedPath(pathname)) {
+     return false;
+   }
+ 
+@@ -655,6 +665,7 @@ uint64_t FileManager::Open(const char* pathname, int flags, uint32_t mode) {
+   if (!ShouldSkipOpenInEmu(flags)) {
+     FDPathTmpData TmpFilename;
+     auto Path = GetEmulatedFDPath(AT_FDCWD, SelfPath, false, TmpFilename);
++    bool FromRootFS = false;
+     if (Path.FD != -1) {
+       FEX::HLE::open_how how = {
+         .flags = (uint64_t)flags,
+@@ -668,6 +679,7 @@ uint64_t FileManager::Open(const char* pathname, int flags, uint32_t mode) {
+         // just punt and do the access without RESOLVE_IN_ROOT.
+         fd = ::syscall(SYSCALL_DEF(openat), Path.FD, Path.Path, flags, mode);
+       }
++      FromRootFS = fd != -1 && Path.FD != AT_FDCWD;
+     }
+ 
+     // Open through RootFS failed (probably nonexistent), so open directly.
+@@ -675,7 +687,7 @@ uint64_t FileManager::Open(const char* pathname, int flags, uint32_t mode) {
+       fd = ::open(SelfPath, flags, mode);
+     }
+ 
+-    ReplaceEmuFd(fd, flags, mode);
++    ReplaceEmuFd(fd, SelfPath, FromRootFS, flags, mode);
+   } else {
+     fd = ::open(SelfPath, flags, mode);
+   }
+@@ -909,6 +921,7 @@ uint64_t FileManager::Openat([[maybe_unused]] int dirfs, const char* pathname, i
+   if (!ShouldSkipOpenInEmu(flags)) {
+     FDPathTmpData TmpFilename;
+     auto Path = GetEmulatedFDPath(dirfs, SelfPath, false, TmpFilename);
++    bool FromRootFS = false;
+     if (Path.FD != -1) {
+       FEX::HLE::open_how how = {
+         .flags = (uint64_t)flags,
+@@ -921,6 +934,7 @@ uint64_t FileManager::Openat([[maybe_unused]] int dirfs, const char* pathname, i
+         // just punt and do the access without RESOLVE_IN_ROOT.
+         fd = ::syscall(SYSCALL_DEF(openat), Path.FD, Path.Path, flags, mode);
+       }
++      FromRootFS = fd != -1 && Path.FD != AT_FDCWD;
+     }
+ 
+     // Open through RootFS failed (probably nonexistent), so open directly.
+@@ -928,7 +942,7 @@ uint64_t FileManager::Openat([[maybe_unused]] int dirfs, const char* pathname, i
+       fd = ::syscall(SYSCALL_DEF(openat), dirfs, SelfPath, flags, mode);
+     }
+ 
+-    ReplaceEmuFd(fd, flags, mode);
++    ReplaceEmuFd(fd, SelfPath, FromRootFS, flags, mode);
+   } else {
+     fd = ::syscall(SYSCALL_DEF(openat), dirfs, SelfPath, flags, mode);
+   }
+@@ -945,6 +959,7 @@ uint64_t FileManager::Openat2(int dirfs, const char* pathname, FEX::HLE::open_ho
+   if (!ShouldSkipOpenInEmu(how->flags)) {
+     FDPathTmpData TmpFilename;
+     auto Path = GetEmulatedFDPath(dirfs, SelfPath, false, TmpFilename);
++    bool FromRootFS = false;
+     if (Path.FD != -1 && !(how->resolve & RESOLVE_IN_ROOT)) {
+       // AT_FDCWD means it's a thunk and not via RootFS
+       if (Path.FD != AT_FDCWD) {
+@@ -957,6 +972,7 @@ uint64_t FileManager::Openat2(int dirfs, const char* pathname, FEX::HLE::open_ho
+         // just punt and do the access without RESOLVE_IN_ROOT.
+         fd = ::syscall(SYSCALL_DEF(openat2), Path.FD, Path.Path, how, usize);
+       }
++      FromRootFS = fd != -1 && Path.FD != AT_FDCWD;
+     }
+ 
+     // Open through RootFS failed (probably nonexistent), so open directly.
+@@ -964,7 +980,7 @@ uint64_t FileManager::Openat2(int dirfs, const char* pathname, FEX::HLE::open_ho
+       fd = ::syscall(SYSCALL_DEF(openat2), dirfs, SelfPath, how, usize);
+     }
+ 
+-    ReplaceEmuFd(fd, how->flags, how->mode);
++    ReplaceEmuFd(fd, SelfPath, FromRootFS, how->flags, how->mode);
+   } else {
+     fd = ::syscall(SYSCALL_DEF(openat2), dirfs, SelfPath, how, usize);
+   }
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.h b/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.h
+index b11f096..0cd6bfa 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.h
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/FileManagement.h
+@@ -102,7 +102,7 @@ public:
+   fextl::string GetEmulatedPath(const char* pathname, bool FollowSymlink = false) const;
+   fextl::string GetHostPath(fextl::string& Path, bool AliasedOnly) const;
+ 
+-  bool ReplaceEmuFd(int fd, int flags, uint32_t mode);
++  bool ReplaceEmuFd(int fd, const char* pathname, bool FromRootFS, int flags, uint32_t mode);
+ 
+ #if defined(ASSERTIONS_ENABLED) && ASSERTIONS_ENABLED
+   void TrackFEXFD(int FD) noexcept {
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
+index 8f25bdd..a40b94e 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/SyscallsSMCTracking.cpp
+@@ -236,7 +236,8 @@ struct ReadELFHeadersResult {
+   bool HasCodeRelocations;
+ };
+ 
+-static ReadELFHeadersResult ReadELFHeaders(int FD, std::span<std::byte> HeaderData = {}) {
++static ReadELFHeadersResult ReadELFHeaders(int FD, std::span<std::byte> HeaderData = {}, bool NeedRelocations = true,
++                                           const char* Filename = nullptr) {
+   std::string_view ELFMagic = ELFMAG;
+   if (HeaderData.data()) {
+     if (HeaderData.size_bytes() < ELFMagic.size() || std::memcmp(ELFMagic.data(), HeaderData.data(), ELFMagic.size()) != 0) {
+@@ -249,15 +250,22 @@ static ReadELFHeadersResult ReadELFHeaders(int FD, std::span<std::byte> HeaderDa
+ 
+   // Re-open the file with a fresh file descriptor (and let ELFParser close it on return).
+   // NOTE: FDs returned by dup() share the same cursor state, so reading from them would have observable side effects.
+-  auto NewFD = open(fextl::fmt::format("/proc/self/fd/{}", FD).c_str(), O_RDONLY);
++  int NewFD = Filename ? open(Filename, O_RDONLY) : -1;
++  if (NewFD == -1) {
++    NewFD = open(fextl::fmt::format("/proc/self/fd/{}", FD).c_str(), O_RDONLY);
++  }
+ 
+   ELFParser Parser;
+   if (!Parser.ReadElf(NewFD)) {
+     return {};
+   }
+ 
+-  auto Relocations = Parser.PopulateRelocations();
+-  auto HasCodeRelocations = Parser.HasCodeRelocations();
++  fextl::robin_map<uint32_t, FEXCore::GuestRelocationType> Relocations;
++  bool HasCodeRelocations = false;
++  if (NeedRelocations) {
++    Relocations = Parser.PopulateRelocations();
++    HasCodeRelocations = Parser.HasCodeRelocations();
++  }
+   auto buildid = Parser.GetBuildID();
+   return ReadELFHeadersResult {std::move(Parser.phdrs), std::move(Relocations), buildid, HasCodeRelocations};
+ }
+@@ -624,9 +632,6 @@ SyscallHandler::TrackMmap(FEXCore::Core::InternalThreadState* Thread, uint64_t a
+ 
+     const VMATracking::MRID mrid {buf.st_dev, buf.st_ino};
+ 
+-    char Tmp[PATH_MAX];
+-    auto PathLength = FEX::get_fdpath(fd, Tmp);
+-
+     auto [ResourceIt, ResourceEnd] = VMATracking.FindResources(mrid);
+     bool Inserted = false;
+     const bool MappedELFHeaderAgain = ResourceIt != ResourceEnd && offset == 0 && !ResourceIt->second.ProgramHeaders.empty();
+@@ -639,9 +644,12 @@ SyscallHandler::TrackMmap(FEXCore::Core::InternalThreadState* Thread, uint64_t a
+     Resource = &ResourceIt->second;
+ 
+     // Only handle FDs that are backed by regular files that are executable
+-    if (PathLength != -1 && S_ISREG(buf.st_mode) && (buf.st_mode & S_IXUSR)) {
++    if (S_ISREG(buf.st_mode) && (buf.st_mode & S_IXUSR)) {
+       // ELF files that are mapped multiple times get a separate MappedResource for each base virtual address
+       if ((prot & PROT_READ) && Inserted) {
++        char Tmp[PATH_MAX];
++        auto PathLength = FEX::get_fdpath(fd, Tmp);
++        if (PathLength != -1) {
+         Resource->MappedFile = fextl::make_unique<VMATracking::ExecutableFileState>();
+         Resource->MappedFile->Filename = fextl::string(Tmp, PathLength);
+ 
+@@ -654,7 +662,7 @@ SyscallHandler::TrackMmap(FEXCore::Core::InternalThreadState* Thread, uint64_t a
+         CheckForElfFile = true;
+ #endif
+         if (CheckForElfFile) {
+-          auto ELFResult = ReadELFHeaders(fd, std::span {reinterpret_cast<std::byte*>(addr), length});
++          auto ELFResult = ReadELFHeaders(fd, std::span {reinterpret_cast<std::byte*>(addr), length}, true, Resource->MappedFile->Filename.c_str());
+           Resource->ProgramHeaders = std::move(ELFResult.ProgramHeaders);
+           Resource->MappedFile->Relocations = std::move(ELFResult.Relocations);
+           Resource->RequiresDelayedCacheLoad = ELFResult.HasCodeRelocations;
+@@ -690,11 +698,12 @@ SyscallHandler::TrackMmap(FEXCore::Core::InternalThreadState* Thread, uint64_t a
+           LOGMAN_THROW_A_FMT(Resource->ProgramHeaders.empty() || offset == 0, "Expected file offset 0 for the first mapping of an ELF "
+                                                                               "file");
+         } else if (CheckForElfFileDiskCache) {
+-          auto ELFResult = ReadELFHeaders(fd, std::span {reinterpret_cast<std::byte*>(addr), length});
++          auto ELFResult = ReadELFHeaders(fd, std::span {reinterpret_cast<std::byte*>(addr), length}, false, Resource->MappedFile->Filename.c_str());
+           Resource->MappedFile->FileId = ComputeCodeMapId(Resource->MappedFile->Filename, &ELFResult.BuildID);
+         } else {
+           Resource->MappedFile->FileId = ComputeCodeMapId(Resource->MappedFile->Filename);
+         }
++        }
+       } else if (ResourceIt->second.ProgramHeaders.empty()) {
+         // Not an ELF file, so we don't need to distinguish between different base addresses
+       } else {
+@@ -711,8 +720,10 @@ SyscallHandler::TrackMmap(FEXCore::Core::InternalThreadState* Thread, uint64_t a
+         if (ResourceIt == ResourceEnd) {
+           // This isn't necessarily a fatal exception. It just means the ELF section isn't a part of the ELF Program headers.
+           // Node.js hits this as it maps a section of itself that isn't a part of the program headers.
++          char Tmp[PATH_MAX];
++          auto PathLength = FEX::get_fdpath(fd, Tmp);
+           LogMan::Msg::IFmt("Warning: Could not find base for file mapping at {:#x} (offset {:#x}): {}", addr, offset,
+-                            std::string_view(Tmp, PathLength));
++                            PathLength != -1 ? std::string_view(Tmp, PathLength) : std::string_view("<unknown>"));
+         } else {
+           Resource = &ResourceIt->second;
+         }
