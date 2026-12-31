@@ -1,15 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=scripts/proton-arm64/common.sh
+. "$(dirname "$0")/common.sh"
 PATCHES="$REPO/patches/proton-arm64/fex"
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/oma-proton-arm64"
 FEX_COMMIT=1a5f14aa06f4afc078faaf7ac24455f6da3680b3
 FEX_VERSION=FEX-2612
-LLVM_MINGW=llvm-mingw-20260721-ucrt-ubuntu-22.04-x86_64
-LLVM_MINGW_URL="https://github.com/mstorsjo/llvm-mingw/releases/download/20260721/$LLVM_MINGW.tar.xz"
-LLVM_MINGW_SHA256=4a9fd7ac5bda8a0a514f33c4ad7864a76e58c56ed958be18221c5ca0ac0a2b10
-JOBS="${JOBS:-$(($(nproc) / 2))}"
 
 usage() {
   cat >&2 <<EOF
@@ -22,28 +18,6 @@ Writes libarm64ecfex.dll and libwow64fex.dll to $CACHE/out/<patched|plain>.
 JOBS picks how many jobs run at once ($JOBS).
 EOF
   exit 2
-}
-
-fetch_toolchain() {
-  [ ! -x "$CACHE/$LLVM_MINGW/bin/arm64ec-w64-mingw32-clang" ] || return 0
-  local archive="$CACHE/$LLVM_MINGW.tar.xz"
-  curl -fL --retry 3 -o "$archive" "$LLVM_MINGW_URL"
-  echo "$LLVM_MINGW_SHA256  $archive" | sha256sum -c --status || { echo "$archive: SHA256 mismatch" >&2; exit 1; }
-  tar -C "$CACHE" -xf "$archive"
-  rm "$archive"
-}
-
-fetch_source() {
-  local src=$1
-  if [ ! -d "$src/.git" ]; then
-    git clone --filter=blob:none --no-checkout https://github.com/FEX-Emu/FEX.git "$src"
-  fi
-  if ! git -C "$src" cat-file -e "$FEX_COMMIT^{commit}" 2>/dev/null; then
-    git -C "$src" fetch origin "$FEX_COMMIT"
-  fi
-  git -C "$src" checkout -qf --detach "$FEX_COMMIT"
-  git -C "$src" clean -fdq
-  git -C "$src" submodule update --init --recursive --depth 1
 }
 
 apply_patches() {
@@ -73,9 +47,9 @@ mkdir -p "$CACHE/out/$VARIANT"
 fetch_toolchain
 PATH="$CACHE/$LLVM_MINGW/bin:$PATH"
 SRC="$CACHE/fex-$VARIANT"
-fetch_source "$SRC"
+fetch_source https://github.com/FEX-Emu/FEX.git "$FEX_COMMIT" "$SRC"
 [ "$VARIANT" = plain ] || apply_patches "$SRC"
-COMMON_CFLAGS="-march=armv8.2-a -mtune=cortex-x3 -O2 -fwrapv -fno-strict-aliasing -ffunction-sections -fdata-sections -fno-omit-frame-pointer -ffile-prefix-map=$CACHE=."
+COMMON_CFLAGS="$GE_ARM64_CFLAGS $GE_CFLAGS"
 build "$SRC" "$CACHE/build-$VARIANT-arm64ec" arm64ec-w64-mingw32 libarm64ecfex.dll "$CACHE/out/$VARIANT"
 build "$SRC" "$CACHE/build-$VARIANT-wow64" aarch64-w64-mingw32 libwow64fex.dll "$CACHE/out/$VARIANT"
 sha256sum "$CACHE/out/$VARIANT"/*.dll
