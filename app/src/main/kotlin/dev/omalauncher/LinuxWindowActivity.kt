@@ -117,7 +117,7 @@ class LinuxWindowActivity : LauncherActivity() {
             }
             LaunchedEffect(window) { snapshotFlow { window.appId }.collect { applyAppDisplay(window) } }
             LaunchedEffect(window) {
-                snapshotFlow { runtime.appOf(window)?.let(runtime.linuxApps::displayOf) }.collect { applyAppDisplay(window) }
+                snapshotFlow { runtime.displayOf(window) }.collect { applyAppDisplay(window) }
             }
             LaunchedEffect(window) { snapshotFlow { window.fullscreen }.collect(::showFullscreen) }
             LaunchedEffect(window) { snapshotFlow { game || runtime.programKeepsScreenOn || runtime.server.idlePrevented(window) }.collect(::keepScreenOn) }
@@ -145,10 +145,9 @@ class LinuxWindowActivity : LauncherActivity() {
     }
 
     private fun applyAppDisplay(window: XdgToplevel) {
-        val app = runtime.appOf(window) ?: return
-        val display = runtime.linuxApps.displayOf(app)
+        val display = runtime.displayOf(window) ?: return
         runtime.pinOutput(window, display.orientation)
-        runtime.pinOutput(app.id, null)
+        runtime.opened(window)
         requestedOrientation =
             when (display.orientation) {
                 AppOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

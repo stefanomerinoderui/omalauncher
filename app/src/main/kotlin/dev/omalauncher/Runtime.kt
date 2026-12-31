@@ -6,6 +6,7 @@ import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.view.Display
 import androidx.annotation.MainThread
+import androidx.annotation.WorkerThread
 import android.app.ActivityManager
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -28,6 +29,7 @@ import dev.omalauncher.linux.PhoneCommands
 import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.Agent
 import dev.omalauncher.linux.AgentStore
+import dev.omalauncher.linux.AppDisplay
 import dev.omalauncher.linux.AppRemoval
 import dev.omalauncher.linux.AppOrientation
 import dev.omalauncher.linux.AudioBridge
@@ -95,6 +97,7 @@ import dev.omalauncher.ui.WindowManager
 import dev.omalauncher.ui.ShortcutLooks
 import dev.omalauncher.upgrade.Provisioner
 import dev.omalauncher.wayland.AndroidClipboard
+import dev.omalauncher.wayland.Client
 import dev.omalauncher.linux.GuestImages
 import dev.omalauncher.wayland.OutputInfo
 import dev.omalauncher.wayland.Size
@@ -127,6 +130,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -140,6 +144,8 @@ import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.linux.Fex
 import dev.omalauncher.linux.isFexProcess
+import dev.omalauncher.linux.isSteamGameWindow
+import dev.omalauncher.linux.steamGameWindowOf
 import dev.omalauncher.linux.sizesItselfInPixels
 import dev.omalauncher.linux.autostartCommands
 import dev.omalauncher.linux.FloatingWindows
@@ -596,6 +602,8 @@ class Runtime(
         server.offersPointerCapture = { !fex.installed || proot.hostFile(Fex.THUNK_STAMP).exists() }
         server.takesEveryEvent = { client -> !fex.installed || !isFexProcess(client.pid) }
         server.sizesItselfInPixels = { client -> sizesItselfInPixels(client.pid) }
+        server.clientConnected = ::pinOutputForOpeningGame
+        server.clientLeft = { client -> scope.launch { gameOpened { it == client } } }
         scope.launch { snapshotFlow { gpu.active }.collect { updateOutput() } }
     }
 
@@ -657,6 +665,31 @@ class Runtime(
     ) {
         if (orientation == null) pinnedOutputs.remove(owner) else pinnedOutputs[owner] = orientation
         updateOutput()
+    }
+
+    private val openingGames = HashMap<Client, String>()
+
+    @WorkerThread
+    private fun pinOutputForOpeningGame(client: Client) {
+        val game = steamGameWindowOf(client.pid) ?: return
+        runBlocking(Dispatchers.Main) {
+            if (wm.appWindows.any { it.appId.equals(game, ignoreCase = true) }) return@runBlocking
+            openingGames[client] = game
+            pinOutput(client, displayOf(game)?.orientation ?: AppOrientation.LANDSCAPE)
+        }
+    }
+
+    @MainThread
+    private fun gameOpened(which: (Client) -> Boolean) =
+        openingGames.keys.filter(which).forEach { client ->
+            openingGames -= client
+            pinOutput(client, null)
+        }
+
+    @MainThread
+    fun opened(window: XdgToplevel) {
+        appOf(window)?.let { pinOutput(it.id, null) }
+        gameOpened { openingGames[it].equals(window.appId, ignoreCase = true) }
     }
 
     private fun display(): Display? = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -870,6 +903,11 @@ class Runtime(
     fun appOf(window: XdgToplevel): LinuxApp? = appOf(window.appId)
 
     private fun appOf(appId: String): LinuxApp? = linuxApps.apps.ofWindow(appId, launchTracker::lastLaunch)
+
+    fun displayOf(window: XdgToplevel): AppDisplay? = displayOf(window.appId)
+
+    private fun displayOf(appId: String): AppDisplay? =
+        appOf(appId)?.let(linuxApps::displayOf) ?: AppDisplay(AppOrientation.LANDSCAPE, fullscreen = false).takeIf { isSteamGameWindow(appId) }
 
     fun windowOf(app: LinuxApp) = wm.appWindows.firstOrNull { (it.appId.isNotEmpty() && app.matches(it.appId)) || it.title.equals(app.name, ignoreCase = true) }
 

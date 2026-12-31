@@ -24,9 +24,7 @@ data class LinuxApp(
 
 enum class AppOrientation { LANDSCAPE, PORTRAIT }
 
-private val STEAM_GAME = Regex("steam://rungameid/(\\d+)")
-
-private val LinuxApp.steamWindowClass get() = STEAM_GAME.find(exec)?.let { "steam_app_${it.groupValues[1]}" }
+fun LinuxApp.defaultDisplay() = AppDisplay(orientation ?: AppOrientation.LANDSCAPE.takeIf { steamWindowClass != null }, fullscreen, game)
 
 fun LinuxApp.matches(appId: String): Boolean {
     val id = appId.lowercase()

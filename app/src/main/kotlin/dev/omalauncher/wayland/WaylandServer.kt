@@ -84,6 +84,12 @@ class WaylandServer(
     @Volatile
     var sizesItselfInPixels: (Client) -> Boolean = { false }
 
+    @Volatile
+    var clientConnected: (Client) -> Unit = {}
+
+    @Volatile
+    var clientLeft: (Client) -> Unit = {}
+
     private var imageIdentities = 0
 
     internal fun nextImageIdentity(first: Int) = first + imageIdentities++
@@ -153,7 +159,9 @@ class WaylandServer(
                 synchronized(this) { clients += client }
                 thread(name = "wl-client-$fd", isDaemon = true) {
                     Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
+                    clientConnected(client)
                     client.run()
+                    clientLeft(client)
                 }
             }
         }

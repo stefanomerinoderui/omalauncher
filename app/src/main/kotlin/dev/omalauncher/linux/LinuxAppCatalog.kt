@@ -34,7 +34,7 @@ class LinuxAppCatalog(
 
     val hud = HudConfig(proot.rootfs)
 
-    fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: AppDisplay(app.orientation, app.fullscreen, app.game)
+    fun displayOf(app: LinuxApp): AppDisplay = displays[app.id] ?: app.defaultDisplay()
 
     fun fexCacheOf(app: LinuxApp): Boolean = displayOf(app).fexCache ?: app.fexCache
 
